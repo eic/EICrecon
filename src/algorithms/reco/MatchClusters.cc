@@ -81,11 +81,19 @@ void MatchClusters::process(const MatchClusters::Input& input,
     if (bestMcID < 0) {
       debug("    --> cannot match track without associated mcID");
     } else if (clusterMap.contains(bestMcID)) {
-      const auto& clus = clusterMap[bestMcID];
-      debug("    --> found matching cluster with energy: {}", clus.getEnergy());
-      debug("    --> adding cluster to reconstructed particle");
-      outpart.addToClusters(clus);
-      clusterMap.erase(bestMcID);
+      const auto& mc_particle = (*mcparticles)[bestMcID];
+
+      // Only match cluster if the MC particle is actually charged
+      if (mc_particle.getCharge() != 0.0F) {
+        const auto& clus = clusterMap[bestMcID];
+        debug("    --> found matching cluster with energy: {}", clus.getEnergy());
+        debug("    --> adding cluster to reconstructed particle");
+        outpart.addToClusters(clus);
+        clusterMap.erase(bestMcID);
+      } else {
+        debug("    --> mcID {} corresponds to neutral particle (PDG: {}), skipping cluster match",
+              bestMcID, mc_particle.getPDG());
+      }
     }
 
     // propagate all original associations, remapped to the cloned output particle
