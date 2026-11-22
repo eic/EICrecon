@@ -209,7 +209,8 @@ private:
 
   // Seeding2-specific: track parameter estimation from space point positions
   std::optional<edm4eic::MutableTrackParameters>
-  estimateTrackParamsFromSeed(const std::array<std::array<float, 3>, 3>& spPositions) const;
+  estimateTrackParamsFromSeed(const std::array<std::array<float, 3>, 3>& spPositions,
+                              double t0 = 0.0) const;
 
 #if TRACKSEEDING_HAS_ORTHOGONAL
   // Orthogonal-specific: track parameter estimation from Acts::Seed
