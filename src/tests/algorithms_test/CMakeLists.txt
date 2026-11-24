@@ -17,7 +17,6 @@ add_executable(
   digi_PulseGeneration.cc
   digi_CALOROCDigitization.cc
   calorimetry_CalorimeterCALOROCReco.cc
-  calorimetry_CalorimeterCALOROCRecoLRMerger.cc
   calorimetry_EnergyPositionClusterMerger.cc
   tracking_MPGDHitReconstruction.cc
   tracking_TrackerHitReconstruction.cc
@@ -38,7 +37,8 @@ add_executable(
   podio_CollectionMatching.cc
   reco_ChargedLambdaReconstruction.cc
   reco_ClustersToParticles.cc
-  reco_InclusiveKinematicsTruth.cc)
+  reco_InclusiveKinematicsTruth.cc
+  calorimetry_CalorimeterCALOROCRecoLRMerger.cc)
 
 # Add Acts version definitions to test executable
 target_compile_definitions(
