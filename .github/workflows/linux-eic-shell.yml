@@ -1522,13 +1522,12 @@ jobs:
           cp -r docs publishing_docs
       - uses: actions/upload-artifact/merge@v7
         with:
-          name: jana.dot
-          pattern: |
-            *.dot
-          delete-merged: true
+          name: callgraphs
+          pattern: *.dot
+          delete-merged: false
       - uses: actions/download-artifact@v8
         with:
-          name: jana.dot
+          name: callgraphs
           path: publishing_docs/dot/
       - uses: actions/download-artifact@v8
         with:
@@ -1537,9 +1536,8 @@ jobs:
       - uses: actions/upload-artifact/merge@v7
         with:
           name: capybara
-          pattern: |
-            *.capy
-          delete-merged: true
+          pattern: *.capy
+          delete-merged: false
       - uses: actions/upload-artifact@v7
         with:
           name: docs
