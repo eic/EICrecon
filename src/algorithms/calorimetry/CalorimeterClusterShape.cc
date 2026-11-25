@@ -19,7 +19,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <cstddef>
 #include <gsl/pointers>
 #include <ranges>
 #include <tuple>
