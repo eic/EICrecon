@@ -19,7 +19,7 @@ namespace py = pybind11;
 using eicrecon::python::bind_factory;
 
 PYBIND11_MODULE(_calorimetry, m) {
-  m.doc() = "EICrecon calorimetry factory types (prototype)";
+  m.doc() = "EICrecon calorimetry factory types";
 
   // Ensure FactoryType is registered with pybind11 before instances are created
   py::module_::import("eicrecon._core");
