@@ -234,6 +234,7 @@ def main(argv=None):
         load_config_file=opts.load_config_file,
         dump_config_file=opts.dump_config_file or "jana.config",
         plugin_paths=plugin_paths,
+        benchmark="benchmark" in opts.flags,
     )
 
 
