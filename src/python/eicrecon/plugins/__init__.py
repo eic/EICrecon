@@ -4,9 +4,8 @@
 
 Module names are the plugin names with non-identifier characters replaced by '_'
 (``RICH-IRT`` -> ``RICH_IRT``). The factory types come from eicrecon.factories.<domain>. Most
-modules were converted from the C++ InitPlugin functions
-by src/python/tools/generate_wiring.py; those whose wiring depends on the geometry were
-written by hand.
+modules were converted from the former C++ InitPlugin functions; those whose wiring depends on
+the geometry were written by hand and use deferred sections (Application.deferred).
 """
 
 import pkgutil

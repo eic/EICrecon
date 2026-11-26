@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
-"""RICH-IRT wiring, ported by hand from src/detectors/RICH-IRT/RICH-IRT.cc.
+"""RICH-IRT wiring, ported by hand from the former C++ InitPlugin.
 
 For each RICH known to IRT 2 that is present in the geometry, the track propagation surfaces
 and the IRT configuration are computed in C++ (GetRichIrtConfigs in
-src/detectors/RICH-IRT/RichIrtConfig.h, from the geometry and the detector's JSON file),
+src/python/bindings/pid/RichIrtConfig.h, from the geometry and the detector's JSON file),
 through pid.rich_configs in a deferred section.
 """
 
