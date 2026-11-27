@@ -6,6 +6,7 @@
 // factory type that a wiring uses; config structs are reflected generically (see FactoryType.h).
 
 #include <pybind11/pybind11.h>
+#include <string>
 
 #include "FactoryType.h"
 #include "factories/calorimetry/CalorimeterClusterRecoCoG_factory.h"
