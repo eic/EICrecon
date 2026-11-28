@@ -102,6 +102,14 @@ void add_rich_irt_helpers(pybind11::module_& m) {
 PYBIND11_MODULE(_pid, m) {
   m.doc() = "EICrecon particle identification factory types";
   py::module_::import("eicrecon._core");
+  // Optional dependencies of this build (eicrecon.requirements)
+  py::dict build_info;
+#if defined(IRT2_VERSION_MAJOR)
+  build_info["irt2"] = py::make_tuple(IRT2_VERSION_MAJOR, IRT2_VERSION_MINOR, IRT2_VERSION_PATCH);
+#else
+  build_info["irt2"] = py::none();
+#endif
+  m.attr("build_info") = build_info;
   bind_factory<IrtCherenkovParticleID_factory>(m, "IrtCherenkovParticleID");
   bind_factory<MatchToRICHPID_factory>(m, "MatchToRICHPID");
   bind_factory<MergeCherenkovParticleID_factory>(m, "MergeCherenkovParticleID");

@@ -7,8 +7,10 @@ Copy this module (or call ``configure`` and then modify ``app``) to customize th
 """
 
 import importlib
+import sys
 
 from .plugins import python_module
+from .requirements import missing
 
 # Default plugins, in order. Names with a module in eicrecon.plugins are wired from Python;
 # the others are JANA plugins (services, sources, writers). The order matters for the
@@ -90,6 +92,13 @@ def configure(app):
     for name in plugins:
         module = python_module(name)
         if module:
-            importlib.import_module(module).configure(app)
+            wiring = importlib.import_module(module)
+            # plugins that need what this build does not have (REQUIRES) are skipped
+            requires = getattr(wiring, "REQUIRES", {})
+            unmet = missing(requires) if requires else []
+            if unmet:
+                print(f"eicrecon: {name} is not wired: needs {', '.join(unmet)}", file=sys.stderr)
+                continue
+            wiring.configure(app)
         else:
             app.add_plugin(name)
