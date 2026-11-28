@@ -3,35 +3,30 @@
 
 #include <Acts/Definitions/Units.hpp>
 #include <Evaluator/DD4hepUnits.h>
-#include <JANA/JApplication.h>
 #include <JANA/JApplicationFwd.h>
 #include <JANA/Utils/JTypeInfo.h>
 #include <edm4eic/MCRecoTrackParticleAssociationCollection.h>
+#include <edm4eic/MCRecoTrackParticleLinkCollection.h>
 #include <edm4eic/MCRecoTrackerHitAssociationCollection.h>
 #include <edm4eic/MCRecoTrackerHitLinkCollection.h>
 #include <edm4eic/Measurement2D.h>
 #include <edm4eic/TrackCollection.h>
-#include <edm4eic/TrackParameters.h>
-#include <edm4eic/TrackSeed.h>
 #include <edm4eic/TrackerHitCollection.h>
 #include <podio/detail/Link.h>
-#include <cmath>
 #include <deque>
-#include <functional>
 #include <memory>
 #include <string>
-#include <utility>
 #include <variant>
 #include <vector>
 
-#include "algorithms/meta/SubDivideFunctors.h"
+#include "algorithms/tracking/TrackParamTruthInitConfig.h"
 #include "algorithms/tracking/TrackPropagationConfig.h"
 #include "extensions/jana/JOmniFactoryGeneratorT.h"
 #include "factories/meta/CollectionCollector_factory.h"
-#include "factories/meta/SubDivideCollection_factory.h"
 #include "factories/tracking/ActsToTracks_factory.h"
 #include "factories/tracking/ActsTrackMerger_factory.h"
 #include "factories/tracking/AmbiguitySolver_factory.h"
+#include "factories/tracking/B0TrackSeeding_factory.h"
 #include "factories/tracking/CKFTracking_factory.h"
 #include "factories/tracking/IterativeVertexFinder_factory.h"
 #include "factories/tracking/SecondaryVertexFinder_factory.h"
@@ -49,19 +44,34 @@ void InitPlugin(JApplication* app) {
 
   using namespace eicrecon;
 
-  app->Add(new JOmniFactoryGeneratorT<TrackParamTruthInit_factory>(
-      "TrackerTruthSeeds", {"EventHeader", "MCParticles"},
-      {"TrackerTruthSeeds", "TrackerTruthSeedParameters"}, {}, app));
+  // Readouts whose measurements contribute time to the time-enabled CKF instances. The SVT is
+  // left out: its integration time spans the full event time window, so it provides no time
+  // information, which is not the same as information with a large error.
+  const std::vector<std::string> timeReadouts = {
+      "MPGDBarrelHits",        "OuterMPGDBarrelHits", "BackwardMPGDEndcapHits",
+      "ForwardMPGDEndcapHits", "TOFBarrelHits",       "TOFEndcapHits",
+  };
 
-  std::vector<std::pair<double, double>> thetaRanges{{0, 50 * dd4hep::mrad},
-                                                     {50 * dd4hep::mrad, 180 * dd4hep::deg}};
-  app->Add(new JOmniFactoryGeneratorT<SubDivideCollection_factory<edm4eic::TrackSeed>>(
-      "CentralB0TrackerTruthSeeds", {"TrackerTruthSeeds"},
-      {"B0TrackerTruthSeeds", "CentralTrackerTruthSeeds"},
-      {
-          .function = RangeSplit<
-              Chain<&edm4eic::TrackSeed::getParams, &edm4eic::TrackParameters::getTheta>>(
-              thetaRanges),
+  // Central tracker truth seeds: charged particles near the IP within the configured vertex cuts.
+  // (Includes Geant4 secondaries with simulatorStatus != 0; generator intermediates are rejected.)
+  app->Add(new JOmniFactoryGeneratorT<TrackParamTruthInit_factory>(
+      "CentralTrackerTruthSeeds", {"EventHeader", "MCParticles"},
+      {"CentralTrackerTruthSeeds", "CentralTrackerTruthSeedParameters"}, {}, app));
+
+  // Dedicated B0 truth seeder: relaxed vertex-z cut so that charged daughters of Lambda
+  // decays at large z (up to ~O(meters)) are also seeded for the B0 tracker CKF.
+  app->Add(new JOmniFactoryGeneratorT<TrackParamTruthInit_factory>(
+      "B0TrackerTruthSeeds", {"EventHeader", "MCParticles"},
+      {"B0TrackerTruthSeeds", "B0TrackerTruthSeedParameters"},
+      TrackParamTruthInitConfig{
+          .maxVertexX         = 240 * dd4hep::mm, // maxVertexZ * tan(40mrad) ~ 240mm
+          .maxVertexY         = 240 * dd4hep::mm,
+          .maxVertexZ         = 6000 * dd4hep::mm, // B0 tracker starts at ~6 m from IP
+          .minMomentum        = 100 * dd4hep::MeV,
+          .maxEtaForward      = 6.0,
+          .maxEtaBackward     = 0.0, // forward-going particles only
+          .momentumSmear      = 0.1,
+          .useVertexAsPerigee = true, // anchor at decay vertex, not beam-axis PCA
       },
       app));
 
@@ -137,6 +147,65 @@ void InitPlugin(JApplication* app) {
       },
       app));
 
+  // Variant of CentralCKFTruthSeeded tracking that includes measurement time in the calibration
+  app->Add(new JOmniFactoryGeneratorT<CKFTracking_factory>(
+      "CentralCKFTruthSeededTimeTrajectories",
+      {"CentralTrackerTruthSeeds", "CentralTrackerMeasurements"},
+      {
+          "CentralCKFTruthSeededTimeActsTrackStatesUnfiltered",
+          "CentralCKFTruthSeededTimeActsTracksUnfiltered",
+      },
+      {
+          .timeReadouts = timeReadouts,
+      },
+      app));
+
+  app->Add(new JOmniFactoryGeneratorT<ActsToTracks_factory>(
+      "CentralCKFTruthSeededTimeTracksUnfiltered",
+      {
+          "CentralTrackerMeasurements",
+          "CentralTrackerTruthSeeds",
+          "CentralCKFTruthSeededTimeActsTrackStatesUnfiltered",
+          "CentralCKFTruthSeededTimeActsTracksUnfiltered",
+          "CentralTrackingRawHitAssociations",
+      },
+      {
+          "CentralCKFTruthSeededTimeTrajectoriesUnfiltered",
+          "CentralCKFTruthSeededTimeTrackParametersUnfiltered",
+          "CentralCKFTruthSeededTimeTracksUnfiltered",
+          "CentralCKFTruthSeededTimeTrackUnfilteredLinks",
+          "CentralCKFTruthSeededTimeTrackUnfilteredAssociations",
+      },
+      app));
+
+  app->Add(new JOmniFactoryGeneratorT<AmbiguitySolver_factory>(
+      "CentralCKFTruthSeededTimeAmbiguityResolutionSolver",
+      {"CentralCKFTruthSeededTimeActsTrackStatesUnfiltered",
+       "CentralCKFTruthSeededTimeActsTracksUnfiltered"},
+      {
+          "CentralCKFTruthSeededTimeActsTrackStates",
+          "CentralCKFTruthSeededTimeActsTracks",
+      },
+      app));
+
+  app->Add(new JOmniFactoryGeneratorT<ActsToTracks_factory>(
+      "CentralCKFTruthSeededTimeTracks",
+      {
+          "CentralTrackerMeasurements",
+          "CentralTrackerTruthSeeds",
+          "CentralCKFTruthSeededTimeActsTrackStates",
+          "CentralCKFTruthSeededTimeActsTracks",
+          "CentralTrackingRawHitAssociations",
+      },
+      {
+          "CentralCKFTruthSeededTimeTrajectories",
+          "CentralCKFTruthSeededTimeTrackParameters",
+          "CentralCKFTruthSeededTimeTracks",
+          "CentralCKFTruthSeededTimeTrackLinks",
+          "CentralCKFTruthSeededTimeTrackAssociations",
+      },
+      app));
+
   app->Add(new JOmniFactoryGeneratorT<AmbiguitySolver_factory>(
       "TruthSeededAmbiguityResolutionSolver",
       {"CentralCKFTruthSeededActsTrackStatesUnfiltered",
@@ -194,6 +263,62 @@ void InitPlugin(JApplication* app) {
                                                            "CentralCKFTrackUnfilteredAssociations",
                                                        },
                                                        app));
+
+  // Variant of CentralCKF tracking that includes measurement time in the calibration
+  app->Add(new JOmniFactoryGeneratorT<CKFTracking_factory>(
+      "CentralCKFTimeTrajectories", {"CentralTrackSeeds", "CentralTrackerMeasurements"},
+      {
+          "CentralCKFTimeActsTrackStatesUnfiltered",
+          "CentralCKFTimeActsTracksUnfiltered",
+      },
+      {
+          .timeReadouts = timeReadouts,
+      },
+      app));
+
+  app->Add(new JOmniFactoryGeneratorT<ActsToTracks_factory>(
+      "CentralCKFTimeTracksUnfiltered",
+      {
+          "CentralTrackerMeasurements",
+          "CentralTrackSeeds",
+          "CentralCKFTimeActsTrackStatesUnfiltered",
+          "CentralCKFTimeActsTracksUnfiltered",
+          "CentralTrackingRawHitAssociations",
+      },
+      {
+          "CentralCKFTimeTrajectoriesUnfiltered",
+          "CentralCKFTimeTrackParametersUnfiltered",
+          "CentralCKFTimeTracksUnfiltered",
+          "CentralCKFTimeTrackUnfilteredLinks",
+          "CentralCKFTimeTrackUnfilteredAssociations",
+      },
+      app));
+
+  app->Add(new JOmniFactoryGeneratorT<AmbiguitySolver_factory>(
+      "CentralCKFTimeAmbiguityResolutionSolver",
+      {"CentralCKFTimeActsTrackStatesUnfiltered", "CentralCKFTimeActsTracksUnfiltered"},
+      {
+          "CentralCKFTimeActsTrackStates",
+          "CentralCKFTimeActsTracks",
+      },
+      app));
+
+  app->Add(new JOmniFactoryGeneratorT<ActsToTracks_factory>("CentralCKFTimeTracks",
+                                                            {
+                                                                "CentralTrackerMeasurements",
+                                                                "CentralTrackSeeds",
+                                                                "CentralCKFTimeActsTrackStates",
+                                                                "CentralCKFTimeActsTracks",
+                                                                "CentralTrackingRawHitAssociations",
+                                                            },
+                                                            {
+                                                                "CentralCKFTimeTrajectories",
+                                                                "CentralCKFTimeTrackParameters",
+                                                                "CentralCKFTimeTracks",
+                                                                "CentralCKFTimeTrackLinks",
+                                                                "CentralCKFTimeTrackAssociations",
+                                                            },
+                                                            app));
 
   app->Add(new JOmniFactoryGeneratorT<AmbiguitySolver_factory>(
       "AmbiguityResolutionSolver",
@@ -374,7 +499,7 @@ void InitPlugin(JApplication* app) {
       },
       app));
 
-  app->Add(new JOmniFactoryGeneratorT<TrackSeeding_factory>(
+  app->Add(new JOmniFactoryGeneratorT<B0TrackSeeding_factory>(
       "B0TrackerSeeds", {"B0TrackerRecHits"}, {"B0TrackerSeeds", "B0TrackerSeedParameters"}, {},
       app));
 
@@ -383,6 +508,9 @@ void InitPlugin(JApplication* app) {
       {
           "B0TrackerCKFActsTrackStatesUnfiltered",
           "B0TrackerCKFActsTracksUnfiltered",
+      },
+      {
+          .numMeasurementsMin = 3,
       },
       app));
 
@@ -410,6 +538,9 @@ void InitPlugin(JApplication* app) {
       {
           "B0TrackerCKFActsTrackStates",
           "B0TrackerCKFActsTracks",
+      },
+      {
+          .n_measurements_min = 3,
       },
       app));
 
@@ -483,8 +614,9 @@ void InitPlugin(JApplication* app) {
       {
           .isPrimary          = false,
           .maxIterations      = 1000,
-          .tracksMaxZinterval = 10. * Acts::UnitConstants::mm,
+          .tracksMaxZinterval = 1000. * Acts::UnitConstants::mm,
           .useSeedConstraint  = true,
+          .useTwoTrackSeeder  = true,
       },
       app));
 
@@ -502,6 +634,12 @@ void InitPlugin(JApplication* app) {
       "CombinedTruthSeededTrackAssociations",
       {"CentralCKFTruthSeededTrackAssociations", "B0TrackerCKFTruthSeededTrackAssociations"},
       {"CombinedTruthSeededTrackAssociations"}, app));
+
+  app->Add(new JOmniFactoryGeneratorT<
+           CollectionCollector_factory<edm4eic::MCRecoTrackParticleLink, true>>(
+      "CombinedTruthSeededTrackLinks",
+      {"CentralCKFTruthSeededTrackLinks", "B0TrackerCKFTruthSeededTrackLinks"},
+      {"CombinedTruthSeededTrackLinks"}, app));
 
   app->Add(new JOmniFactoryGeneratorT<TracksToParticles_factory>(
       "ChargedTruthSeededParticlesWithAssociations",

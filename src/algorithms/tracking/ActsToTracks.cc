@@ -16,6 +16,7 @@
 #include <Acts/Utilities/UnitVectors.hpp>
 #include <ActsExamples/EventData/IndexSourceLink.hpp>
 #include <ActsExamples/EventData/Track.hpp>
+#include <Eigen/Core>
 #include <edm4eic/Cov6f.h>
 #include <edm4eic/RawTrackerHit.h>
 #include <edm4eic/TrackerHit.h>
@@ -58,6 +59,36 @@ namespace {
       return id_a.index < id_b.index;
     }
   };
+
+  // Bound covariance -> [x,y,z,px,py,pz], via the surface's bound-to-free Jacobian (rank 5)
+  // Note: this covariance is a linear approximation (J C J^T) with rank 5 (perigee condition);
+  // use a pseudo-inverse to invert it. For forward tracks (|eta| > 2.5) it is non-linear in the
+  // momentum part (see EICrecon#3024 and tracking/vertexing WG meeting 11/05/2026); for fits, prefer the perigee TrackParameters.
+  edm4eic::Cov6f cartesianCovariance(const Acts::BoundVector& par, const Acts::BoundMatrix& cov,
+                                     const Acts::BoundToFreeMatrix& boundToFree) {
+    const Acts::Vector3 direction =
+        Acts::makeDirectionFromPhiTheta(par[Acts::eBoundPhi], par[Acts::eBoundTheta]);
+    const double qOverP = par[Acts::eBoundQOverP];
+    const double p      = std::abs(1.0 / qOverP);
+    Eigen::Matrix<double, 6, Acts::eFreeSize> freeToCart =
+        Eigen::Matrix<double, 6, Acts::eFreeSize>::Zero();
+    freeToCart.block<3, 3>(0, Acts::eFreePos0)         = Eigen::Matrix3d::Identity();
+    freeToCart.block<3, 3>(3, Acts::eFreeDir0)         = p * Eigen::Matrix3d::Identity();
+    freeToCart.block<3, 1>(3, Acts::eFreeQOverP)       = -p / qOverP * direction;
+    const Eigen::Matrix<double, 6, Acts::eBoundSize> J = freeToCart * boundToFree;
+    const Eigen::Matrix<double, 6, 6> C                = J * cov * J.transpose();
+
+    const std::array<double, 6> unit{Acts::UnitConstants::mm,  Acts::UnitConstants::mm,
+                                     Acts::UnitConstants::mm,  Acts::UnitConstants::GeV,
+                                     Acts::UnitConstants::GeV, Acts::UnitConstants::GeV};
+    edm4eic::Cov6f out;
+    for (unsigned int i = 0; i < 6; ++i) {
+      for (unsigned int j = i; j < 6; ++j) {
+        out(i, j) = static_cast<float>(C(i, j) / unit.at(i) / unit.at(j));
+      }
+    }
+    return out;
+  }
 } // namespace
 
 void ActsToTracks::init() {}
@@ -142,16 +173,12 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
     // Compute 3D position from perigee local coordinates via localToGlobal.
     // A default GeometryContext is sufficient here: the perigee surface is
     // defined purely by its center point and carries no alignment data.
+    const auto gctx = Acts::GeometryContext::dangerouslyDefaultConstruct();
     const Acts::Vector2 localPos{parameter[Acts::eBoundLoc0], parameter[Acts::eBoundLoc1]};
     const Acts::Vector3 direction =
         Acts::makeDirectionFromPhiTheta(parameter[Acts::eBoundPhi], parameter[Acts::eBoundTheta]);
-    const Acts::Vector3 globalPos = track.referenceSurface().localToGlobal(
-#if Acts_VERSION_MAJOR >= 45
-        Acts::GeometryContext::dangerouslyDefaultConstruct(),
-#else
-        Acts::GeometryContext{},
-#endif
-        localPos, direction);
+    const Acts::Vector3 globalPos =
+        track.referenceSurface().localToGlobal(gctx, localPos, direction);
     track_out.setPosition( // Track 3-position at the perigee [mm]
         edm4hep::Vector3f{static_cast<float>(globalPos.x()), static_cast<float>(globalPos.y()),
                           static_cast<float>(globalPos.z())});
@@ -171,8 +198,11 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
         edm4hep::utils::sphericalToVector(p, parameter[Acts::eBoundTheta],
                                           parameter[Acts::eBoundPhi]));
 
-    track_out.setPositionMomentumCovariance( // Covariance matrix in basis [x,y,z,px,py,pz]
-        edm4eic::Cov6f());
+    if (p_abs > 0.0) { // Covariance matrix in basis [x,y,z,px,py,pz]
+      track_out.setPositionMomentumCovariance(cartesianCovariance(
+          parameter, covariance,
+          track.referenceSurface().boundToFreeJacobian(gctx, globalPos, direction)));
+    }
     track_out.setTime( // Track time at the perigee [ns]
         static_cast<float>(parameter[Acts::eBoundTime] / Acts::UnitConstants::ns));
     track_out.setTimeError( // Error on the track perigee time
@@ -205,47 +235,34 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
             state.getUncalibratedSourceLink().template get<ActsExamples::IndexSourceLink>().index();
 
         // no hit on this state/surface, skip
-#if Acts_VERSION_MAJOR >= 45
         if (typeFlags.isHole()) {
-#else
-        if (typeFlags.test(Acts::TrackStateFlag::HoleFlag)) {
-#endif
           debug("No hit found on geo id={}", geoID);
 
         } else {
           auto meas2D = (*meas2Ds)[srclink_index];
-#if Acts_VERSION_MAJOR >= 45
           if (typeFlags.isOutlier()) {
-#else
-          if (typeFlags.test(Acts::TrackStateFlag::OutlierFlag)) {
-#endif
             trajectory.addToOutliers_deprecated(meas2D);
             debug("Outlier on geo id={}, index={}, loc={},{}", geoID, srclink_index,
                   meas2D.getLoc().a, meas2D.getLoc().b);
-#if Acts_VERSION_MAJOR >= 45
           } else if (typeFlags.isMeasurement()) {
-#else
-          } else if (typeFlags.test(Acts::TrackStateFlag::MeasurementFlag)) {
-#endif
             track_out.addToMeasurements(meas2D);
             trajectory.addToMeasurements_deprecated(meas2D);
             debug("Measurement on geo id={}, index={}, loc={},{}", geoID, srclink_index,
                   meas2D.getLoc().a, meas2D.getLoc().b);
 
             // Determine track associations if hit associations provided
-            // FIXME: not able to check whether optional inputs were provided
-            //if (raw_hit_assocs->has_value()) {
-            for (const auto& hit : meas2D.getHits()) {
-              auto raw_hit = hit.getRawHit();
-              for (const auto raw_hit_assoc : *raw_hit_assocs) {
-                if (raw_hit_assoc.getRawHit() == raw_hit) {
-                  auto sim_hit     = raw_hit_assoc.getSimHit();
-                  auto mc_particle = sim_hit.getParticle();
-                  mcparticle_weight_by_hit_count[mc_particle]++;
+            if (raw_hit_assocs != nullptr) {
+              for (const auto& hit : meas2D.getHits()) {
+                auto raw_hit = hit.getRawHit();
+                for (const auto raw_hit_assoc : *raw_hit_assocs) {
+                  if (raw_hit_assoc.getRawHit() == raw_hit) {
+                    auto sim_hit     = raw_hit_assoc.getSimHit();
+                    auto mc_particle = sim_hit.getParticle();
+                    mcparticle_weight_by_hit_count[mc_particle]++;
+                  }
                 }
               }
             }
-            //}
           }
         }
       }

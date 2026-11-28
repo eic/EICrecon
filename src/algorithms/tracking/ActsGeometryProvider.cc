@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2022 - 2024 Whitney Armstrong, Wouter Deconinck, Dmitry Romanov
 
-#if Acts_VERSION_MAJOR < 45
-#include <Acts/Geometry/DetectorElementBase.hpp>
-#endif
 #include <Acts/Geometry/GeometryIdentifier.hpp>
 #include <Acts/Geometry/TrackingGeometry.hpp>
 #include <Acts/Geometry/TrackingVolume.hpp>
 #include <Acts/MagneticField/MagneticFieldContext.hpp>
 #include <Acts/Material/IMaterialDecorator.hpp>
 #include <fmt/format.h>
-#if Acts_VERSION_MAJOR >= 45
 #include <Acts/Surfaces/SurfacePlacementBase.hpp>
-#endif
 #include <Acts/Surfaces/Surface.hpp>
 #include <Acts/Utilities/BinningType.hpp>
 #include <Acts/Utilities/Logger.hpp>
@@ -26,6 +21,7 @@
 #include <ActsPlugins/Json/JsonMaterialDecorator.hpp>
 #include <ActsPlugins/Json/MaterialMapJsonConverter.hpp>
 #include <DD4hep/DetElement.h>
+#include <DD4hep/Readout.h>
 #include <DD4hep/VolumeManager.h>
 #include <TGeoManager.h>
 #include <boost/container/detail/std_fwd.hpp>
@@ -37,7 +33,10 @@
 #include <filesystem>
 #include <functional>
 #include <initializer_list>
+#include <map>
+#include <ranges>
 #include <set>
+#include <stdexcept>
 #include <type_traits>
 #include <utility>
 
@@ -142,19 +141,14 @@ void ActsGeometryProvider::initialize(const dd4hep::Detector* dd4hep_geo, std::s
   class ConvertDD4hepDetectorGeometryIdentifierHook : public Acts::GeometryIdentifierHook {
     Acts::GeometryIdentifier decorateIdentifier(Acts::GeometryIdentifier identifier,
                                                 const Acts::Surface& surface) const override {
-#if Acts_VERSION_MAJOR >= 45
       const auto* placement = surface.surfacePlacement();
       const auto* dd4hep_det_element =
           dynamic_cast<const ActsPlugins::DD4hepDetectorElement*>(placement);
-#else
-      const auto* dd4hep_det_element = dynamic_cast<const ActsPlugins::DD4hepDetectorElement*>(
-          surface.associatedDetectorElement());
-#endif
       if (dd4hep_det_element == nullptr) {
         return identifier;
       }
       // set 8-bit extra field to 8-bit DD4hep detector ID
-      return identifier.withExtra(0xff & dd4hep_det_element->identifier());
+      return identifier.withExtra(geometryIdExtra(dd4hep_det_element->identifier()));
     };
   };
   auto geometryIdHook = std::make_shared<ConvertDD4hepDetectorGeometryIdentifierHook>();
@@ -215,13 +209,8 @@ void ActsGeometryProvider::initialize(const dd4hep::Detector* dd4hep_geo, std::s
         m_init_log->info("no surface??? ");
         return;
       }
-#if Acts_VERSION_MAJOR >= 45
       const auto* placement   = surface->surfacePlacement();
       const auto* det_element = dynamic_cast<const ActsPlugins::DD4hepDetectorElement*>(placement);
-#else
-      const auto* det_element = dynamic_cast<const ActsPlugins::DD4hepDetectorElement*>(
-          surface->associatedDetectorElement());
-#endif
 
       if (det_element == nullptr) {
         m_init_log->error("invalid det_element!!! det_element == nullptr ");
@@ -260,4 +249,50 @@ void ActsGeometryProvider::initialize(const dd4hep::Detector* dd4hep_geo, std::s
 
 std::shared_ptr<const Acts::MagneticFieldProvider> ActsGeometryProvider::getFieldProvider() const {
   return m_magneticField;
+}
+
+std::set<std::uint8_t>
+ActsGeometryProvider::geometryIdExtrasForReadouts(const dd4hep::Detector& detector,
+                                                  const std::vector<std::string>& readouts) {
+  std::set<std::uint8_t> extras;
+  // System ID that each extra value was obtained from, to detect truncation collisions
+  std::map<std::uint8_t, std::uint64_t> systemIDs;
+  for (const auto& readout : readouts) {
+    // Sensitive detectors are named after the DetElement they belong to
+    std::vector<std::string> detectorNames;
+    for (const auto& [name, handle] : detector.sensitiveDetectors()) {
+      const dd4hep::SensitiveDetector sd{handle};
+      if (sd.isValid() && sd.readout().isValid() && sd.readout().name() == readout) {
+        detectorNames.push_back(name);
+      }
+    }
+
+    // DetElements may be nested in assemblies, so search the whole tree by name
+    bool found                                                 = false;
+    const std::function<void(const dd4hep::DetElement&)> visit = [&](const dd4hep::DetElement& de) {
+      if (std::ranges::find(detectorNames, de.name()) != detectorNames.end()) {
+        const std::uint64_t systemID = de.id();
+        const std::uint8_t extra     = geometryIdExtra(systemID);
+        const auto [it, inserted]    = systemIDs.emplace(extra, systemID);
+        if (!inserted && it->second != systemID) {
+          throw std::runtime_error(
+              fmt::format("System IDs {} and {} map to the same geometry identifier extra {}",
+                          it->second, systemID, extra));
+        }
+        extras.insert(extra);
+        found = true;
+        return;
+      }
+      for (const auto& [_, child] : de.children()) {
+        visit(child);
+      }
+    };
+    visit(detector.world());
+
+    if (!found) {
+      throw std::runtime_error(
+          fmt::format("Readout \"{}\" is not used by any detector in the geometry", readout));
+    }
+  }
+  return extras;
 }

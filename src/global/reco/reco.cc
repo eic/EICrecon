@@ -31,13 +31,16 @@
 #include "factories/meta/CollectionCollector_factory.h"
 #include "factories/meta/FilterMatching_factory.h"
 #include "factories/meta/SortSubsetCollection_factory.h"
+#include "factories/reco/ChargedLambdaReconstruction_factory.h"
 #include "factories/reco/ChargedReconstructedParticleSelector_factory.h"
 #include "factories/reco/ClustersToParticles_factory.h"
 #include "factories/reco/FarForwardNeutralsReconstruction_factory.h"
 #include "factories/reco/HadronicFinalState_factory.h"
 #include "factories/reco/InclusiveKinematicsML_factory.h"
 #include "factories/reco/InclusiveKinematicsReconstructed_factory.h"
-#include "factories/reco/InclusiveKinematicsTruth_factory.h"
+#include "factories/reco/InclusiveKinematicsTruthBare_factory.h"
+#include "factories/reco/InclusiveKinematicsTruthBorn_factory.h"
+#include "factories/reco/InclusiveKinematicsTruthDressed_factory.h"
 #include "factories/reco/JetReconstruction_factory.h"
 #include "factories/reco/LambdaReconstruction_factory.h"
 #include "factories/reco/MC2ReconstructedParticle_factory.h"
@@ -49,6 +52,7 @@
 #include "factories/reco/SecondaryVerticesHelix_factory.h"
 #include "factories/reco/TrackClusterMatch_factory.h"
 #include "factories/reco/TransformBreitFrame_factory.h"
+#include "factories/reco/Truthiness_factory.h"
 #include "factories/reco/UndoAfterBurnerMCParticles_factory.h"
 
 double reco_particle_pt(const edm4eic::ReconstructedParticle& particle) {
@@ -105,8 +109,29 @@ void InitPlugin(JApplication* app) {
       },
       app));
 
-  app->Add(new JOmniFactoryGeneratorT<InclusiveKinematicsTruth_factory>(
-      "InclusiveKinematicsTruth", {"MCParticles"}, {"InclusiveKinematicsTruth"}, app));
+  // Lepton-side kinematics with the bare scattered lepton, q = k - k'
+  app->Add(new JOmniFactoryGeneratorT<InclusiveKinematicsTruthBare_factory>(
+      "InclusiveKinematicsTruthBare", {"MCParticles"}, {"InclusiveKinematicsTruthBare"}, app));
+
+  // InclusiveKinematicsTruth is deprecated and will be removed, use InclusiveKinematicsTruthBare
+  // (or InclusiveKinematicsTruthDressed, InclusiveKinematicsTruthBorn) instead
+  app->Add(new JOmniFactoryGeneratorT<CollectionCollector_factory<edm4eic::InclusiveKinematics>>(
+      "InclusiveKinematicsTruth", {"InclusiveKinematicsTruthBare"}, {"InclusiveKinematicsTruth"},
+      app));
+
+  // Born-level kinematics at the hadronic vertex, q = k - k_ISR - k' - k_FSR
+  app->Add(new JOmniFactoryGeneratorT<InclusiveKinematicsTruthBorn_factory>(
+      "InclusiveKinematicsTruthBorn", {"MCParticles"}, {"InclusiveKinematicsTruthBorn"}, app));
+
+  // Lepton-side kinematics with a dressed scattered lepton, q = k - (k' + k_FSR)
+  app->Add(new JOmniFactoryGeneratorT<InclusiveKinematicsTruthDressed_factory>(
+      "InclusiveKinematicsTruthDressed", {"MCParticles"},
+      {"InclusiveKinematicsTruthDressed", "ScatteredElectronTruthDressed",
+       "ScatteredElectronTruthDressedConstituents"},
+      {
+          .coneDeltaR = 0.1,
+      },
+      app));
 
   app->Add(new JOmniFactoryGeneratorT<
            InclusiveKinematicsReconstructed_factory<InclusiveKinematicsElectron>>(
@@ -259,21 +284,33 @@ void InitPlugin(JApplication* app) {
        .clusterEminLFHCAL                = 7.0,
        .globalToProtonRotation           = -0.025,
        .gammaZMaxOffset                  = 400,
-       .gammaMaxLength                   = 100,
-       .gammaMaxWidth                    = 12},
+       .gammaMaxLength                   = 110,
+       .gammaMaxWidth                    = 22},
       app));
 
   app->Add(new JOmniFactoryGeneratorT<LambdaReconstruction_factory>(
-      "ReconstructedLambdas",
+      "ReconstructedLambdaCandidates",
       {"ReconstructedHcalFarForwardZDCNeutrals", "ReconstructedB0EcalNeutrals",
        "ReconstructedEcalEndcapPNeutrals", "ReconstructedLFHCALNeutrals"},
-      {"ReconstructedLambdas", "ReconstructedLambdaDecayProductsCM"},
+      {"ReconstructedLambdaCandidates", "ReconstructedLambdaCandidateDecayProductsCM"},
       {.offsetPositionName     = "HcalFarForwardZDC_SiPMonTile_r_pos",
        .globalToProtonRotation = -0.025,
        .lambdaMassWindow       = 0.1,
        .pi0Window              = 0.1,
        .iterations             = 10},
       app));
+
+  app->Add(new JOmniFactoryGeneratorT<ChargedLambdaReconstruction_factory>(
+      "ReconstructedChargedLambdas",
+      {"ReconstructedChargedParticles", "ForwardRomanPotRecLabFrameParticles",
+       "ForwardOffMRecLabFrameParticles"},
+      {"ReconstructedChargedLambdas"}, {}, app));
+
+  app->Add(new JOmniFactoryGeneratorT<ChargedLambdaReconstruction_factory>(
+      "ReconstructedTruthSeededChargedLambdas",
+      {"ReconstructedTruthSeededChargedParticles", "ForwardRomanPotRecLabFrameParticles",
+       "ForwardOffMRecLabFrameParticles"},
+      {"ReconstructedTruthSeededChargedLambdas"}, {}, app));
 
   app->Add(new JOmniFactoryGeneratorT<HadronicFinalState_factory<HadronicFinalState>>(
       "HadronicFinalState",
@@ -314,5 +351,10 @@ void InitPlugin(JApplication* app) {
   app->Add(new JOmniFactoryGeneratorT<SecondaryVerticesHelix_factory>(
       "SecondaryVerticesHelix", {"PrimaryVertices", "ReconstructedParticles"},
       {"SecondaryVerticesHelix"}, {}, app));
+
+  // Truthiness metric for event quality assessment
+  app->Add(new JOmniFactoryGeneratorT<Truthiness_factory>(
+      "Truthiness", {"MCParticles", "ReconstructedParticles", "ReconstructedParticleAssociations"},
+      {"Truthiness"}, {}, app));
 }
 } // extern "C"

@@ -15,9 +15,6 @@
 #include <cstddef>
 #include <exception>
 #include <format>
-#include <functional>
-#include <iterator>
-#include <regex>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
@@ -57,15 +54,16 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       // Truth record
       "MCParticles",
       "MCBeamElectrons",
-      "MCBeamProtons",
+      "MCBeamHadrons",
       "MCScatteredElectrons",
       "MCScatteredProtons",
       "MCParticlesHeadOnFrameNoBeamFX",
 
       // Central tracking hits combined
-      "TrackerTruthSeeds",
-      "TrackerTruthSeedParameters",
+      "CentralTrackerTruthSeedParameters",
       "CentralTrackerTruthSeeds",
+      "B0TrackerTruthSeedParameters",
+      "B0TrackerTruthSeeds",
       "CentralTrackingRecHits",
       "CentralTrackingRawHitLinks",
       "CentralTrackingRawHitAssociations",
@@ -120,11 +118,6 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "TOFBarrelADCTDC",
       "TOFEndcapADCTDC",
 
-      "TOFBarrelRawHitLinks",
-      "TOFBarrelRawHitAssociations",
-      "TOFEndcapRawHitLinks",
-      "TOFEndcapRawHitAssociations",
-
       "CombinedTOFTruthSeededParticleIDs",
       "CombinedTOFParticleIDs",
 
@@ -138,13 +131,16 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "DRICHGasIrtCherenkovParticleID",
       "DRICHTruthSeededParticleIDs",
       "DRICHParticleIDs",
+      "DRICHTracks",
+      "DRICHIrtRadiatorInfo",
+      "DRICHIrtParticles",
 
       // PFRICH
-      "RICHEndcapNRawHits",
-      "RICHEndcapNRawHitsLinks",
-      "RICHEndcapNRawHitsAssociations",
       "RICHEndcapNTruthSeededParticleIDs",
       "RICHEndcapNParticleIDs",
+      "PFRICHTracks",
+      "PFRICHIrtRadiatorInfo",
+      "PFRICHIrtParticles",
 
       // MPGD
       "MPGDBarrelRecHits",
@@ -216,8 +212,10 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "ForwardOffMTrackerRecHits",
 
       "ForwardRomanPotRecParticles",
+      "ForwardRomanPotRecLabFrameParticles",
       "ForwardRomanPotStaticRecParticles",
       "ForwardOffMRecParticles",
+      "ForwardOffMRecLabFrameParticles",
 
       "ForwardRomanPotHits",
       "ForwardRomanPotRawHits",
@@ -248,6 +246,9 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "MCNonScatteredElectronAssociations",       // Remove if/when used internally
       "ReconstructedBreitFrameParticles",
 
+      // Truthiness (reconstructed <-> truth comparisons)
+      "Truthiness",
+
       "ReconstructedNeutralParticles",
       "ReconstructedNeutralParticleLinks",
       "ReconstructedNeutralParticleAssociations",
@@ -272,12 +273,34 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "CentralCKFTruthSeededTrackUnfilteredLinks",
       "CentralCKFTruthSeededTrackUnfilteredAssociations",
       "CentralCKFTruthSeededTrackParametersUnfiltered",
+      // tracking properties - true seeding, with time
+      "CentralCKFTruthSeededTimeTrajectoriesUnfiltered",
+      "CentralCKFTruthSeededTimeTracksUnfiltered",
+      "CentralCKFTruthSeededTimeTrackUnfilteredLinks",
+      "CentralCKFTruthSeededTimeTrackUnfilteredAssociations",
+      "CentralCKFTruthSeededTimeTrackParametersUnfiltered",
+      "CentralCKFTruthSeededTimeTrajectories",
+      "CentralCKFTruthSeededTimeTracks",
+      "CentralCKFTruthSeededTimeTrackLinks",
+      "CentralCKFTruthSeededTimeTrackAssociations",
+      "CentralCKFTruthSeededTimeTrackParameters",
       // tracking properties - realistic seeding
       "CentralCKFTrajectoriesUnfiltered",
       "CentralCKFTracksUnfiltered",
       "CentralCKFTrackUnfilteredLinks",
       "CentralCKFTrackUnfilteredAssociations",
       "CentralCKFTrackParametersUnfiltered",
+      // tracking properties - realistic seeding, with time
+      "CentralCKFTimeTrajectoriesUnfiltered",
+      "CentralCKFTimeTracksUnfiltered",
+      "CentralCKFTimeTrackUnfilteredLinks",
+      "CentralCKFTimeTrackUnfilteredAssociations",
+      "CentralCKFTimeTrackParametersUnfiltered",
+      "CentralCKFTimeTrajectories",
+      "CentralCKFTimeTracks",
+      "CentralCKFTimeTrackLinks",
+      "CentralCKFTimeTrackAssociations",
+      "CentralCKFTimeTrackParameters",
 
       // B0 tracking
       "B0TrackerCKFTruthSeededTrajectories",
@@ -313,7 +336,8 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "InclusiveKinematicseSigma", // Deprecated, use ESigma
       "InclusiveKinematicsESigma",
       "InclusiveKinematicsElectron",
-      "InclusiveKinematicsTruth",
+      "InclusiveKinematicsTruth", // Deprecated, use TruthBare
+      "InclusiveKinematicsTruthBare",
       "GeneratedJets",
       "GeneratedChargedJets",
       "GeneratedCentauroJets",
@@ -328,7 +352,6 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "SecondaryVerticesHelix",
       "PrimaryVerticesAMVF",
       "SecondaryVerticesAMVF",
-      "BarrelClusters",
       "HadronicFinalState",
 
       // Track projections
@@ -343,9 +366,6 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "EcalEndcapNClusters",
       "EcalEndcapNClusterLinks",
       "EcalEndcapNClusterAssociations",
-      "EcalEndcapNSplitMergeClusters",
-      "EcalEndcapNSplitMergeClusterLinks",
-      "EcalEndcapNSplitMergeClusterAssociations",
       "EcalEndcapPRawHits",
       "EcalEndcapPRecHits",
       "EcalEndcapPTruthClusters",
@@ -354,9 +374,6 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "EcalEndcapPClusters",
       "EcalEndcapPClusterLinks",
       "EcalEndcapPClusterAssociations",
-      "EcalEndcapPSplitMergeClusters",
-      "EcalEndcapPSplitMergeClusterLinks",
-      "EcalEndcapPSplitMergeClusterAssociations",
       "EcalBarrelClusters",
       "EcalBarrelClusterLinks",
       "EcalBarrelClusterAssociations",
@@ -402,9 +419,6 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "HcalEndcapNClusters",
       "HcalEndcapNClusterLinks",
       "HcalEndcapNClusterAssociations",
-      "HcalEndcapNSplitMergeClusters",
-      "HcalEndcapNSplitMergeClusterLinks",
-      "HcalEndcapNSplitMergeClusterAssociations",
       "HcalEndcapPInsertRawHits",
       "HcalEndcapPInsertRecHits",
       "HcalEndcapPInsertMergedHits",
@@ -416,18 +430,12 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "LFHCALClusters",
       "LFHCALClusterLinks",
       "LFHCALClusterAssociations",
-      "LFHCALSplitMergeClusters",
-      "LFHCALSplitMergeClusterLinks",
-      "LFHCALSplitMergeClusterAssociations",
       "HcalBarrelRawHits",
       "HcalBarrelRecHits",
       "HcalBarrelMergedHits",
       "HcalBarrelClusters",
       "HcalBarrelClusterLinks",
       "HcalBarrelClusterAssociations",
-      "HcalBarrelSplitMergeClusters",
-      "HcalBarrelSplitMergeClusterLinks",
-      "HcalBarrelSplitMergeClusterAssociations",
       "B0ECalRawHits",
       "B0ECalRecHits",
       "B0ECalClusters",
@@ -467,8 +475,10 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "ReconstructedB0EcalNeutrals",
       "ReconstructedEcalEndcapPNeutrals",
       "ReconstructedLFHCALNeutrals",
-      "ReconstructedLambdas",
-      "ReconstructedLambdaDecayProductsCM",
+      "ReconstructedLambdaCandidates",
+      "ReconstructedLambdaCandidateDecayProductsCM",
+      "ReconstructedChargedLambdas",
+      "ReconstructedTruthSeededChargedLambdas",
 
       // DIRC
       "DIRCRawHits",
@@ -477,33 +487,59 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
 
       "EcalEndcapPTrackClusterMatches",
       "LFHCALTrackClusterMatches",
-      "HcalEndcapPInsertClusterMatches",
+      "HcalEndcapPInsertTrackClusterMatches",
       "EcalBarrelTrackClusterMatches",
       "HcalBarrelTrackClusterMatches",
       "EcalEndcapNTrackClusterMatches",
       "HcalEndcapNTrackClusterMatches",
 
+      // energy flow
+      "ReconstructedNeutralParticlesZero",
+      "ReconstructedNeutralParticleZeroLinks",
+      "ReconstructedParticlesZero",
+      "ReconstructedParticleZeroLinks",
+
       // particle flow
-      "EcalBarrelRemnantClusters",
-      "EcalBarrelExpectedClusters",
-      "EcalBarrelTrackExpectedClusterLinks",
-      "EcalBarrelTrackExpectedClusterMatches",
+      "EcalEndcapNSplitMergeClusters",
+      "EcalEndcapNSplitMergeClusterLinks",
+      "EcalEndcapNSplitMergeClusterAssociations",
+      "EcalEndcapNTrackSplitMergeClusterMatches",
       "EcalEndcapNRemnantClusters",
       "EcalEndcapNExpectedClusters",
       "EcalEndcapNTrackExpectedClusterLinks",
       "EcalEndcapNTrackExpectedClusterMatches",
-      "EcalEndcapPRemnantClusters",
-      "EcalEndcapPExpectedClusters",
-      "EcalEndcapPTrackExpectedClusterLinks",
-      "EcalEndcapPTrackExpectedClusterMatches",
-      "HcalBarrelRemnantClusters",
-      "HcalBarrelExpectedClusters",
-      "HcalBarrelTrackExpectedClusterLinks",
-      "HcalBarrelTrackExpectedClusterMatches",
+      "HcalEndcapNSplitMergeClusters",
+      "HcalEndcapNSplitMergeClusterLinks",
+      "HcalEndcapNSplitMergeClusterAssociations",
       "HcalEndcapNRemnantClusters",
       "HcalEndcapNExpectedClusters",
       "HcalEndcapNTrackExpectedClusterLinks",
       "HcalEndcapNTrackExpectedClusterMatches",
+      "HcalEndcapNTrackSplitMergeClusterMatches",
+      "EcalBarrelRemnantClusters",
+      "EcalBarrelExpectedClusters",
+      "EcalBarrelTrackExpectedClusterLinks",
+      "EcalBarrelTrackExpectedClusterMatches",
+      "HcalBarrelSplitMergeClusters",
+      "HcalBarrelSplitMergeClusterLinks",
+      "HcalBarrelSplitMergeClusterAssociations",
+      "HcalBarrelRemnantClusters",
+      "HcalBarrelExpectedClusters",
+      "HcalBarrelTrackExpectedClusterLinks",
+      "HcalBarrelTrackExpectedClusterMatches",
+      "HcalBarrelTrackSplitMergeClusterMatches",
+      "EcalEndcapPSplitMergeClusters",
+      "EcalEndcapPSplitMergeClusterLinks",
+      "EcalEndcapPSplitMergeClusterAssociations",
+      "EcalEndcapPTrackSplitMergeClusterMatches",
+      "EcalEndcapPRemnantClusters",
+      "EcalEndcapPExpectedClusters",
+      "EcalEndcapPTrackExpectedClusterLinks",
+      "EcalEndcapPTrackExpectedClusterMatches",
+      "LFHCALSplitMergeClusters",
+      "LFHCALSplitMergeClusterLinks",
+      "LFHCALSplitMergeClusterAssociations",
+      "LFHCALTrackSplitMergeClusterMatches",
       "LFHCALRemnantClusters",
       "LFHCALExpectedClusters",
       "LFHCALTrackExpectedClusterLinks",
@@ -512,26 +548,24 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "HcalEndcapPInsertExpectedClusters",
       "HcalEndcapPInsertTrackExpectedClusterLinks",
       "HcalEndcapPInsertTrackExpectedClusterMatches",
-      "EcalEndcapNTrackSplitMergeClusterMatches",
-      "HcalEndcapNTrackSplitMergeClusterMatches",
-      "HcalBarrelTrackSplitMergeClusterMatches",
-      "EcalEndcapPTrackSplitMergeClusterMatches",
-      "LFHCALTrackSplitMergeClusterMatches",
       "EndcapNChargedCandidateParticlesAlpha",
-      "BarrelChargedCandidateParticlesAlpha",
-      "EndcapPChargedCandidateParticlesAlpha",
-      "EndcapPInsertChargedCandidateParticlesAlpha",
       "EndcapNNeutralCandidateParticlesAlpha",
+      "BarrelChargedCandidateParticlesAlpha",
       "BarrelNeutralCandidateParticlesAlpha",
+      "EndcapPChargedCandidateParticlesAlpha",
       "EndcapPNeutralCandidateParticlesAlpha",
-
   };
+  std::vector<std::string> output_include_collections; // appended to output_collections
   std::vector<std::string> output_exclude_collections; // need to get as vector, then convert to set
   japp->SetDefaultParameter(
       "podio:output_collections", output_collections,
       "Comma separated list of collection names to write out. If not set, all collections will be "
       "written (including ones from input file). Don't set this and use "
       "PODIO:OUTPUT_EXCLUDE_COLLECTIONS to write everything except a selection.");
+  japp->SetDefaultParameter(
+      "podio:output_include_collections", output_include_collections,
+      "Comma separated list of collection names to append to the default output_collections "
+      "list. Use this to add collections without having to re-specify the whole default list.");
   japp->SetDefaultParameter("podio:output_exclude_collections", output_exclude_collections,
                             "Comma separated list of collection names to not write out.");
   japp->SetDefaultParameter(
@@ -541,6 +575,8 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "podio:output_backend", m_output_backend,
       "Output backend: 'root' for TTree (default) or 'rntuple' for RNTuple format");
 
+  output_collections.insert(output_collections.end(), output_include_collections.begin(),
+                            output_include_collections.end());
   m_output_collections =
       std::set<std::string>(output_collections.begin(), output_collections.end());
   m_output_exclude_collections =
@@ -585,36 +621,17 @@ void JEventProcessorPODIO::FindCollectionsToWrite(const std::shared_ptr<const JE
     m_log->debug("Persisting podio types from includes list");
 
     // We match up the include list with what is actually present in the event
-    std::set<std::string> all_collections_set =
-        std::set<std::string>(all_collections.begin(), all_collections.end());
+    std::set<std::string> all_collections_set(all_collections.begin(), all_collections.end());
+    auto [matched, unmatched_patterns] =
+        MatchCollections(all_collections_set, m_output_collections, m_output_exclude_collections);
 
-    // Turn regexes among output collections into actual collection names
-    std::set<std::string> matching_collections_set;
-    std::vector<std::regex> output_collections_regex(m_output_collections.size());
-    std::ranges::transform(m_output_collections, output_collections_regex.begin(),
-                           [](const std::string& r) { return std::regex(r); });
-    std::ranges::copy_if(all_collections_set,
-                         std::inserter(matching_collections_set, matching_collections_set.end()),
-                         [&](const std::string& c) {
-                           return std::ranges::any_of(
-                               output_collections_regex,
-
-                               [&](const std::regex& r) { return std::regex_match(c, r); });
-                         });
-
-    for (const auto& col : matching_collections_set) {
-      if (m_output_exclude_collections.find(col) == m_output_exclude_collections.end()) {
-        // Included and not excluded
-        if (all_collections_set.find(col) == all_collections_set.end()) {
-          // Included, but not a valid PODIO type
-          m_log->warn("Explicitly included collection '{}' not present in factory set, omitting.",
-                      col);
-        } else {
-          // Included, not excluded, and a valid PODIO type
-          m_collections_to_write.push_back(col);
-          m_log->debug("Persisting collection '{}'", col);
-        }
-      }
+    for (const auto& entry : unmatched_patterns) {
+      m_log->warn("Explicitly included collection '{}' not present in factory set, omitting.",
+                  entry);
+    }
+    for (const auto& col : matched) {
+      m_collections_to_write.push_back(col);
+      m_log->debug("Persisting collection '{}'", col);
     }
   }
 }
@@ -665,9 +682,15 @@ void JEventProcessorPODIO::Process(const std::shared_ptr<const JEvent>& event) {
   // it.
 
   // Activate factories.
+  // (iterate over a copy, since the list may be pruned concurrently after the first event)
+  std::vector<std::string> collections_to_activate;
+  {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    collections_to_activate = m_collections_to_write;
+  }
   std::vector<std::string> successful_collections;
   std::set<std::string> failed_collections;
-  for (const std::string& coll : m_collections_to_write) {
+  for (const std::string& coll : collections_to_activate) {
     try {
       m_log->trace("Ensuring factory for collection '{}' has been called.", coll);
       const auto* coll_ptr = event->GetCollectionBase(coll);
@@ -699,6 +722,21 @@ void JEventProcessorPODIO::Process(const std::shared_ptr<const JEvent>& event) {
   const auto* frame = event->GetSingle<podio::Frame>();
   {
     std::lock_guard<std::mutex> lock(m_mutex);
+    // Collections that are not in the frame at all (as opposed to empty) cannot be written.
+    // This happens when a factory can never run for this input, e.g. truth associations of a
+    // digitization factory whose raw hits are read from a digitization-only input file. Since
+    // the set of written collections is fixed by the first written event, omit them here.
+    if (!m_collections_to_write_pruned) {
+      std::erase_if(m_collections_to_write, [this, frame](const std::string& coll) {
+        if (frame->get(coll) == nullptr) {
+          m_log->warn("Omitting PODIO collection '{}' from output since it is not in the frame",
+                      coll);
+          return true;
+        }
+        return false;
+      });
+      m_collections_to_write_pruned = true;
+    }
     m_writer->writeFrame(*frame, "events", m_collections_to_write);
   }
 }
