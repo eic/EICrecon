@@ -6,8 +6,11 @@
 // Add one bind_factory line per factory type that the wiring uses.
 
 #include <pybind11/pybind11.h>
+#include <optional>
 
 #include "FactoryType.h"
+#include "algorithms/tracking/TrackPropagationConfig.h"
+#include "algorithms/pid/IrtInterfaceConfig.h"
 #if IRT2_VERSION_MAJOR > 2 || (IRT2_VERSION_MAJOR == 2 && IRT2_VERSION_MINOR >= 2)
 #include <string>
 
@@ -15,9 +18,6 @@
 #include "global/pid/IrtInterface_factory.h"
 
 using namespace eicrecon;
-
-// Helpers for config values that Python cannot write
-#include <JANA/JApplication.h>
 
 #include "ConfigConversion.h"
 #include "detectors/RICH-IRT/RichIrtConfig.h"
@@ -33,7 +33,7 @@ inline void eicrecon_python_extra_RICH_IRT(pybind11::module_& m) {
         pybind11::dict out;
         out["track"] = eicrecon::python::struct_to_dict(configs->track_cfg);
         out["irt"]   = eicrecon::python::struct_to_dict(configs->config);
-        return std::move(out);
+        return out;
       },
       pybind11::arg("app"), pybind11::arg("rich"),
       "{'track': TrackPropagationConfig, 'irt': IrtConfig} dicts for one RICH, or None if it is "

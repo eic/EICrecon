@@ -5,8 +5,13 @@
 // by the Python wiring of the DRICH plugin, src/python/eicrecon/plugins/DRICH.py.
 // Add one bind_factory line per factory type that the wiring uses.
 
+#include <JANA/JApplicationFwd.h>
 #include <pybind11/pybind11.h>
+#include <functional>
+#include <memory>
 #include <string>
+#include <variant>
+#include <vector>
 
 #include "FactoryType.h"
 #include "factories/digi/PhotoMultiplierHitDigi_factory.h"

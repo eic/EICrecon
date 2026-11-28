@@ -5,11 +5,14 @@
 // by the Python wiring of the beam plugin, src/python/eicrecon/plugins/beam.py.
 // Add one bind_factory line per factory type that the wiring uses.
 
-#include <edm4hep/MCParticleCollection.h>
 #include <pybind11/pybind11.h>
 #include <string>
+#include <vector>
 
+#include "ConfigConversion.h"
 #include "FactoryType.h"
+#include "algorithms/meta/SubDivideCollectionConfig.h"
+#include "algorithms/meta/SubDivideFunctors.h"
 #include "factories/meta/Cloner_factory.h"
 #include "factories/meta/CollectionCollector_factory.h"
 #include "factories/meta/SubDivideCollection_factory.h"
@@ -17,9 +20,7 @@
 using namespace eicrecon;
 
 // Helpers for config values that Python cannot write
-#include <edm4hep/MCParticle.h>
-
-#include "SubDivideFunctorBindings.h"
+#include <edm4hep/MCParticleCollection.h>
 
 inline void eicrecon_python_extra_beam(pybind11::module_& m) {
   using Fn = decltype(eicrecon::SubDivideCollectionConfig<edm4hep::MCParticle>::function);

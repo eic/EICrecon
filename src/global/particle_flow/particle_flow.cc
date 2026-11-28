@@ -14,8 +14,12 @@
 #include <podio/detail/Link.h>
 #include <pybind11/pybind11.h>
 #include <string>
+#include <vector>
 
+#include "ConfigConversion.h"
 #include "FactoryType.h"
+#include "algorithms/meta/SubDivideCollectionConfig.h"
+#include "algorithms/meta/SubDivideFunctors.h"
 #include "factories/calorimetry/CalorimeterClusterRecoCoG_factory.h"
 #include "factories/calorimetry/CalorimeterClusterShape_factory.h"
 #include "factories/meta/Cloner_factory.h"
@@ -36,8 +40,6 @@ using namespace eicrecon;
 // Helpers for config values that Python cannot write
 
 #include <cstdint>
-
-#include "SubDivideFunctorBindings.h"
 
 inline void eicrecon_python_extra_particle_flow(pybind11::module_& m) {
   using Fn = decltype(eicrecon::SubDivideCollectionConfig<edm4eic::TrackSegment>::function);
