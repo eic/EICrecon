@@ -6,10 +6,12 @@
 // Python cannot write. Add one bind_factory line per factory type that a wiring uses.
 
 #include <Acts/ActsVersion.hpp>
+#include <boost/pfr/core.hpp>
 #include <pybind11/pybind11.h>
+#include <format> // IWYU pragma: keep
+#include <string>
 
 #include "FactoryType.h"
-#include "SubDivideFunctorBindings.h"
 #include "factories/tracking/ActsToTracks_factory.h"
 #include "factories/tracking/ActsTrackMerger_factory.h"
 #include "factories/tracking/AmbiguitySolver_factory.h"
@@ -26,21 +28,6 @@
 #include "factories/tracking/TrackerHitReconstruction_factory.h"
 #include "factories/tracking/TrackerMeasurementFromHits_factory.h"
 #include "factories/tracking/TracksToParticles_factory.h"
-#include <edm4eic/MCRecoTrackParticleAssociation.h>
-#include <edm4eic/MCRecoTrackParticleAssociationCollection.h>
-#include <edm4eic/MCRecoTrackParticleLinkCollection.h>
-#include <edm4eic/MCRecoTrackerHitAssociationCollection.h>
-#include <edm4eic/MCRecoTrackerHitLinkCollection.h>
-#include <edm4eic/Measurement2D.h>
-#include <edm4eic/RawTrackerHit.h>
-#include <edm4eic/Track.h>
-#include <edm4eic/TrackCollection.h>
-#include <edm4eic/TrackerHit.h>
-#include <edm4eic/TrackerHitCollection.h>
-#include <edm4hep/SimTrackerHit.h>
-#include <format> // IWYU pragma: keep
-#include <podio/detail/Link.h>
-#include <string>
 
 using namespace eicrecon;
 
