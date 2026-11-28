@@ -43,7 +43,7 @@ def configure(app, plugin=PLUGIN):
             pedSigmaADC=HcalBarrel_pedSigmaADC,
             resolutionTDC=HcalBarrel_resolutionTDC,
             thresholdValue=33,
-            sampFrac="0.033",
+            sampFrac=0.033,
             readout="HcalBarrelHits",
         )
         app.add(

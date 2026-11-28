@@ -59,6 +59,20 @@ struct __attribute__((visibility("default"))) CppFunction {
   std::string type_name;
   std::string description;
   std::shared_ptr<void> function; // points to a std::function<...> of type type_name
+  /// Whether `description` determines the function (e.g. a constructor call with its arguments),
+  /// so that two functions with the same description are equal
+  bool exact = false;
+};
+
+/// A std::function target that carries a description of how it was made (e.g. a constructor
+/// call with its arguments). The description then identifies the function in wiring captures and
+/// comparisons, where only its type would be known otherwise.
+template <class Fn> struct DescribedFunction {
+  Fn function;
+  std::string description;
+  template <class... Args> decltype(auto) operator()(Args&&... args) const {
+    return function(std::forward<Args>(args)...);
+  }
 };
 
 /// The JApplication of a job and its geometry (loaded before the graph is wired), handed to C++
@@ -70,6 +84,14 @@ struct __attribute__((visibility("default"))) AppHandle {
   const dd4hep::Detector* detector = nullptr;
   Log_service* log                 = nullptr;
 };
+
+/// Wrap a C++ callable for use as a config value of type Fn (a std::function), with a description
+/// that determines it (e.g. "Split([1, 2])"), which is kept with the function
+template <class Fn> CppFunction make_described_function(Fn fn, std::string description) {
+  Fn described{DescribedFunction<Fn>{std::move(fn), description}};
+  return CppFunction{JTypeInfo::demangle<Fn>(), std::move(description),
+                     std::make_shared<Fn>(std::move(described)), true};
+}
 
 /// Wrap a C++ callable for use as a config value of type Fn (a std::function)
 template <class Fn> CppFunction make_cpp_function(Fn fn, std::string description = "set") {
@@ -143,6 +165,32 @@ template <class T> py::dict struct_to_dict(const T& value) {
   return d;
 }
 
+/// Add the struct types reachable from type T (nested structs, elements of containers, variant
+/// alternatives), with their default values, to `out` as {short name: defaults}
+template <class T> void collect_struct_types(py::dict& out) {
+  using namespace detail;
+  if constexpr (is_vector<T>::value || is_array<T>::value) {
+    collect_struct_types<typename T::value_type>(out);
+  } else if constexpr (is_string_map<T>::value) {
+    collect_struct_types<typename T::mapped_type>(out);
+  } else if constexpr (is_pair<T>::value) {
+    collect_struct_types<typename T::first_type>(out);
+    collect_struct_types<typename T::second_type>(out);
+  } else if constexpr (is_variant<T>::value) {
+    std::apply([&](auto... alt) { (collect_struct_types<typename decltype(alt)::type>(out), ...); },
+               variant_tags<T>());
+  } else if constexpr (is_struct_v<T>) {
+    auto name = short_name<T>();
+    if (!out.contains(name)) {
+      T value{};
+      out[py::str(name)] = struct_to_dict(value);
+      boost::pfr::for_each_field(value, [&](const auto& field) {
+        collect_struct_types<std::decay_t<decltype(field)>>(out);
+      });
+    }
+  }
+}
+
 /// Overlay dict entries onto `value`; unknown keys raise ConversionError
 template <class T>
 void struct_update(T& value, py::handle obj, const std::string& path, bool allow_type_key) {
@@ -161,7 +209,10 @@ void struct_update(T& value, py::handle obj, const std::string& path, bool allow
   });
   for (auto item : d) {
     auto key = py::cast<std::string>(py::str(item.first));
-    if (allow_type_key && key == "type") {
+    // "type" tags a variant alternative; a typed config value (eicrecon.config) carries it for
+    // every struct, so it is accepted when it names this struct
+    if (key == "type" && (allow_type_key ||
+                          py::cast<std::string>(py::str(item.second)) == detail::short_name<T>())) {
       continue;
     }
     if (used.count(key) == 0) {
@@ -214,6 +265,10 @@ template <class T> py::object to_py(const T& value) {
   } else if constexpr (is_function<T>::value) {
     // std::function values cannot be inspected: report the type of the stored callable (e.g. a
     // named functor or a lambda), which distinguishes callables but not their state
+    if (const auto* described = value.template target<DescribedFunction<T>>()) {
+      return py::cast(CppFunction{JTypeInfo::demangle<T>(), described->description,
+                                  std::make_shared<T>(value), true});
+    }
     CppFunction f{JTypeInfo::demangle<T>(),
                   value ? detail::demangle(value.target_type().name()) : std::string{"empty"},
                   std::make_shared<T>(value)};
@@ -286,10 +341,16 @@ template <class T> T from_py(py::handle obj, const std::string& path) {
     }
     return py::cast<T>(obj);
   } else if constexpr (std::is_same_v<T, std::string>) {
-    if (!py::isinstance<py::str>(obj)) {
-      throw fail("");
+    if (py::isinstance<py::str>(obj)) {
+      return py::cast<std::string>(obj);
     }
-    return py::cast<std::string>(obj);
+    // Numbers for string fields that hold expressions (e.g. sampFrac): written exactly, as
+    // repr() (shortest round trip), which is also what std::format("{}", value) writes
+    if ((py::isinstance<py::float_>(obj) || py::isinstance<py::int_>(obj)) &&
+        !py::isinstance<py::bool_>(obj)) {
+      return py::cast<std::string>(py::repr(obj));
+    }
+    throw fail("");
   } else if constexpr (is_vector<T>::value) {
     if (!py::isinstance<py::list>(obj) && !py::isinstance<py::tuple>(obj)) {
       throw fail("expected a list");
@@ -344,6 +405,12 @@ template <class T> T from_py(py::handle obj, const std::string& path) {
              using A = typename decltype(tags)::type;
              if (out || is_struct_v<A>) {
                return;
+             }
+             // a number is a number here, not the string that a string field would accept
+             if constexpr (std::is_same_v<A, std::string>) {
+               if (!py::isinstance<py::str>(obj)) {
+                 return;
+               }
              }
              try {
                out = from_py<A>(obj, path);

@@ -7,7 +7,8 @@ floats are written with repr(), so they read back bit for bit.
 
 std::function config values are recorded by the type of their target (e.g. a named functor or a
 lambda). Two functions of the same target type may still hold different state, so such pairs are
-reported as unverified rather than as equal.
+reported as unverified rather than as equal, unless their description is exact (the call that
+made them, e.g. meta.GeometrySplit_TrackerHit(...), with its arguments).
 """
 
 import json
@@ -18,7 +19,10 @@ from . import _core
 
 def _plain(value):
     if isinstance(value, _core.CppFunction):
-        return {"cpp_function": value.type_name, "description": value.description}
+        out = {"cpp_function": value.type_name, "description": value.description}
+        if value.exact:
+            out["exact"] = True
+        return out
     if isinstance(value, dict):
         return {k: _plain(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
@@ -37,7 +41,7 @@ def read_wiring(path):
 
 
 def _is_function(value):
-    return isinstance(value, dict) and set(value) == {"cpp_function", "description"}
+    return isinstance(value, dict) and set(value) - {"exact"} == {"cpp_function", "description"}
 
 
 def _same(a, b, unverified=None, path=""):
@@ -50,7 +54,8 @@ def _same(a, b, unverified=None, path=""):
     if _is_function(a) and _is_function(b):
         if a != b:
             return False
-        if a["description"] != "empty" and unverified is not None:
+        # an exact description (e.g. the call that made the function) determines the function
+        if not a.get("exact") and a["description"] != "empty" and unverified is not None:
             unverified.append(path)
         return True
     if isinstance(a, dict):

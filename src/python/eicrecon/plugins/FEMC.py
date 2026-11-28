@@ -21,7 +21,7 @@ def configure(app, plugin=PLUGIN):
     EcalEndcapP_pedSigmaADC = 2.4576
     EcalEndcapP_resolutionTDC = 10 * u.picosecond
     EcalEndcapP_sampFrac = 0.029043  # updated with ratio to ScFi model
-    EcalEndcapP_corrMeanScale = repr(1.0 / EcalEndcapP_sampFrac)  # std::format("{}", ...)
+    EcalEndcapP_corrMeanScale = 1.0 / EcalEndcapP_sampFrac  # written exactly, as std::format("{}")
     EcalEndcapP_nPhotonPerGeV = 1500
     EcalEndcapP_PhotonCollectionEff = 0.285
     EcalEndcapP_totalPixel = 4 * 159565
@@ -49,7 +49,7 @@ def configure(app, plugin=PLUGIN):
                 common,
                 eRes=[0.11333 * sqrt(u.GeV), 0.03, 0.0 * u.GeV],  # 11.333%/sqrt(E) + 3%
                 lightYield=EcalEndcapP_nPhotonPerGeV / EcalEndcapP_PhotonCollectionEff,
-                corrMeanScale="1.0",
+                corrMeanScale=1.0,
             )
         elif flag == 2:
             config = dict(

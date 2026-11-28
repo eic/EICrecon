@@ -55,13 +55,13 @@ def configure(app, plugin=PLUGIN):
     irt_cfg = dict(
         numRIndexBins=100,  # refractive index interpolation
         radiators={
-            "Aerogel": dict(
+            "Aerogel": pid.RadiatorConfig(
                 referenceRIndex=1.0260,
                 attenuation=48,  # [mm]
                 smearingMode="gaussian",
                 smearing=2e-3,
             ),  # [radians]
-            "Gas": dict(
+            "Gas": pid.RadiatorConfig(
                 referenceRIndex=1.00076,
                 attenuation=0,  # [mm]
                 smearingMode="gaussian",

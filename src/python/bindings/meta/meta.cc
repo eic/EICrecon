@@ -5,6 +5,7 @@
 // (src/factories/meta) for eicrecon.factories.meta, and C++ helpers for config values that
 // Python cannot write. Add one bind_factory line per factory type that a wiring uses.
 
+#include <boost/pfr/core.hpp>
 #include <edm4eic/ClusterCollection.h>
 #include <edm4eic/InclusiveKinematicsCollection.h>
 #include <edm4eic/MCRecoClusterParticleAssociationCollection.h>
@@ -68,9 +69,10 @@ void add_beam_helpers(pybind11::module_& m) {
   m.def(
       "ValueSplit_GeneratorStatus_PDG",
       [](std::vector<std::vector<int>> values) {
-        return eicrecon::python::make_cpp_function<Fn>(
+        return eicrecon::python::make_described_function<Fn>(
             Fn{eicrecon::ValueSplit<&edm4hep::MCParticle::getGeneratorStatus,
-                                    &edm4hep::MCParticle::getPDG>{values}});
+                                    &edm4hep::MCParticle::getPDG>{values}},
+            "ValueSplit_GeneratorStatus_PDG(" + eicrecon::python::describe_args(values) + ")");
       },
       pybind11::arg("values"),
       "SubDivideCollection function: split MCParticles by (generator status, PDG) pairs");
@@ -82,8 +84,9 @@ void add_particle_flow_helpers(pybind11::module_& m) {
   m.def(
       "TrackPointSystemSplit",
       [](std::vector<std::uint32_t> system_ids) {
-        return eicrecon::python::make_cpp_function<Fn>(
-            Fn{eicrecon::TrackPointSystemSplit{system_ids}});
+        return eicrecon::python::make_described_function<Fn>(
+            Fn{eicrecon::TrackPointSystemSplit{system_ids}},
+            "TrackPointSystemSplit(" + eicrecon::python::describe_args(system_ids) + ")");
       },
       pybind11::arg("system_ids"),
       "SubDivideCollection function: split track projections by the systems of their points");

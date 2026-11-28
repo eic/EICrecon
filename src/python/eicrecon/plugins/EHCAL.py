@@ -45,7 +45,7 @@ def configure(app, plugin=PLUGIN):
             pedSigmaADC=HcalEndcapN_pedSigmaADC,
             resolutionTDC=HcalEndcapN_resolutionTDC,
             thresholdValue=41.0,
-            sampFrac="0.0095",
+            sampFrac=0.0095,
             readout="HcalEndcapNHits",
         )
         app.add(
