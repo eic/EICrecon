@@ -346,9 +346,10 @@ def configure(app, plugin=PLUGIN):
             ["PrimaryVertices", "ReconstructedParticles"],
             ["SecondaryVerticesHelix"],
         )
-        app.add(
-            T.Truthiness,
-            "Truthiness",
-            ["MCParticles", "ReconstructedParticles", "ReconstructedParticleAssociations"],
-            ["Truthiness"],
-        )
+        if hasattr(T, "Truthiness"):
+            app.add(
+                T.Truthiness,
+                "Truthiness",
+                ["MCParticles", "ReconstructedParticles", "ReconstructedParticleAssociations"],
+                ["Truthiness"],
+            )

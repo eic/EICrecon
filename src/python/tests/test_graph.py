@@ -102,6 +102,38 @@ ok, msg = raises(
 )
 check("dangling input", ok, msg)
 
+# --- deferred sections: nodes go to a per-build graph -----------------------------------------
+from eicrecon.application import _DeferredRunner  # noqa: E402
+
+
+class FakeContext:
+    """Stands in for _core.DeferredContext (which needs an initializing JApplication)"""
+
+    def __init__(self):
+        self.added = []
+
+    def add_factory(self, ftype, tag, inputs, outputs, config):
+        self.added.append(tag)
+
+
+app = Application()
+with app.plugin("DEFERRED"):
+    app.deferred(lambda g: g.add(calo.CalorimeterHitReco, "DRec", ["DRaw"], ["DRec"]))
+for build in range(2):
+    nodes, ctx = list(app.nodes), FakeContext()
+    _DeferredRunner(app, nodes, "DEFERRED", app.deferred_sections[0][1])(ctx)
+    check(f"deferred section adds its factory (build {build})", ctx.added == ["DRec"], ctx.added)
+check("deferred nodes do not change the graph", app.nodes == [], app.nodes)
+with app.plugin("DEFERRED"):
+    app.add(calo.CalorimeterHitReco, "Static", ["SRaw"], ["DRec"])
+ok, msg = raises(
+    lambda: _DeferredRunner(app, list(app.nodes), "DEFERRED", app.deferred_sections[0][1])(
+        FakeContext()
+    ),
+    contains="already produced",
+)
+check("deferred duplicate output", ok, msg)
+
 # --- default graph and plugins_to_ignore ----------------------------------------------------
 from eicrecon import default  # noqa: E402
 
@@ -121,6 +153,12 @@ app = Application()
 default.configure(app, use_cpp=["B0ECAL"])
 check(
     "--use-cpp loads the C++ plugin",
+    "B0ECAL" in app.plugins and not [n for n in app.nodes if n.plugin == "B0ECAL"],
+)
+app = Application({"plugins": "B0ECAL"})
+default.configure(app)
+check(
+    "-Pplugins loads the C++ plugin and does not wire it from Python",
     "B0ECAL" in app.plugins and not [n for n in app.nodes if n.plugin == "B0ECAL"],
 )
 app = Application()
@@ -146,10 +184,18 @@ check(
     app.plugins,
 )
 check("default graph wires most factories statically", len(app.nodes) > 300, len(app.nodes))
+# RICH-IRT is optional: wired only if the plugin and its binding were built (IRT2 >= 2.2)
+import importlib.util  # noqa: E402
+
+rich_irt = (
+    default._plugin_available("RICH-IRT")
+    and importlib.util.find_spec("eicrecon._wiring_RICH_IRT") is not None
+)
 check(
     "geometry-dependent sections are deferred",
-    {p for p, _ in app.deferred_sections} == {"FEMC", "FHCAL", "MPGD", "DRICH", "RICH-IRT"},
-    {p for p, _ in app.deferred_sections},
+    {p for p, _ in app.deferred_sections}
+    == {"FEMC", "FHCAL", "MPGD", "DRICH"} | ({"RICH-IRT"} if rich_irt else set()),
+    ({p for p, _ in app.deferred_sections}, rich_irt),
 )
 check(
     "external inputs are simulation collections",
