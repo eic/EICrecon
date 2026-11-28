@@ -7,11 +7,9 @@
 
 #include <DD4hep/DetElement.h>
 #include <DD4hep/Detector.h>
-#include <JANA/JApplication.h>
-#include <JANA/JApplicationFwd.h>
 #include <pybind11/pybind11.h>
 #include <functional>
-#include <memory>
+#include <gsl/pointers>
 #include <optional>
 #include <string>
 #include <variant>
@@ -28,7 +26,6 @@
 #include "factories/pid/RichTrack_factory.h"
 #include "services/geometry/richgeo/ActsGeo.h"
 #include "services/geometry/richgeo/RichGeo.h"
-#include "services/geometry/richgeo/ActsGeo.h"
 #include "services/log/Log_service.h"
 #if IRT2_VERSION_MAJOR > 2 || (IRT2_VERSION_MAJOR == 2 && IRT2_VERSION_MINOR >= 2)
 #include "RichIrtConfig.h"
