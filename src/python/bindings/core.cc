@@ -234,7 +234,7 @@ public:
       py::gil_scoped_release release;
       m_detector = locator.get<DD4hep_service>()->detector();
     }
-    return {get(), m_detector, m_log.get()};
+    return {.app=get(), .detector=m_detector, .log=m_log.get()};
   }
 
   const dd4hep::Detector* detector() {
