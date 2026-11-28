@@ -17,9 +17,15 @@ if _PRELOAD and _PRELOAD.split(":")[0] not in os.environ.get("LD_PRELOAD", ""):
     )
     os.execve(sys.executable, [sys.executable] + sys.argv, env)
 
-# The eicrecon package of this installation, wherever it was moved to
+# The eicrecon package and the JANA plugins of this installation, wherever it was moved to.
+# The plugin directory goes first on JANA_PLUGIN_PATH (as in eicrecon-this.sh), unless it is
+# already listed.
 _prefix = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(_prefix, "@EICRECON_PYTHON_INSTALL_DIR@"))
+_plugins = os.path.join(_prefix, "@PLUGIN_OUTPUT_DIRECTORY@")
+_plugin_path = [p for p in os.environ.get("JANA_PLUGIN_PATH", "").split(":") if p]
+if os.path.realpath(_plugins) not in {os.path.realpath(p) for p in _plugin_path}:
+    os.environ["JANA_PLUGIN_PATH"] = ":".join([_plugins] + _plugin_path)
 
 from eicrecon.cli import main  # noqa: E402
 

@@ -1,6 +1,39 @@
 # Ensure GNU filesystem layout
 include(GNUInstallDirs)
 
+# Install RPATH of a target installed to _install_dir (relative to the prefix):
+# the EICrecon library and plugin directories, relative to the target ($ORIGIN),
+# so that a moved installation still finds them. Paths of external dependencies
+# are added by CMAKE_INSTALL_RPATH_USE_LINK_PATH.
+function(eicrecon_relative_install_rpath _target _install_dir)
+  cmake_path(
+    ABSOLUTE_PATH
+    _install_dir
+    BASE_DIRECTORY
+    "${CMAKE_INSTALL_PREFIX}"
+    NORMALIZE
+    OUTPUT_VARIABLE
+    _from)
+  set(_rpath)
+  foreach(_dir ${PLUGIN_LIBRARY_OUTPUT_DIRECTORY} ${PLUGIN_OUTPUT_DIRECTORY})
+    cmake_path(
+      ABSOLUTE_PATH
+      _dir
+      BASE_DIRECTORY
+      "${CMAKE_INSTALL_PREFIX}"
+      NORMALIZE
+      OUTPUT_VARIABLE
+      _to)
+    file(RELATIVE_PATH _relative "${_from}" "${_to}")
+    if(_relative STREQUAL "")
+      list(APPEND _rpath "$ORIGIN")
+    else()
+      list(APPEND _rpath "$ORIGIN/${_relative}")
+    endif()
+  endforeach()
+  set_target_properties(${_target} PROPERTIES INSTALL_RPATH "${_rpath}")
+endfunction()
+
 # Sets up properties common for plugin "library" library or "plugin" library
 macro(_plugin_common_target_properties _target)
   target_include_directories(
@@ -56,6 +89,7 @@ macro(plugin_add _name)
                  LINK_WHAT_YOU_USE "${CMAKE_LINK_WHAT_YOU_USE}")
 
     # Install plugin
+    eicrecon_relative_install_rpath(${_name}_plugin ${PLUGIN_OUTPUT_DIRECTORY})
     install(
       TARGETS ${_name}_plugin
       EXPORT EICreconTargets
@@ -82,6 +116,8 @@ macro(plugin_add _name)
                  LINK_WHAT_YOU_USE "${CMAKE_LINK_WHAT_YOU_USE}")
 
     # Install library
+    eicrecon_relative_install_rpath(${_name}_library
+                                    ${PLUGIN_LIBRARY_OUTPUT_DIRECTORY})
     install(
       TARGETS ${_name}_library
       EXPORT EICreconTargets
@@ -520,9 +556,9 @@ macro(plugin_add_python_factories _name _module)
     ${_name}_plugin
     PROPERTIES OUTPUT_NAME "_${_module}"
                CXX_VISIBILITY_PRESET default
-               VISIBILITY_INLINES_HIDDEN OFF
-               INSTALL_RPATH
-               "${CMAKE_INSTALL_PREFIX}/${PLUGIN_LIBRARY_OUTPUT_DIRECTORY}")
+               VISIBILITY_INLINES_HIDDEN OFF)
+  eicrecon_relative_install_rpath(${_name}_plugin
+                                  ${EICRECON_PYTHON_INSTALL_DIR}/eicrecon)
   install(TARGETS ${_name}_plugin
           DESTINATION ${EICRECON_PYTHON_INSTALL_DIR}/eicrecon)
   set_property(GLOBAL APPEND PROPERTY EICRECON_PYTHON_FACTORY_TARGETS
