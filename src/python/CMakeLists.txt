@@ -106,6 +106,11 @@ endif()
 if(NOT USE_TSAN)
   # Assemble an importable package in the build tree: Python sources plus
   # extension modules
+  get_property(_factory_targets GLOBAL PROPERTY EICRECON_PYTHON_FACTORY_TARGETS)
+  set(_factory_files)
+  foreach(_target ${_factory_targets})
+    list(APPEND _factory_files $<TARGET_FILE:${_target}>)
+  endforeach()
   add_custom_target(
     eicrecon_python_test_package ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory
@@ -113,11 +118,9 @@ if(NOT USE_TSAN)
     COMMAND
       ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/eicrecon
       ${CMAKE_CURRENT_BINARY_DIR}/test_package/eicrecon
-    COMMAND
-      ${CMAKE_COMMAND} -E copy $<TARGET_FILE:eicrecon_python_core>
-      $<TARGET_FILE:eicrecon_python_calorimetry>
-      ${CMAKE_CURRENT_BINARY_DIR}/test_package/eicrecon
-    DEPENDS eicrecon_python_core eicrecon_python_calorimetry
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:eicrecon_python_core>
+            ${_factory_files} ${CMAKE_CURRENT_BINARY_DIR}/test_package/eicrecon
+    DEPENDS eicrecon_python_core ${_factory_targets}
     COMMENT "Assembling the eicrecon Python package for tests")
   add_test(
     NAME t_python_frontend

@@ -1529,7 +1529,7 @@ jobs:
       uses: actions/checkout@v7
       with:
         sparse-checkout: |
-          src/python/examples
+          src/scripts
     - uses: cvmfs-contrib/github-action-cvmfs@v5
     - name: Download eicrecon artifact
       uses: actions/download-artifact@v8
@@ -1573,7 +1573,7 @@ jobs:
         setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
         run: |
           # FIXME: IRT output is not reproducible between runs; drop these once it is
-          python3 src/python/examples/compare_collections.py --all \
+          python3 src/scripts/compare_collections.py --all \
             --allow-differences DRICHIrtParticles --allow-differences DRICHIrtRadiatorInfo \
             cpp/${{ matrix.name }}.edm4eic.root py/${{ matrix.name }}_py.edm4eic.root
 

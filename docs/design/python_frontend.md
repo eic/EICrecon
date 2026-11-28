@@ -426,7 +426,7 @@ inputs not produced by the graph or the source: 'B0ECalHits' (did you mean 'B0EC
   sample (4 threads), with the same ASAN build and options. `compare-cpp-python-frontends`
   compares its outputs with the C++ ones (single-threaded): a capybara report, and a check
   that every written collection is bitwise identical
-  (`src/python/examples/compare_collections.py --all`, events matched by run and event number).
+  (`src/scripts/compare_collections.py --all`, events matched by run and event number).
 * ctest `t_python_frontend` checks the graph layer and the command line without event
   processing.
 
