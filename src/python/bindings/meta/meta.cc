@@ -5,6 +5,7 @@
 // (src/factories/meta) for eicrecon.factories.meta, and C++ helpers for config values that
 // Python cannot write. Add one bind_factory line per factory type that a wiring uses.
 
+#include <boost/pfr/core.hpp>
 #include <edm4eic/ClusterCollection.h>
 #include <edm4eic/InclusiveKinematicsCollection.h>
 #include <edm4eic/MCRecoClusterParticleAssociationCollection.h>
