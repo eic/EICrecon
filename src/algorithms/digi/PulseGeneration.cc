@@ -8,7 +8,6 @@
 #include <RtypesCore.h>
 #include <TMath.h>
 #include <algorithms/service.h>
-#include <edm4eic/EDM4eicVersion.h>
 #include <edm4hep/CaloHitContribution.h>
 #include <edm4hep/MCParticle.h>
 #include <edm4hep/Vector3f.h>
@@ -182,13 +181,11 @@ HitAdapter<edm4hep::SimTrackerHit>::getPulseSources(const edm4hep::SimTrackerHit
   return {hit.getTime(), hit.getEDep()};
 }
 
-#if EDM4EIC_VERSION_MAJOR > 8 || (EDM4EIC_VERSION_MAJOR == 8 && EDM4EIC_VERSION_MINOR >= 1)
 void HitAdapter<edm4hep::SimTrackerHit>::addRelations(MutablePulseType& pulse,
                                                       const edm4hep::SimTrackerHit& hit) {
   pulse.addToTrackerHits(hit);
   pulse.addToParticles(hit.getParticle());
 }
-#endif
 
 std::tuple<double, double>
 HitAdapter<edm4hep::SimCalorimeterHit>::getPulseSources(const edm4hep::SimCalorimeterHit& hit) {
@@ -198,13 +195,11 @@ HitAdapter<edm4hep::SimCalorimeterHit>::getPulseSources(const edm4hep::SimCalori
   return {earliest_contrib->getTime(), hit.getEnergy()};
 }
 
-#if EDM4EIC_VERSION_MAJOR > 8 || (EDM4EIC_VERSION_MAJOR == 8 && EDM4EIC_VERSION_MINOR >= 1)
 void HitAdapter<edm4hep::SimCalorimeterHit>::addRelations(MutablePulseType& pulse,
                                                           const edm4hep::SimCalorimeterHit& hit) {
   pulse.addToCalorimeterHits(hit);
   pulse.addToParticles(hit.getContributions(0).getParticle());
 }
-#endif
 
 template <typename HitT> void PulseGeneration<HitT>::init() {
   m_pulse =
@@ -218,13 +213,18 @@ template <typename HitT>
 void PulseGeneration<HitT>::process(
     const typename PulseGenerationAlgorithm<HitT>::Input& input,
     const typename PulseGenerationAlgorithm<HitT>::Output& output) const {
-  const auto [simhits] = input;
-  auto [rawPulses]     = output;
+  const auto [simhits, sourcehits] = input;
+  auto [rawPulses]                 = output;
+
+  if (sourcehits != nullptr && sourcehits->size() != simhits->size()) {
+    throw std::runtime_error("Pulse source hits must align with waveform input hits");
+  }
 
   // Cache pulse shape trait to avoid repeated method calls in hot path
   const bool is_unimodal = m_pulse->isUnimodal();
 
-  for (const auto& hit : *simhits) {
+  for (std::size_t hit_index = 0; hit_index < simhits->size(); ++hit_index) {
+    const auto hit            = (*simhits)[hit_index];
     const auto [time, charge] = HitAdapter<HitT>::getPulseSources(hit);
 
     // Calculate nearest timestep to the hit time rounded down (assume clocks aligned with time 0)
@@ -289,12 +289,11 @@ void PulseGeneration<HitT>::process(
       time_series.addToAmplitude(value);
     }
 
-#if EDM4EIC_VERSION_MAJOR > 8 || (EDM4EIC_VERSION_MAJOR == 8 && EDM4EIC_VERSION_MINOR >= 1)
     time_series.setIntegral(integral);
     time_series.setPosition(
         edm4hep::Vector3f(hit.getPosition().x, hit.getPosition().y, hit.getPosition().z));
-    HitAdapter<HitT>::addRelations(time_series, hit);
-#endif
+    const auto source = sourcehits == nullptr ? hit : (*sourcehits)[hit_index];
+    HitAdapter<HitT>::addRelations(time_series, source);
   }
 
 } // PulseGeneration:process

@@ -18,10 +18,9 @@
 #include <DDSegmentation/BitFieldCoder.h>
 #include <Evaluator/DD4hepUnits.h>
 #include <algorithms/service.h>
-#include <edm4eic/EDM4eicVersion.h>
 #include <edm4eic/MCRecoCalorimeterHitAssociationCollection.h>
 #include <edm4hep/CaloHitContributionCollection.h>
-#include <fmt/format.h>
+#include <format>
 #include <podio/RelationRange.h>
 #include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
@@ -29,12 +28,15 @@
 #include <cmath>
 #include <cstddef>
 #include <gsl/pointers>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
 #include <random>
+#include <ranges>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -96,7 +98,7 @@ void CalorimeterHitDigi::init() {
     // pollutes output for geometries that are less than complete.
     // We could save an exception and throw it from process.
     debug("Failed to load ID decoder for {}", m_cfg.readout);
-    throw std::runtime_error(fmt::format("Failed to load ID decoder for {}", m_cfg.readout));
+    throw std::runtime_error(std::format("Failed to load ID decoder for {}", m_cfg.readout));
   }
 
   decltype(id_mask) id_inverse_mask = 0;
@@ -129,7 +131,7 @@ void CalorimeterHitDigi::init() {
                                                    {"sipm", kSipmReadout}};
   if (not readoutTypes.count(m_cfg.readoutType)) {
     error("Invalid readoutType \"{}\"", m_cfg.readoutType);
-    throw std::runtime_error(fmt::format("Invalid readoutType \"{}\"", m_cfg.readoutType));
+    throw std::runtime_error(std::format("Invalid readoutType \"{}\"", m_cfg.readoutType));
   }
   readoutType = readoutTypes.at(m_cfg.readoutType);
 }
@@ -137,12 +139,8 @@ void CalorimeterHitDigi::init() {
 void CalorimeterHitDigi::process(const CalorimeterHitDigi::Input& input,
                                  const CalorimeterHitDigi::Output& output) const {
 
-  const auto [headers, simhits] = input;
-#if EDM4EIC_BUILD_VERSION >= EDM4EIC_VERSION(8, 7, 0)
+  const auto [headers, simhits]    = input;
   auto [rawhits, links, rawassocs] = output;
-#else
-  auto [rawhits, rawassocs] = output;
-#endif
 
   // local random generator
   auto seed = m_uid.getUniqueID(*headers, name());
@@ -163,39 +161,80 @@ void CalorimeterHitDigi::process(const CalorimeterHitDigi::Input& input,
     ix++;
   }
 
+  // group the hits by cell, and also by time if integrationWindow > 0
+  std::vector<std::pair<std::vector<std::pair<std::size_t, double>>, double>> groups;
+  for (const auto& [id, cell_ixs] : merge_map) {
+    if (m_cfg.integrationWindow <= 0) {
+      auto& g  = groups.emplace_back();
+      g.second = std::numeric_limits<double>::quiet_NaN();
+      for (std::size_t i : cell_ixs) {
+        g.first.emplace_back(i, (*simhits)[i].getEnergy());
+      }
+      continue;
+    }
+    std::vector<std::tuple<double, double, std::size_t>> deps;
+    for (std::size_t i : cell_ixs) {
+      const auto hit      = (*simhits)[i];
+      const auto contribs = hit.getContributions();
+      double esum         = 0;
+      for (const auto& c : contribs) {
+        esum += c.getEnergy();
+      }
+      for (const auto& c : contribs) {
+        const double f = esum > 0 ? c.getEnergy() / esum : 1.0 / contribs.size();
+        deps.emplace_back(c.getTime(), hit.getEnergy() * f, i);
+      }
+    }
+    std::ranges::stable_sort(deps, {}, [](const auto& d) { return std::get<0>(d); });
+    const std::size_t first = groups.size();
+    for (const auto& [t, e, i] : deps) {
+      if (groups.size() == first || t - groups.back().second > m_cfg.integrationWindow) {
+        groups.push_back({{}, t});
+      }
+      auto& g = groups.back().first;
+      auto it = std::ranges::find(g, i, &std::pair<std::size_t, double>::first);
+      if (it == g.end()) {
+        g.emplace_back(i, e);
+      } else {
+        it->second += e;
+      }
+    }
+  }
+
   // signal sum
   // NOTE: we take the cellID of the most energetic hit in this group so it is a real cellID from an MC hit
-  for (const auto& [id, ixs] : merge_map) {
+  for (const auto& [ixs, window_time] : groups) {
 
     // create hit and association in advance
     edm4hep::MutableRawCalorimeterHit rawhit;
-#if EDM4EIC_BUILD_VERSION >= EDM4EIC_VERSION(8, 7, 0)
     std::vector<edm4eic::MutableMCRecoCalorimeterHitLink> links_staging;
-#endif
     std::vector<edm4eic::MutableMCRecoCalorimeterHitAssociation> rawassocs_staging;
 
     double edep      = 0;
     double time      = std::numeric_limits<double>::max();
     double max_edep  = 0;
-    auto leading_hit = (*simhits)[ixs[0]];
+    auto leading_hit = (*simhits)[ixs[0].first];
     // sum energy, take time from the most energetic hit
-    for (unsigned long i : ixs) {
+    for (const auto& [i, e_hit] : ixs) {
       auto hit = (*simhits)[i];
 
-      double timeC = std::numeric_limits<double>::max();
-      for (const auto& c : hit.getContributions()) {
-        timeC = std::min<double>(c.getTime(), timeC);
+      double timeC = window_time;
+      if (std::isnan(window_time)) {
+        timeC = std::numeric_limits<double>::max();
+        for (const auto& c : hit.getContributions()) {
+          timeC = std::min<double>(c.getTime(), timeC);
+        }
       }
       if (timeC > m_cfg.capTime) {
         debug("retaining hit, even though time %f ns > %f ns", timeC / dd4hep::ns,
               m_cfg.capTime / dd4hep::ns);
       }
-      edep += hit.getEnergy();
-      trace("adding {} \t total: {}", hit.getEnergy(), edep);
+      edep += e_hit;
+      trace("adding {} \t total: {}", e_hit, edep);
 
       // change maximum hit energy & time if necessary
-      if (hit.getEnergy() > max_edep) {
-        max_edep    = hit.getEnergy();
+      if (e_hit > max_edep) {
+        max_edep    = e_hit;
         leading_hit = hit;
         time        = std::min(timeC, time);
       }
@@ -203,15 +242,16 @@ void CalorimeterHitDigi::process(const CalorimeterHitDigi::Input& input,
       edm4eic::MutableMCRecoCalorimeterHitAssociation assoc;
       assoc.setRawHit(rawhit);
       assoc.setSimHit(hit);
-      assoc.setWeight(hit.getEnergy());
+      assoc.setWeight(e_hit);
       rawassocs_staging.push_back(assoc);
-#if EDM4EIC_BUILD_VERSION >= EDM4EIC_VERSION(8, 7, 0)
       edm4eic::MutableMCRecoCalorimeterHitLink link;
       link.setFrom(rawhit);
       link.setTo(hit);
-      link.setWeight(hit.getEnergy());
+      link.setWeight(e_hit);
       links_staging.push_back(link);
-#endif
+    }
+    if (!std::isnan(window_time)) {
+      time = window_time;
     }
     if (time > m_cfg.capTime) {
       debug("retaining hit, even though time %f ns > %f ns", time / dd4hep::ns,
@@ -241,25 +281,24 @@ void CalorimeterHitDigi::process(const CalorimeterHitDigi::Input& input,
       adc = std::max(
           std::llround(ped + edep * corrMeanScale_value / m_cfg.dyRangeADC * m_cfg.capADC), 0LL);
     } else if (readoutType == kPoissonPhotonReadout) {
-      const long long int n_photons_mean =
-          edep * m_cfg.lightYield * m_cfg.photonDetectionEfficiency;
-      std::poisson_distribution<> n_photons_detected_dist(n_photons_mean);
+      const double n_photons_mean = edep * m_cfg.lightYield * m_cfg.photonDetectionEfficiency;
+      std::poisson_distribution<long long int> n_photons_detected_dist(n_photons_mean);
       const long long int n_photons_detected = n_photons_detected_dist(generator);
-      const long long int n_max_photons =
+      const double n_max_photons =
           m_cfg.dyRangeADC * m_cfg.lightYield * m_cfg.photonDetectionEfficiency;
       trace("n_photons_detected {}", n_photons_detected);
       adc = std::max(std::llround(ped + n_photons_detected * corrMeanScale_value / n_max_photons *
                                             m_cfg.capADC),
                      0LL);
     } else if (readoutType == kSipmReadout) {
-      const long long int n_photons = edep * m_cfg.lightYield;
-      std::binomial_distribution<> n_photons_detected_dist(n_photons,
-                                                           m_cfg.photonDetectionEfficiency);
+      const long long int n_photons = std::llround(edep * m_cfg.lightYield);
+      std::binomial_distribution<long long int> n_photons_detected_dist(
+          n_photons, m_cfg.photonDetectionEfficiency);
       const long long int n_photons_detected = n_photons_detected_dist(generator);
-      const long long int n_pixels_fired =
+      const double n_pixels_fired =
           m_cfg.numEffectiveSipmPixels *
           (1 - exp(-n_photons_detected / (double)m_cfg.numEffectiveSipmPixels));
-      const long long int n_max_photons =
+      const double n_max_photons =
           m_cfg.dyRangeADC * m_cfg.lightYield * m_cfg.photonDetectionEfficiency;
       trace("n_photons_detected {}, n_pixels_fired {}, n_max_photons {}", n_photons_detected,
             n_pixels_fired, n_max_photons);
@@ -278,12 +317,10 @@ void CalorimeterHitDigi::process(const CalorimeterHitDigi::Input& input,
     rawhit.setTimeStamp(tdc);
     rawhits->push_back(rawhit);
 
-#if EDM4EIC_BUILD_VERSION >= EDM4EIC_VERSION(8, 7, 0)
     for (auto& link : links_staging) {
       link.setWeight(link.getWeight() / edep);
       links->push_back(link);
     }
-#endif
     for (auto& assoc : rawassocs_staging) {
       assoc.setWeight(assoc.getWeight() / edep);
       rawassocs->push_back(assoc);

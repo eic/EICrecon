@@ -4,7 +4,7 @@
 #pragma once
 
 #include <algorithms/algorithm.h>
-#include <edm4eic/ReconstructedParticleCollection.h>
+#include <edm4eic/JetCollection.h>
 #include <edm4hep/EventHeaderCollection.h>
 #include <fastjet/AreaDefinition.hh>
 #include <fastjet/JetDefinition.hh>
@@ -21,10 +21,12 @@
 
 namespace eicrecon {
 
+using JetOutputCollection = edm4eic::JetCollection;
+
 template <typename InputT>
 using JetReconstructionAlgorithm = algorithms::Algorithm<
     algorithms::Input<edm4hep::EventHeaderCollection, typename InputT::collection_type>,
-    algorithms::Output<edm4eic::ReconstructedParticleCollection>>;
+    algorithms::Output<JetOutputCollection>>;
 
 template <typename InputT>
 class JetReconstruction : public JetReconstructionAlgorithm<InputT>,

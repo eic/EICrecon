@@ -12,8 +12,7 @@
 #include <podio/ObjectID.h>
 #include <algorithm>
 #include <cmath>
-#include <gsl/pointers>
-#include <vector>
+#include <tuple>
 
 #include "Beam.h"
 #include "Boost.h"
@@ -28,7 +27,7 @@ void HadronicFinalState::init() {}
 void HadronicFinalState::process(const HadronicFinalState::Input& input,
                                  const HadronicFinalState::Output& output) const {
 
-  const auto [mc_beam_electrons, mc_beam_protons, mcparts, rcparts, rcassoc] = input;
+  const auto [mc_beam_electrons, mc_beam_hadrons, mcparts, rcparts, rcassoc] = input;
   auto [hadronicfinalstate]                                                  = output;
 
   // Get first (should be only) beam electron
@@ -39,17 +38,17 @@ void HadronicFinalState::process(const HadronicFinalState::Input& input,
   const auto& ei_particle = (*mc_beam_electrons)[0];
   const PxPyPzEVector ei(round_beam_four_momentum(ei_particle.getMomentum(),
                                                   m_particleSvc.particle(ei_particle.getPDG()).mass,
-                                                  {-5.0, -10.0, -18.0}, 0.0));
+                                                  electron_beam_pz_set, 0.0));
 
-  // Get first (should be only) beam proton
-  if (mc_beam_protons->empty()) {
+  // Get first (should be only) beam hadron
+  if (mc_beam_hadrons->empty()) {
     debug("No beam hadron found");
     return;
   }
-  const auto& pi_particle = (*mc_beam_protons)[0];
+  const auto& pi_particle = (*mc_beam_hadrons)[0];
   const PxPyPzEVector pi(round_beam_four_momentum(pi_particle.getMomentum(),
                                                   m_particleSvc.particle(pi_particle.getPDG()).mass,
-                                                  {41.0, 100.0, 275.0}, m_crossingAngle));
+                                                  hadron_beam_pz_set, m_crossingAngle));
 
   // Get first scattered electron from full MCParticles collection
   if (mcparts == nullptr) {

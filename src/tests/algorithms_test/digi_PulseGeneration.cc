@@ -3,14 +3,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
-#include <edm4eic/EDM4eicVersion.h>
+#include <edm4eic/SimPulseCollection.h>
 #include <edm4eic/unit_system.h>
 #include <edm4hep/SimTrackerHitCollection.h>
-#if EDM4EIC_VERSION_MAJOR > 8 || (EDM4EIC_VERSION_MAJOR == 8 && EDM4EIC_VERSION_MINOR >= 1)
-#include <edm4eic/SimPulseCollection.h>
-#else
-#include <edm4hep/TimeSeriesCollection.h>
-#endif
 #include <podio/RelationRange.h>
 #include <cmath>
 #include <cstddef>
@@ -23,11 +18,7 @@
 #include "algorithms/digi/PulseGeneration.h"
 #include "algorithms/digi/PulseGenerationConfig.h"
 
-#if EDM4EIC_VERSION_MAJOR > 8 || (EDM4EIC_VERSION_MAJOR == 8 && EDM4EIC_VERSION_MINOR >= 1)
 using PulseType = edm4eic::SimPulse;
-#else
-using PulseType = edm4hep::TimeSeries;
-#endif
 
 TEST_CASE("PulseGeneration generates correct number of pulses", "[PulseGeneration]") {
 
@@ -51,7 +42,7 @@ TEST_CASE("PulseGeneration generates correct number of pulses", "[PulseGeneratio
 
     auto pulses = std::make_unique<PulseType::collection_type>();
 
-    auto input  = std::make_tuple(&hits_coll);
+    auto input  = std::make_tuple(&hits_coll, nullptr);
     auto output = std::make_tuple(pulses.get());
 
     algo.process(input, output);
@@ -98,7 +89,7 @@ TEST_CASE("Test the EvaluatorSvc pulse generation with a square pulse", "[PulseG
 
   auto pulses = std::make_unique<PulseType::collection_type>();
 
-  auto input  = std::make_tuple(&hits_coll);
+  auto input  = std::make_tuple(&hits_coll, nullptr);
   auto output = std::make_tuple(pulses.get());
 
   algo.process(input, output);
@@ -141,7 +132,7 @@ TEST_CASE("Test early exit for Landau pulse never reaching threshold",
 
   auto pulses = std::make_unique<PulseType::collection_type>();
 
-  auto input  = std::make_tuple(&hits_coll);
+  auto input  = std::make_tuple(&hits_coll, nullptr);
   auto output = std::make_tuple(pulses.get());
 
   algo.process(input, output);
@@ -178,7 +169,7 @@ TEST_CASE("Test Landau pulse crossing threshold is not prematurely terminated",
 
   auto pulses = std::make_unique<PulseType::collection_type>();
 
-  auto input  = std::make_tuple(&hits_coll);
+  auto input  = std::make_tuple(&hits_coll, nullptr);
   auto output = std::make_tuple(pulses.get());
 
   algo.process(input, output);
@@ -253,7 +244,7 @@ TEST_CASE("Test multi-modal expression pulse with early sub-threshold peak and l
 
   auto pulses = std::make_unique<PulseType::collection_type>();
 
-  auto input  = std::make_tuple(&hits_coll);
+  auto input  = std::make_tuple(&hits_coll, nullptr);
   auto output = std::make_tuple(pulses.get());
 
   algo.process(input, output);

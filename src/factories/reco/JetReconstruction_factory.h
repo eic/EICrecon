@@ -27,7 +27,7 @@ private:
   typename FactoryT::template PodioInput<InputT> m_input{this};
 
   // output collection
-  typename FactoryT::template PodioOutput<edm4eic::ReconstructedParticle> m_output{this};
+  typename FactoryT::template PodioOutput<edm4eic::Jet> m_output{this};
 
   // parameter bindings
   typename FactoryT::template ParameterRef<float> m_rJet{this, "rJet", FactoryT::config().rJet};
