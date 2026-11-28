@@ -269,6 +269,28 @@ check("equal exact functions", compare_wiring(wiring("S([1])"), wiring("S([1])")
 check("exact functions are verified", unverified == [], unverified)
 check("different exact functions", compare_wiring(wiring("S([1])"), wiring("S([2])")) != [])
 
+# --- build info and requirements -----------------------------------------------------------
+from eicrecon import requirements  # noqa: E402
+from eicrecon.plugins import RICH_IRT  # noqa: E402
+
+info = {"irt2": None, "acts": (47, 7, 0)}
+check(
+    "missing requirement",
+    requirements.missing({"irt2": (2, 2)}, info) == ["irt2 (not in this build)"],
+)
+check(
+    "too old",
+    requirements.missing({"acts": (48,)}, info) == ["acts >= 48 (this build has 47.7.0)"],
+)
+check("requirements met", requirements.missing({"acts": (47, 7)}, info) == [])
+check("any version", requirements.missing({"acts": None}, info) == [])
+ok, msg = raises(lambda: requirements.require("X", {"nothing": None}), GraphError, "X needs")
+check("require raises GraphError", ok, msg)
+built = requirements.build_info()
+check("build info has JANA and IRT2", "jana" in built and "irt2" in built, built)
+check("RICH-IRT declares IRT2 >= 2.2", RICH_IRT.REQUIRES == {"irt2": (2, 2)})
+check("--build-info flag", "build-info" in parse_args(["--build-info"]).flags)
+
 # --- command line ---------------------------------------------------------------------------
 o = parse_args(["-Pnthreads=4", "-Pnthreads=8", "-l", "my.config", "-d", "-L", "in.root"])
 check("first -P wins (as in eicrecon)", o.params == {"nthreads": "4"}, o.params)

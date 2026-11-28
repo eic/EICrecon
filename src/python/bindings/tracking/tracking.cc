@@ -5,6 +5,7 @@
 // (src/factories/tracking) for eicrecon.factories.tracking, and C++ helpers for config values that
 // Python cannot write. Add one bind_factory line per factory type that a wiring uses.
 
+#include <Acts/ActsVersion.hpp>
 #include <pybind11/pybind11.h>
 
 #include "FactoryType.h"
@@ -49,6 +50,10 @@ using eicrecon::python::bind_factory;
 PYBIND11_MODULE(_tracking, m) {
   m.doc() = "EICrecon tracking factory types";
   py::module_::import("eicrecon._core");
+  // Dependencies of this build (eicrecon.requirements)
+  py::dict build_info;
+  build_info["acts"]   = py::make_tuple(Acts::VersionMajor, Acts::VersionMinor, Acts::VersionPatch);
+  m.attr("build_info") = build_info;
   bind_factory<ActsToTracks_factory>(m, "ActsToTracks");
   bind_factory<ActsTrackMerger_factory>(m, "ActsTrackMerger");
   bind_factory<AmbiguitySolver_factory>(m, "AmbiguitySolver");

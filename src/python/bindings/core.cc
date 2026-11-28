@@ -10,6 +10,7 @@
 #include <DD4hep/Detector.h>
 #include <DD4hep/Readout.h>
 #include <DD4hep/Segmentations.h>
+#include <DD4hep/Version.h>
 #include <Evaluator/DD4hepUnits.h>
 #include <JANA/CLI/JBenchmarker.h>
 #include <JANA/CLI/JMain.h>
@@ -22,7 +23,10 @@
 #include <JANA/Services/JParameterManager.h>
 #include <JANA/Services/JServiceLocator.h>
 #include <TROOT.h>
+#include <edm4eic/EDM4eicVersion.h>
 #include <edm4eic/unit_system.h>
+#include <edm4hep/EDM4hepVersion.h>
+#include <podio/podioVersion.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h> // IWYU pragma: keep
 #include <cstdint>
@@ -343,6 +347,27 @@ PYBIND11_MODULE(_core, m) {
   m.attr("eicrecon_version") = "unknown";
 #endif
   m.attr("jana_version") = JVersion::GetVersion();
+
+  // Versions this build was compiled against (the factory modules add their own dependencies,
+  // see eicrecon.requirements)
+  m.def(
+      "build_info",
+      [] {
+        py::dict info;
+#ifdef EICRECON_APP_VERSION_STR
+        info["eicrecon"] = EICRECON_APP_VERSION_STR;
+#endif
+        info["jana"] = py::make_tuple(JANA_VERSION_MAJOR, JANA_VERSION_MINOR, JANA_VERSION_PATCH);
+        info["edm4eic"] =
+            py::make_tuple(EDM4EIC_VERSION_MAJOR, EDM4EIC_VERSION_MINOR, EDM4EIC_VERSION_PATCH);
+        info["edm4hep"] =
+            py::make_tuple(EDM4HEP_VERSION_MAJOR, EDM4HEP_VERSION_MINOR, EDM4HEP_VERSION_PATCH);
+        info["podio"] =
+            py::make_tuple(podio_VERSION_MAJOR, podio_VERSION_MINOR, podio_VERSION_PATCH);
+        info["dd4hep"] = py::make_tuple(DD4HEP_MAJOR_VERSION, DD4HEP_MINOR_VERSION);
+        return info;
+      },
+      "Versions of EICrecon and of the libraries this build was compiled against");
 
   py::class_<FactoryTypeBase, std::shared_ptr<FactoryTypeBase>>(m, "FactoryType")
       .def_property_readonly("name", &FactoryTypeBase::name)

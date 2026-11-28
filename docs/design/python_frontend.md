@@ -639,3 +639,19 @@ target_surfaces=[
   `corrMeanScale=1.0 / sampFrac`), written exactly as `repr()` (shortest round trip), which is
   also what `std::format("{}", value)` writes.
 * Enums remain integers: their names are not available through Boost.PFR.
+
+### 6.3 Build information and declared requirements
+
+What a build supports was implicit: C++ guarded code with preprocessor conditions (e.g. IRT2 >=
+2.2 for RICH-IRT), and Python found out by looking for a factory type in a module
+(`hasattr(pid, "IrtInterface")`). Now the modules say what they were compiled with, and plugins
+declare what they need:
+
+* `eicrecon.requirements.build_info()` returns the versions of EICrecon and of the libraries
+  this build was compiled against (JANA, EDM4eic, EDM4hep, podio, DD4hep from `_core`; Acts from
+  `eicrecon.factories.tracking`; IRT2 from `eicrecon.factories.pid`, None without it).
+  `eicrecon --build-info` prints them.
+* A plugin's wiring module declares its requirements, e.g. `REQUIRES = {"irt2": (2, 2)}` for
+  RICH-IRT. The default graph skips a plugin whose requirements the build does not meet, and says
+  so (`eicrecon: RICH-IRT is not wired: needs irt2 (not in this build)`); wiring called directly
+  raises `GraphError` (`eicrecon.requirements.require`).

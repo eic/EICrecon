@@ -24,6 +24,7 @@ Options:
    -h   --help                  Display this message
    -v   --version               Display version information
    -j   --janaversion           Display JANA version information
+   --build-info                 Display the versions this build was compiled against
    -c   --configs               Display configuration parameters
    -l   --loadconfigs <file>    Load configuration parameters from file
    -d   --dumpconfigs <file>    Dump configuration parameters to file
@@ -59,6 +60,7 @@ FLAGS = {
     "--version": "version",
     "-j": "janaversion",
     "--janaversion": "janaversion",
+    "--build-info": "build-info",
     "-c": "configs",
     "--configs": "configs",
     "-l": "loadconfigs",
@@ -182,6 +184,13 @@ def main(argv=None):
         return 0
     if "janaversion" in opts.flags:
         print(f"JANA version: {_core.jana_version}")
+        return 0
+    if "build-info" in opts.flags:
+        from .requirements import build_info, version_string
+
+        print_table(
+            ["Component", "Version"], [(k, version_string(v)) for k, v in build_info().items()]
+        )
         return 0
     if "list-default-plugins" in opts.flags:
         print("\n List default plugins:\n")
