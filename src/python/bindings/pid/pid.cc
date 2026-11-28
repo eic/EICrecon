@@ -5,11 +5,21 @@
 // (src/factories/pid) for eicrecon.factories.pid, and C++ helpers for config values that
 // Python cannot write. Add one bind_factory line per factory type that a wiring uses.
 
+#include <DD4hep/DetElement.h>
+#include <DD4hep/Detector.h>
+#include <JANA/JApplication.h>
 #include <JANA/JApplicationFwd.h>
 #include <pybind11/pybind11.h>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
 
-#include "FactoryType.h"
 #include "ConfigConversion.h"
+#include "FactoryType.h"
+#include "algorithms/pid/IrtInterfaceConfig.h"
 #include "algorithms/tracking/TrackPropagationConfig.h"
 #include "factories/pid/IrtCherenkovParticleID_factory.h"
 #include "factories/pid/MatchToRICHPID_factory.h"
@@ -19,10 +29,6 @@
 #include "services/geometry/richgeo/ActsGeo.h"
 #include "services/geometry/richgeo/RichGeo.h"
 #include "services/geometry/richgeo/RichGeo_service.h"
-#include <DD4hep/DetElement.h>
-#include <DD4hep/Detector.h>
-#include <JANA/JApplication.h>
-#include <string>
 #if IRT2_VERSION_MAJOR > 2 || (IRT2_VERSION_MAJOR == 2 && IRT2_VERSION_MINOR >= 2)
 #include "RichIrtConfig.h"
 #include "factories/pid/IrtInterface_factory.h"

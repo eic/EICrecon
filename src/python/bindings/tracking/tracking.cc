@@ -40,11 +40,6 @@
 #include <format> // IWYU pragma: keep
 #include <podio/detail/Link.h>
 #include <string>
-#if IRT2_VERSION_MAJOR > 2 || (IRT2_VERSION_MAJOR == 2 && IRT2_VERSION_MINOR >= 2)
-#include "ConfigConversion.h"
-#include "RichIrtConfig.h"
-#include <JANA/JApplication.h>
-#endif
 
 using namespace eicrecon;
 
