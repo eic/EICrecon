@@ -6,18 +6,17 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import digi, fardetectors, reco, tracking
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "RPOTS"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("RPOTS")
     with app.plugin(plugin):
         app.add(
-            T.SiliconTrackerDigi,
+            digi.SiliconTrackerDigi,
             "ForwardRomanPotRawHits",
             ["EventHeader", "ForwardRomanPotHits"],
             [
@@ -29,14 +28,14 @@ def configure(app, plugin=PLUGIN):
             timeResolution=30 * eu.ps,
         )
         app.add(
-            T.TrackerHitReconstruction,
+            tracking.TrackerHitReconstruction,
             "ForwardRomanPotRecHits",
             ["ForwardRomanPotRawHits"],
             ["ForwardRomanPotRecHits"],
             timeResolution=30 * eu.ps,
         )
         app.add(
-            T.MatrixTransferStatic,
+            fardetectors.MatrixTransferStatic,
             "ForwardRomanPotStaticRecParticles",
             ["MCParticles", "ForwardRomanPotRecHits"],
             ["ForwardRomanPotStaticRecParticles"],
@@ -85,7 +84,7 @@ def configure(app, plugin=PLUGIN):
             readout="ForwardRomanPotRecHits",
         )
         app.add(
-            T.PolynomialMatrixReconstruction,
+            fardetectors.PolynomialMatrixReconstruction,
             "ForwardRomanPotRecParticles",
             ["MCParticles", "ForwardRomanPotRecHits"],
             ["ForwardRomanPotRecParticles"],
@@ -102,7 +101,7 @@ def configure(app, plugin=PLUGIN):
             readout="ForwardRomanPotRecHits",
         )
         app.add(
-            T.TransformLocalFFFrameToLabFrame,
+            reco.TransformLocalFFFrameToLabFrame,
             "ForwardRomanPotRecLabFrameParticles",
             ["ForwardRomanPotRecParticles"],
             ["ForwardRomanPotRecLabFrameParticles"],

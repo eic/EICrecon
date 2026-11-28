@@ -184,13 +184,11 @@ check(
     app.plugins,
 )
 check("default graph wires most factories statically", len(app.nodes) > 300, len(app.nodes))
-# RICH-IRT is optional: wired only if the plugin and its binding were built (IRT2 >= 2.2)
-import importlib.util  # noqa: E402
+# RICH-IRT is optional: wired only if the C++ plugin and its factory types were built
+# (IRT2 >= 2.2)
+from eicrecon.factories import pid  # noqa: E402
 
-rich_irt = (
-    default._plugin_available("RICH-IRT")
-    and importlib.util.find_spec("eicrecon._wiring_RICH_IRT") is not None
-)
+rich_irt = default._plugin_available("RICH-IRT") and hasattr(pid, "IrtInterface")
 check(
     "geometry-dependent sections are deferred",
     {p for p, _ in app.deferred_sections}

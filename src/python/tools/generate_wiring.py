@@ -12,13 +12,15 @@ after all loops and conditionals in InitPlugin have run):
 For each plugin this writes src/python/eicrecon/plugins/<module>.py with one app.add() per
 wiring. Config fields equal to the struct defaults are omitted. Other values are written as the
 C++ initializer expression translated to Python (e.g. `5.0 * u.MeV`), if the plugin source has
-one that evaluates to exactly the captured value, and as an exact literal otherwise. Run it in
-the eicrecon environment (it imports the binding modules for the config defaults).
+one that evaluates to exactly the captured value, and as an exact literal otherwise. The factory
+types come from eicrecon.factories.<domain>. Run it in the eicrecon environment (it imports the
+factory modules for the config defaults).
 
 Correctness does not depend on the expression recovery: the equivalence test compares the
 wirings of the generated modules with the C++ capture, field by field.
 """
 
+import glob
 import json
 import math
 import os
@@ -28,26 +30,26 @@ import sys
 
 HAND_WRITTEN = {"B0ECAL", "FEMC", "FHCAL", "MPGD", "DRICH", "RICH-IRT"}
 
-# Python forms of std::function config values (constructors in the binding modules' *_extra.h)
+# Python forms of std::function config values (C++ helpers in src/python/bindings/meta/meta.cc)
 FUNCTION_VALUES = {
     (
         "DIRC",
         "DIRCSurfaceHits",
         "function",
-    ): 'T.GeometrySplit_SimTrackerHit([[0], [1]], "DIRCHits", ["surface"])',
+    ): 'meta.GeometrySplit_SimTrackerHit([[0], [1]], "DIRCHits", ["surface"])',
     (
         "LOWQ2",
         "TaggerTrackerSplitHits",
         "function",
-    ): "T.GeometrySplit_TrackerHit([[m, layer] for m in [1, 2] for layer in [0, 1, 2, 3]], "
+    ): "meta.GeometrySplit_TrackerHit([[m, layer] for m in [1, 2] for layer in [0, 1, 2, 3]], "
     '"TaggerTrackerHits", ["module", "layer"])',
-    ("beam", "BeamParticles", "function"): "T.ValueSplit_GeneratorStatus_PDG("
+    ("beam", "BeamParticles", "function"): "meta.ValueSplit_GeneratorStatus_PDG("
     "[[4, 11], [4, 2212], [4, 2112], [1, 11], [1, 2212], [1, 2112]])",
     (
         "particle_flow",
         "EndcapPBarrelEndcapNCalorimeterTrackProjections",
         "function",
-    ): "T.TrackPointSystemSplit([103, 113, 101, 111, 102, 116, 115])",
+    ): "meta.TrackPointSystemSplit([103, 113, 101, 111, 102, 116, 115])",
 }
 
 
@@ -55,11 +57,27 @@ def module_name(plugin):
     return re.sub(r"\W", "_", plugin)
 
 
+def plugin_name(source_path):
+    """Plugin name: set(PLUGIN_NAME ...) in the CMakeLists.txt, else the directory name"""
+    d = os.path.dirname(source_path)
+    cmake = os.path.join(d, "CMakeLists.txt")
+    if os.path.exists(cmake):
+        m = re.search(r'^\s*set\(PLUGIN_NAME\s+"?([\w-]+)"?\)', open(cmake).read(), re.M)
+        if m:
+            return m.group(1)
+    return os.path.basename(d)
+
+
+def plugin_sources(root="."):
+    for pattern in ("src/detectors/*/*.cc", "src/global/*/*.cc"):
+        for path in sorted(glob.glob(os.path.join(root, pattern))):
+            text = open(path).read()
+            if "InitPlugin" in text and "JOmniFactoryGeneratorT<" in text:
+                yield path, text
+
+
 def plugin_source(plugin):
     """Source file with the InitPlugin of `plugin` (plugin names come from CMakeLists.txt)"""
-    sys.path.insert(0, os.path.dirname(__file__))
-    from generate_bindings import plugin_name, plugin_sources
-
     for path, _ in plugin_sources():
         if plugin_name(path) == plugin:
             return os.path.relpath(path)
@@ -286,15 +304,14 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import {domains}
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "{plugin}"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("{module}")
 '''
 
 
@@ -329,14 +346,25 @@ def env_for(source):
     return env, consts
 
 
-def conditional_bindings(module):
-    """Python names of the factory types that the binding module binds only conditionally
-    (inside #if in src/python/bindings/plugins/<module>.cc)"""
-    path = os.path.join(os.path.dirname(__file__), "..", "bindings", "plugins", f"{module}.cc")
-    if not os.path.exists(path):
-        return set()
-    text = open(path).read()
-    text = text[text.index("PYBIND11_MODULE") :] if "PYBIND11_MODULE" in text else ""
+def factory_types():
+    """{C++ type: (domain, FactoryType)} for the factory types of all eicrecon.factories domains"""
+    from eicrecon import factories
+
+    types = {}
+    for module in factories.import_all():
+        domain = module.__name__.rsplit(".", 1)[1]
+        for ftype in module.types.values():
+            types[ftype.cpp_type] = (domain, ftype)
+    return types
+
+
+def conditional_bindings():
+    """Python names of the factory types that a domain module binds only conditionally
+    (inside #if in src/python/bindings/<domain>/<domain>.cc)"""
+    text = ""
+    for path in glob.glob(os.path.join(os.path.dirname(__file__), "..", "bindings", "*", "*.cc")):
+        t = open(path).read()
+        text += t[t.index("PYBIND11_MODULE") :] if "PYBIND11_MODULE" in t else ""
     depth, names = 0, set()
     for line in text.splitlines():
         s = line.strip()
@@ -351,17 +379,13 @@ def conditional_bindings(module):
     return names
 
 
-def generate(plugin, records):
-    from eicrecon.plugins import bindings
-
+def generate(plugin, records, types, conditional):
     module = module_name(plugin)
-    T = bindings(module)
     path = plugin_source(plugin)
     source = open(path).read() if path else ""
     calls = wiring_calls(source)
     env, consts = env_for(source)
-    body, used = [], set()
-    conditional = conditional_bindings(module)
+    body, used, domains = [], set(), set()
 
     # source order where the tag is a literal; others (built in loops) keep capture order
     def position(r):
@@ -369,9 +393,10 @@ def generate(plugin, records):
         return i if i >= 0 else len(source)
 
     for r in sorted(records, key=position):
-        ftype = T.types.get(r["cpp_type"])
-        if ftype is None:
+        if r["cpp_type"] not in types:
             raise SystemExit(f"{plugin}: no binding for {r['cpp_type']}")
+        domain, ftype = types[r["cpp_type"]]
+        domains.add(domain)
         defaults = ftype.config_defaults()
         exprs = calls.get(r["tag"], {})
         args = []
@@ -385,9 +410,10 @@ def generate(plugin, records):
             if src is None:
                 raise SystemExit(f"{plugin}:{r['tag']}: {field} has no Python form; port by hand")
             used.update(n for n, _ in consts if re.search(rf"\b{n}\b", src))
+            domains.update(re.findall(r"\b(meta)\.\w+\(", src))
             args.append(f"{field}={src}")
         call = [
-            f"app.add(T.{ftype.name}, {r['tag']!r},",
+            f"app.add({domain}.{ftype.name}, {r['tag']!r},",
             f"        {r['inputs']!r},",
             f"        {r['outputs']!r}" + ("," if args else ")"),
         ]
@@ -395,9 +421,9 @@ def generate(plugin, records):
             call.append(f"        {a}" + ("," if i < len(args) - 1 else ")"))
         if ftype.name in conditional:
             # bound only in some builds (as the C++ plugin wires it only in some builds)
-            call = [f"if hasattr(T, {ftype.name!r}):"] + ["    " + line for line in call]
+            call = [f"if hasattr({domain}, {ftype.name!r}):"] + ["    " + line for line in call]
         body.append(call)
-    out = HEADER.format(plugin=plugin, source=path, module=module)
+    out = HEADER.format(plugin=plugin, source=path, domains=", ".join(sorted(domains)))
     for name, py in consts:
         if name in used:
             out += f"    {name} = {py}\n"
@@ -425,12 +451,13 @@ def main(argv):
     for r in records:
         by_plugin.setdefault(r["plugin"], []).append(r)
     os.makedirs("src/python/eicrecon/plugins", exist_ok=True)
+    types, conditional = factory_types(), conditional_bindings()
     for plugin, recs in sorted(by_plugin.items()):
         if plugin in HAND_WRITTEN and plugin not in only:
             continue
         if plugin_source(plugin) is None or (only and plugin not in only):
             continue
-        module, text = generate(plugin, recs)
+        module, text = generate(plugin, recs, types, conditional)
         with open(f"src/python/eicrecon/plugins/{module}.py", "w") as f:
             f.write(text)
         print(f"{plugin:16s}: {len(recs):3d} wirings -> eicrecon/plugins/{module}.py")

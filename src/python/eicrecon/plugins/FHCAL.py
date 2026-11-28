@@ -7,15 +7,14 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import calorimetry
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "FHCAL"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("FHCAL")
     HcalEndcapPInsert_capADC = 32768
     HcalEndcapPInsert_dyRangeADC = 200 * u.MeV
     HcalEndcapPInsert_pedMeanADC = 10
@@ -28,7 +27,7 @@ def configure(app, plugin=PLUGIN):
 
     with app.plugin(plugin):
         app.add(
-            T.CalorimeterHitDigi,
+            calorimetry.CalorimeterHitDigi,
             "HcalEndcapPInsertRawHits",
             ["EventHeader", "HcalEndcapPInsertHits"],
             [
@@ -44,7 +43,7 @@ def configure(app, plugin=PLUGIN):
             readout="HcalEndcapPInsertHits",
         )
         app.add(
-            T.CalorimeterHitReco,
+            calorimetry.CalorimeterHitReco,
             "HcalEndcapPInsertRecHits",
             ["HcalEndcapPInsertRawHits"],
             ["HcalEndcapPInsertRecHits"],
@@ -58,7 +57,7 @@ def configure(app, plugin=PLUGIN):
             layerField="layer",
         )
         app.add(
-            T.CalorimeterHitsMerger,
+            calorimetry.CalorimeterHitsMerger,
             "HcalEndcapPInsertMergedHits",
             ["HcalEndcapPInsertRecHits"],
             ["HcalEndcapPInsertMergedHits"],
@@ -66,7 +65,7 @@ def configure(app, plugin=PLUGIN):
             fieldTransformations=["layer:1"],
         )
         app.add(
-            T.CalorimeterTruthClustering,
+            calorimetry.CalorimeterTruthClustering,
             "HcalEndcapPInsertTruthProtoClusters",
             ["HcalEndcapPInsertMergedHits", "HcalEndcapPInsertRawHitLinks"],
             ["HcalEndcapPInsertTruthProtoClusters"],
@@ -78,7 +77,7 @@ def configure(app, plugin=PLUGIN):
             if segmentation == "NoSegmentation":
                 # new insert design with physical tiles
                 graph.add(
-                    T.CalorimeterIslandCluster,
+                    calorimetry.CalorimeterIslandCluster,
                     "HcalEndcapPInsertImagingProtoClusters",
                     ["HcalEndcapPInsertRecHits"],
                     ["HcalEndcapPInsertImagingProtoClusters"],
@@ -91,7 +90,7 @@ def configure(app, plugin=PLUGIN):
             else:
                 # previous scheme (also when the insert readout is unavailable)
                 graph.add(
-                    T.HEXPLIT,
+                    calorimetry.HEXPLIT,
                     "HcalEndcapPInsertSubcellHits",
                     ["HcalEndcapPInsertRecHits"],
                     ["HcalEndcapPInsertSubcellHits"],
@@ -100,7 +99,7 @@ def configure(app, plugin=PLUGIN):
                 )
                 cell = "max(HcalEndcapPInsertCellSizeLGRight, HcalEndcapPInsertCellSizeLGLeft)"
                 graph.add(
-                    T.ImagingTopoCluster,
+                    calorimetry.ImagingTopoCluster,
                     "HcalEndcapPInsertImagingProtoClusters",
                     ["HcalEndcapPInsertSubcellHits"],
                     ["HcalEndcapPInsertImagingProtoClusters"],
@@ -117,7 +116,7 @@ def configure(app, plugin=PLUGIN):
 
         app.deferred(insert_clustering)
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "HcalEndcapPInsertTruthClustersWithoutShapes",
             [
                 "HcalEndcapPInsertTruthProtoClusters",
@@ -134,7 +133,7 @@ def configure(app, plugin=PLUGIN):
             enableEtaBounds=True,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "HcalEndcapPInsertTruthClusters",
             [
                 "HcalEndcapPInsertTruthClustersWithoutShapes",
@@ -149,7 +148,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "HcalEndcapPInsertClustersWithoutShapes",
             [
                 "HcalEndcapPInsertImagingProtoClusters",
@@ -166,7 +165,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "HcalEndcapPInsertClusters",
             [
                 "HcalEndcapPInsertClustersWithoutShapes",
@@ -183,7 +182,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterHitDigi,
+            calorimetry.CalorimeterHitDigi,
             "LFHCALRawHits",
             ["EventHeader", "LFHCALHits"],
             ["LFHCALRawHits", "LFHCALRawHitLinks", "LFHCALRawHitAssociations"],
@@ -196,7 +195,7 @@ def configure(app, plugin=PLUGIN):
             fields=["layerz"],
         )
         app.add(
-            T.CalorimeterHitReco,
+            calorimetry.CalorimeterHitReco,
             "LFHCALRecHits",
             ["LFHCALRawHits"],
             ["LFHCALRecHits"],
@@ -210,13 +209,13 @@ def configure(app, plugin=PLUGIN):
             layerField="rlayerz",
         )
         app.add(
-            T.CalorimeterTruthClustering,
+            calorimetry.CalorimeterTruthClustering,
             "LFHCALTruthProtoClusters",
             ["LFHCALRecHits", "LFHCALRawHitLinks"],
             ["LFHCALTruthProtoClusters"],
         )
         app.add(
-            T.CalorimeterIslandCluster,
+            calorimetry.CalorimeterIslandCluster,
             "LFHCALIslandProtoClusters",
             ["LFHCALRecHits"],
             ["LFHCALIslandProtoClusters"],
@@ -228,7 +227,7 @@ def configure(app, plugin=PLUGIN):
             transverseEnergyProfileScale=1.0,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "LFHCALTruthClustersWithoutShapes",
             ["LFHCALTruthProtoClusters", "LFHCALRawHitLinks", "LFHCALRawHitAssociations"],
             [
@@ -240,7 +239,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=4.5,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "LFHCALTruthClusters",
             ["LFHCALTruthClustersWithoutShapes", "LFHCALTruthClusterLinksWithoutShapes"],
             ["LFHCALTruthClusters", "LFHCALTruthClusterLinks", "LFHCALTruthClusterAssociations"],
@@ -249,7 +248,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=4.5,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "LFHCALClustersWithoutShapes",
             ["LFHCALIslandProtoClusters", "LFHCALRawHitLinks", "LFHCALRawHitAssociations"],
             [
@@ -261,7 +260,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=4.5,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "LFHCALClusters",
             ["LFHCALClustersWithoutShapes", "LFHCALClusterLinksWithoutShapes"],
             ["LFHCALClusters", "LFHCALClusterLinks", "LFHCALClusterAssociations"],

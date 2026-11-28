@@ -6,15 +6,14 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import calorimetry, digi
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "BEMC"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("BEMC")
     EcalBarrelScFi_attPars = [0.416212, 747.39875 * eu.mm, 7521.88383 * eu.mm]
     EcalBarrelScFi_hitMergeFields = ["fiber", "z"]
     EcalBarrelScFi_contributionMergeFields = ["fiber"]
@@ -27,7 +26,7 @@ def configure(app, plugin=PLUGIN):
 
     with app.plugin(plugin):
         app.add(
-            T.SimCalorimeterHitProcessor,
+            calorimetry.SimCalorimeterHitProcessor,
             "EcalBarrelScFiPAttenuatedHits",
             ["EcalBarrelScFiHits"],
             ["EcalBarrelScFiPAttenuatedHits", "EcalBarrelScFiPAttenuatedHitContributions"],
@@ -40,7 +39,7 @@ def configure(app, plugin=PLUGIN):
             fixedTimeDelay=2.0,
         )
         app.add(
-            T.SimCalorimeterHitProcessor,
+            calorimetry.SimCalorimeterHitProcessor,
             "EcalBarrelScFiNAttenuatedHits",
             ["EcalBarrelScFiHits"],
             ["EcalBarrelScFiNAttenuatedHits", "EcalBarrelScFiNAttenuatedHitContributions"],
@@ -53,7 +52,7 @@ def configure(app, plugin=PLUGIN):
             fixedTimeDelay=2.0,
         )
         app.add(
-            T.EdepToNpeConversion,
+            calorimetry.EdepToNpeConversion,
             "EcalBarrelScFiPNpeHits",
             ["EventHeader", "EcalBarrelScFiPAttenuatedHits"],
             ["EcalBarrelScFiPNpeHits", "EcalBarrelScFiPNpeSources"],
@@ -62,7 +61,7 @@ def configure(app, plugin=PLUGIN):
             edep_to_npe_filename="calibrations/bic_edepToNpe_layer.lut",
         )
         app.add(
-            T.EdepToNpeConversion,
+            calorimetry.EdepToNpeConversion,
             "EcalBarrelScFiNNpeHits",
             ["EventHeader", "EcalBarrelScFiNAttenuatedHits"],
             ["EcalBarrelScFiNNpeHits", "EcalBarrelScFiNNpeSources"],
@@ -71,7 +70,7 @@ def configure(app, plugin=PLUGIN):
             edep_to_npe_filename="calibrations/bic_edepToNpe_layer.lut",
         )
         app.add(
-            T.PulseGeneration_SimCalorimeterHit,
+            digi.PulseGeneration_SimCalorimeterHit,
             "EcalBarrelScFiPPulses",
             ["EcalBarrelScFiPNpeHits", "EcalBarrelScFiPNpeSources"],
             ["EcalBarrelScFiPPulses"],
@@ -80,7 +79,7 @@ def configure(app, plugin=PLUGIN):
             timestep=0.5,
         )
         app.add(
-            T.PulseGeneration_SimCalorimeterHit,
+            digi.PulseGeneration_SimCalorimeterHit,
             "EcalBarrelScFiNPulses",
             ["EcalBarrelScFiNNpeHits", "EcalBarrelScFiNNpeSources"],
             ["EcalBarrelScFiNPulses"],
@@ -89,7 +88,7 @@ def configure(app, plugin=PLUGIN):
             timestep=0.5,
         )
         app.add(
-            T.PulseCombiner,
+            digi.PulseCombiner,
             "EcalBarrelScFiPCombinedPulses",
             ["EcalBarrelScFiPPulses"],
             ["EcalBarrelScFiPCombinedPulses"],
@@ -98,7 +97,7 @@ def configure(app, plugin=PLUGIN):
             combine_field="grid",
         )
         app.add(
-            T.PulseCombiner,
+            digi.PulseCombiner,
             "EcalBarrelScFiNCombinedPulses",
             ["EcalBarrelScFiNPulses"],
             ["EcalBarrelScFiNCombinedPulses"],
@@ -107,7 +106,7 @@ def configure(app, plugin=PLUGIN):
             combine_field="grid",
         )
         app.add(
-            T.PulseNoise,
+            digi.PulseNoise,
             "EcalBarrelScFiPCombinedPulsesWithNoise",
             ["EventHeader", "EcalBarrelScFiPCombinedPulses"],
             ["EcalBarrelScFiPCombinedPulsesWithNoise"],
@@ -116,7 +115,7 @@ def configure(app, plugin=PLUGIN):
             pedestal=6.1,
         )
         app.add(
-            T.PulseNoise,
+            digi.PulseNoise,
             "EcalBarrelScFiNCombinedPulsesWithNoise",
             ["EventHeader", "EcalBarrelScFiNCombinedPulses"],
             ["EcalBarrelScFiNCombinedPulsesWithNoise"],
@@ -125,7 +124,7 @@ def configure(app, plugin=PLUGIN):
             pedestal=6.1,
         )
         app.add(
-            T.CALOROCDigitization,
+            digi.CALOROCDigitization,
             "EcalBarrelScFiPCALOROCHits",
             ["EcalBarrelScFiPCombinedPulsesWithNoise"],
             ["EcalBarrelScFiPCALOROCHits", "EcalBarrelScFiPCALOROCPulses"],
@@ -139,7 +138,7 @@ def configure(app, plugin=PLUGIN):
             },
         )
         app.add(
-            T.CALOROCDigitization,
+            digi.CALOROCDigitization,
             "EcalBarrelScFiNCALOROCHits",
             ["EcalBarrelScFiNCombinedPulsesWithNoise"],
             ["EcalBarrelScFiNCALOROCHits", "EcalBarrelScFiNCALOROCPulses"],
@@ -153,7 +152,7 @@ def configure(app, plugin=PLUGIN):
             },
         )
         app.add(
-            T.CalorimeterCALOROCRecoLegacy,
+            calorimetry.CalorimeterCALOROCRecoLegacy,
             "EcalBarrelScFiCalibration",
             [
                 "EcalBarrelScFiPNpeHits",
@@ -186,7 +185,7 @@ def configure(app, plugin=PLUGIN):
             slope=13.02,
         )
         app.add(
-            T.CalorimeterIslandCluster,
+            calorimetry.CalorimeterIslandCluster,
             "EcalBarrelScFiProtoClusters",
             ["EcalBarrelScFiRecHits"],
             ["EcalBarrelScFiProtoClusters"],
@@ -196,7 +195,7 @@ def configure(app, plugin=PLUGIN):
             minClusterCenterEdep=100.0 * u.MeV,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "EcalBarrelScFiClustersWithoutShapes",
             [
                 "EcalBarrelScFiProtoClusters",
@@ -212,7 +211,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "EcalBarrelScFiClusters",
             ["EcalBarrelScFiClustersWithoutShapes", "EcalBarrelScFiClusterLinksWithoutShapes"],
             [
@@ -225,7 +224,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.ImagingTopoCluster,
+            calorimetry.ImagingTopoCluster,
             "EcalBarrelScFiProtoTopoClusters",
             ["EcalBarrelScFiRecHits"],
             ["EcalBarrelScFiProtoTopoClusters"],
@@ -239,7 +238,7 @@ def configure(app, plugin=PLUGIN):
             minClusterNhits=4,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "EcalBarrelScFiTopoClustersWithoutShapes",
             [
                 "EcalBarrelScFiProtoTopoClusters",
@@ -255,7 +254,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "EcalBarrelScFiTopoClusters",
             [
                 "EcalBarrelScFiTopoClustersWithoutShapes",
@@ -271,14 +270,14 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.SimCalorimeterHitProcessor,
+            calorimetry.SimCalorimeterHitProcessor,
             "EcalBarrelImagingProcessedHits",
             ["EcalBarrelImagingHits"],
             ["EcalBarrelImagingProcessedHits", "EcalBarrelImagingProcessedHitContributions"],
             readout="EcalBarrelImagingHits",
         )
         app.add(
-            T.CalorimeterHitDigi,
+            calorimetry.CalorimeterHitDigi,
             "EcalBarrelImagingRawHits",
             ["EventHeader", "EcalBarrelImagingProcessedHits"],
             [
@@ -295,7 +294,7 @@ def configure(app, plugin=PLUGIN):
             readout="EcalBarrelImagingHits",
         )
         app.add(
-            T.CalorimeterHitReco,
+            calorimetry.CalorimeterHitReco,
             "EcalBarrelImagingRecHits",
             ["EcalBarrelImagingRawHits"],
             ["EcalBarrelImagingRecHits"],
@@ -311,7 +310,7 @@ def configure(app, plugin=PLUGIN):
             sectorField="sector",
         )
         app.add(
-            T.ImagingTopoCluster,
+            calorimetry.ImagingTopoCluster,
             "EcalBarrelImagingProtoClusters",
             ["EcalBarrelImagingRecHits"],
             ["EcalBarrelImagingProtoClusters"],
@@ -323,7 +322,7 @@ def configure(app, plugin=PLUGIN):
             minClusterEdep=100 * u.MeV,
         )
         app.add(
-            T.ImagingClusterReco,
+            calorimetry.ImagingClusterReco,
             "EcalBarrelImagingClustersWithoutShapes",
             [
                 "EcalBarrelImagingProtoClusters",
@@ -339,7 +338,7 @@ def configure(app, plugin=PLUGIN):
             trackStopLayer=6,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "EcalBarrelImagingClusters",
             [
                 "EcalBarrelImagingClustersWithoutShapes",
@@ -354,7 +353,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.EnergyPositionClusterMerger,
+            calorimetry.EnergyPositionClusterMerger,
             "EcalBarrelClustersWithoutShapes",
             [
                 "EcalBarrelScFiClusters",
@@ -369,7 +368,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "EcalBarrelClusters",
             ["EcalBarrelClustersWithoutShapes", "EcalBarrelClusterLinksWithoutShapes"],
             ["EcalBarrelClusters", "EcalBarrelClusterLinks", "EcalBarrelClusterAssociations"],
@@ -378,7 +377,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.TruthEnergyPositionClusterMerger,
+            calorimetry.TruthEnergyPositionClusterMerger,
             "EcalBarrelTruthClustersWithoutShapes",
             [
                 "MCParticles",
@@ -394,7 +393,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "EcalBarrelTruthClusters",
             ["EcalBarrelTruthClustersWithoutShapes", "EcalBarrelTruthClusterLinksWithoutShapes"],
             [

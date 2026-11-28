@@ -6,42 +6,41 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import meta, reco
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "reco"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("reco")
     with app.plugin(plugin):
         app.add(
-            T.FilterMatching_MCRecoParticleLink_to_MCParticle_self,
+            meta.FilterMatching_MCRecoParticleLink_to_MCParticle_self,
             "MCScatteredElectronLinks",
             ["ReconstructedChargedParticleLinks", "MCScatteredElectrons"],
             ["MCScatteredElectronLinks", "MCNonScatteredElectronLinks"],
         )
         app.add(
-            T.FilterMatching_MCRecoParticleAssociation_sim_MCParticle_self,
+            meta.FilterMatching_MCRecoParticleAssociation_sim_MCParticle_self,
             "MCScatteredElectronAssociations",
             ["ReconstructedChargedParticleAssociations", "MCScatteredElectrons"],
             ["MCScatteredElectronAssociations", "MCNonScatteredElectronAssociations"],
         )
         app.add(
-            T.MC2ReconstructedParticle,
+            reco.MC2ReconstructedParticle,
             "GeneratedParticles",
             ["MCParticles"],
             ["GeneratedParticles"],
         )
         app.add(
-            T.CollectionCollector_Cluster_true,
+            meta.CollectionCollector_Cluster_true,
             "EcalClusters",
             ["EcalEndcapNClusters", "EcalBarrelClusters", "EcalEndcapPClusters"],
             ["EcalClusters"],
         )
         app.add(
-            T.CollectionCollector_MCRecoClusterParticleAssociation_true,
+            meta.CollectionCollector_MCRecoClusterParticleAssociation_true,
             "EcalClusterAssociations",
             [
                 "EcalEndcapNClusterAssociations",
@@ -51,7 +50,7 @@ def configure(app, plugin=PLUGIN):
             ["EcalClusterAssociations"],
         )
         app.add(
-            T.MatchClusters,
+            reco.MatchClusters,
             "ReconstructedParticlesWithAssoc",
             [
                 "MCParticles",
@@ -67,25 +66,25 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.InclusiveKinematicsTruthBare,
+            reco.InclusiveKinematicsTruthBare,
             "InclusiveKinematicsTruthBare",
             ["MCParticles"],
             ["InclusiveKinematicsTruthBare"],
         )
         app.add(
-            T.CollectionCollector_InclusiveKinematics,
+            meta.CollectionCollector_InclusiveKinematics,
             "InclusiveKinematicsTruth",
             ["InclusiveKinematicsTruthBare"],
             ["InclusiveKinematicsTruth"],
         )
         app.add(
-            T.InclusiveKinematicsTruthBorn,
+            reco.InclusiveKinematicsTruthBorn,
             "InclusiveKinematicsTruthBorn",
             ["MCParticles"],
             ["InclusiveKinematicsTruthBorn"],
         )
         app.add(
-            T.InclusiveKinematicsTruthDressed,
+            reco.InclusiveKinematicsTruthDressed,
             "InclusiveKinematicsTruthDressed",
             ["MCParticles"],
             [
@@ -95,13 +94,13 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.InclusiveKinematicsReconstructed_InclusiveKinematicsElectron,
+            reco.InclusiveKinematicsReconstructed_InclusiveKinematicsElectron,
             "InclusiveKinematicsElectron",
             ["MCBeamElectrons", "MCBeamHadrons", "ScatteredElectronsTruth", "HadronicFinalState"],
             ["InclusiveKinematicsElectron"],
         )
         app.add(
-            T.ScatteredElectronsTruth,
+            reco.ScatteredElectronsTruth,
             "ScatteredElectronsTruth",
             [
                 "MCParticles",
@@ -111,7 +110,7 @@ def configure(app, plugin=PLUGIN):
             ["ScatteredElectronsTruth"],
         )
         app.add(
-            T.HadronicFinalState_HadronicFinalState,
+            reco.HadronicFinalState_HadronicFinalState,
             "HadronicFinalState",
             [
                 "MCBeamElectrons",
@@ -123,73 +122,73 @@ def configure(app, plugin=PLUGIN):
             ["HadronicFinalState"],
         )
         app.add(
-            T.InclusiveKinematicsReconstructed_InclusiveKinematicsJB,
+            reco.InclusiveKinematicsReconstructed_InclusiveKinematicsJB,
             "InclusiveKinematicsJB",
             ["MCBeamElectrons", "MCBeamHadrons", "ScatteredElectronsTruth", "HadronicFinalState"],
             ["InclusiveKinematicsJB"],
         )
         app.add(
-            T.InclusiveKinematicsReconstructed_InclusiveKinematicsDA,
+            reco.InclusiveKinematicsReconstructed_InclusiveKinematicsDA,
             "InclusiveKinematicsDA",
             ["MCBeamElectrons", "MCBeamHadrons", "ScatteredElectronsTruth", "HadronicFinalState"],
             ["InclusiveKinematicsDA"],
         )
         app.add(
-            T.InclusiveKinematicsReconstructed_InclusiveKinematicsESigma,
+            reco.InclusiveKinematicsReconstructed_InclusiveKinematicsESigma,
             "InclusiveKinematicsESigma",
             ["MCBeamElectrons", "MCBeamHadrons", "ScatteredElectronsTruth", "HadronicFinalState"],
             ["InclusiveKinematicsESigma"],
         )
         app.add(
-            T.CollectionCollector_InclusiveKinematics,
+            meta.CollectionCollector_InclusiveKinematics,
             "InclusiveKinematicseSigma_legacy",
             ["InclusiveKinematicsESigma"],
             ["InclusiveKinematicseSigma"],
         )
         app.add(
-            T.InclusiveKinematicsReconstructed_InclusiveKinematicsSigma,
+            reco.InclusiveKinematicsReconstructed_InclusiveKinematicsSigma,
             "InclusiveKinematicsSigma",
             ["MCBeamElectrons", "MCBeamHadrons", "ScatteredElectronsTruth", "HadronicFinalState"],
             ["InclusiveKinematicsSigma"],
         )
         app.add(
-            T.InclusiveKinematicsML,
+            reco.InclusiveKinematicsML,
             "InclusiveKinematicsML",
             ["InclusiveKinematicsElectron", "InclusiveKinematicsDA"],
             ["InclusiveKinematicsML"],
         )
         app.add(
-            T.ReconstructedElectrons,
+            reco.ReconstructedElectrons,
             "ReconstructedElectrons",
             ["ReconstructedParticles"],
             ["ReconstructedElectrons"],
         )
         app.add(
-            T.ReconstructedElectrons,
+            reco.ReconstructedElectrons,
             "ReconstructedElectronsForDIS",
             ["ReconstructedParticles"],
             ["ReconstructedElectronsForDIS"],
         )
         app.add(
-            T.JetReconstruction_ReconstructedParticle,
+            reco.JetReconstruction_ReconstructedParticle,
             "GeneratedJets",
             ["EventHeader", "GeneratedParticles"],
             ["GeneratedJets"],
         )
         app.add(
-            T.JetReconstruction_ReconstructedParticle,
+            reco.JetReconstruction_ReconstructedParticle,
             "ReconstructedJets",
             ["EventHeader", "ReconstructedParticles"],
             ["ReconstructedJets"],
         )
         app.add(
-            T.ChargedReconstructedParticleSelector,
+            reco.ChargedReconstructedParticleSelector,
             "GeneratedChargedParticles",
             ["GeneratedParticles"],
             ["GeneratedChargedParticles"],
         )
         app.add(
-            T.ClustersToParticles,
+            reco.ClustersToParticles,
             "ReconstructedNeutralParticles",
             ["EcalClusters", "EcalClusterAssociations"],
             [
@@ -199,93 +198,93 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.JetReconstruction_ReconstructedParticle,
+            reco.JetReconstruction_ReconstructedParticle,
             "GeneratedChargedJets",
             ["EventHeader", "GeneratedChargedParticles"],
             ["GeneratedChargedJets"],
         )
         app.add(
-            T.JetReconstruction_ReconstructedParticle,
+            reco.JetReconstruction_ReconstructedParticle,
             "ReconstructedChargedJets",
             ["EventHeader", "ReconstructedChargedParticles"],
             ["ReconstructedChargedJets"],
         )
         app.add(
-            T.JetReconstruction_ReconstructedParticle,
+            reco.JetReconstruction_ReconstructedParticle,
             "ReconstructedNeutralJets",
             ["EventHeader", "ReconstructedNeutralParticles"],
             ["ReconstructedNeutralJets"],
         )
         app.add(
-            T.ScatteredElectronsEMinusPz,
+            reco.ScatteredElectronsEMinusPz,
             "ScatteredElectronsEMinusPz",
             ["ReconstructedChargedParticles", "ReconstructedElectronsForDIS"],
             ["ScatteredElectronsEMinusPz"],
             maxEMinusPz=10000000.0,
         )
         app.add(
-            T.SortSubsetCollection_ReconstructedParticle_reco_particle_pt,
+            meta.SortSubsetCollection_ReconstructedParticle_reco_particle_pt,
             "ScatteredElectronsEMinusPzByPt",
             ["ScatteredElectronsEMinusPz"],
             ["ScatteredElectronsEMinusPzByPt"],
         )
         app.add(
-            T.TrackClusterMatch,
+            reco.TrackClusterMatch,
             "EcalEndcapPTrackClusterMatches",
             ["CalorimeterTrackProjections", "EcalEndcapPClusters"],
             ["EcalEndcapPTrackClusterMatches"],
             calo_id="EcalEndcapP_ID",
         )
         app.add(
-            T.TrackClusterMatch,
+            reco.TrackClusterMatch,
             "LFHCALTrackClusterMatches",
             ["CalorimeterTrackProjections", "LFHCALClusters"],
             ["LFHCALTrackClusterMatches"],
             calo_id="LFHCAL_ID",
         )
         app.add(
-            T.TrackClusterMatch,
+            reco.TrackClusterMatch,
             "HcalEndcapPInsertClusterMatches",
             ["CalorimeterTrackProjections", "HcalEndcapPInsertClusters"],
             ["HcalEndcapPInsertTrackClusterMatches"],
             calo_id="HcalEndcapPInsert_ID",
         )
         app.add(
-            T.TrackClusterMatch,
+            reco.TrackClusterMatch,
             "EcalBarrelTrackClusterMatches",
             ["CalorimeterTrackProjections", "EcalBarrelClusters"],
             ["EcalBarrelTrackClusterMatches"],
             calo_id="EcalBarrel_ID",
         )
         app.add(
-            T.TrackClusterMatch,
+            reco.TrackClusterMatch,
             "HcalBarrelTrackClusterMatches",
             ["CalorimeterTrackProjections", "HcalBarrelClusters"],
             ["HcalBarrelTrackClusterMatches"],
             calo_id="HcalBarrel_ID",
         )
         app.add(
-            T.TrackClusterMatch,
+            reco.TrackClusterMatch,
             "EcalEndcapNTrackClusterMatches",
             ["CalorimeterTrackProjections", "EcalEndcapNClusters"],
             ["EcalEndcapNTrackClusterMatches"],
             calo_id="EcalEndcapN_ID",
         )
         app.add(
-            T.TrackClusterMatch,
+            reco.TrackClusterMatch,
             "HcalEndcapNTrackClusterMatches",
             ["CalorimeterTrackProjections", "HcalEndcapNClusters"],
             ["HcalEndcapNTrackClusterMatches"],
             calo_id="HcalEndcapN_ID",
         )
         app.add(
-            T.TransformBreitFrame,
+            reco.TransformBreitFrame,
             "ReconstructedBreitFrameParticles",
             ["MCParticles", "InclusiveKinematicsElectron", "ReconstructedParticles"],
             ["ReconstructedBreitFrameParticles"],
         )
         app.add(
-            T.FarForwardNeutralsReconstruction,
+            reco.FarForwardNeutralsReconstruction,
             "ReconstructedFarForwardNeutrals",
             [
                 "HcalFarForwardZDCClusters",
@@ -301,7 +300,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.LambdaReconstruction,
+            reco.LambdaReconstruction,
             "ReconstructedLambdaCandidates",
             [
                 "ReconstructedHcalFarForwardZDCNeutrals",
@@ -312,7 +311,7 @@ def configure(app, plugin=PLUGIN):
             ["ReconstructedLambdaCandidates", "ReconstructedLambdaCandidateDecayProductsCM"],
         )
         app.add(
-            T.ChargedLambdaReconstruction,
+            reco.ChargedLambdaReconstruction,
             "ReconstructedChargedLambdas",
             [
                 "ReconstructedChargedParticles",
@@ -322,7 +321,7 @@ def configure(app, plugin=PLUGIN):
             ["ReconstructedChargedLambdas"],
         )
         app.add(
-            T.ChargedLambdaReconstruction,
+            reco.ChargedLambdaReconstruction,
             "ReconstructedTruthSeededChargedLambdas",
             [
                 "ReconstructedTruthSeededChargedParticles",
@@ -332,13 +331,13 @@ def configure(app, plugin=PLUGIN):
             ["ReconstructedTruthSeededChargedLambdas"],
         )
         app.add(
-            T.TransformBreitFrame,
+            reco.TransformBreitFrame,
             "GeneratedBreitFrameParticles",
             ["MCParticles", "InclusiveKinematicsElectron", "GeneratedParticles"],
             ["GeneratedBreitFrameParticles"],
         )
         app.add(
-            T.JetReconstruction_ReconstructedParticle,
+            reco.JetReconstruction_ReconstructedParticle,
             "GeneratedCentauroJets",
             ["EventHeader", "GeneratedBreitFrameParticles"],
             ["GeneratedCentauroJets"],
@@ -346,7 +345,7 @@ def configure(app, plugin=PLUGIN):
             jetAlgo="plugin_algorithm",
         )
         app.add(
-            T.JetReconstruction_ReconstructedParticle,
+            reco.JetReconstruction_ReconstructedParticle,
             "ReconstructedCentauroJets",
             ["EventHeader", "ReconstructedBreitFrameParticles"],
             ["ReconstructedCentauroJets"],
@@ -354,20 +353,22 @@ def configure(app, plugin=PLUGIN):
             jetAlgo="plugin_algorithm",
         )
         app.add(
-            T.UndoAfterBurnerMCParticles,
+            reco.UndoAfterBurnerMCParticles,
             "MCParticlesHeadOnFrameNoBeamFX",
             ["MCParticles"],
             ["MCParticlesHeadOnFrameNoBeamFX"],
         )
-        app.add(T.PrimaryVertices, "PrimaryVertices", ["CentralTrackVertices"], ["PrimaryVertices"])
         app.add(
-            T.SecondaryVerticesHelix,
+            reco.PrimaryVertices, "PrimaryVertices", ["CentralTrackVertices"], ["PrimaryVertices"]
+        )
+        app.add(
+            reco.SecondaryVerticesHelix,
             "SecondaryVerticesHelix",
             ["PrimaryVertices", "ReconstructedParticles"],
             ["SecondaryVerticesHelix"],
         )
         app.add(
-            T.Truthiness,
+            reco.Truthiness,
             "Truthiness",
             ["MCParticles", "ReconstructedParticles", "ReconstructedParticleAssociations"],
             ["Truthiness"],

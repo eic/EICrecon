@@ -12,7 +12,17 @@ import importlib
 import os
 import sys
 
-DOMAINS = ["calorimetry"]
+DOMAINS = [
+    "calorimetry",
+    "digi",
+    "fardetectors",
+    "meta",
+    "particle_flow",
+    "pid",
+    "pid_lut",
+    "reco",
+    "tracking",
+]
 
 
 def _load(domain):

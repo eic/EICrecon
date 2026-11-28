@@ -6,15 +6,14 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import digi, tracking
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "ECTOF"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("ECTOF")
     timeResolution = 25 * eu.ps
     sigma_analog = 0.293951 * eu.ns
     adc_range = 256
@@ -23,7 +22,7 @@ def configure(app, plugin=PLUGIN):
 
     with app.plugin(plugin):
         app.add(
-            T.LGADHitClustering,
+            tracking.LGADHitClustering,
             "TOFEndcapClusterHits",
             ["TOFEndcapSharedRecHits"],
             ["TOFEndcapClusterHits"],
@@ -31,14 +30,14 @@ def configure(app, plugin=PLUGIN):
             useAve=True,
         )
         app.add(
-            T.TrackerHitReconstruction,
+            tracking.TrackerHitReconstruction,
             "TOFEndcapSharedRecHits",
             ["TOFEndcapSharedRawHits"],
             ["TOFEndcapSharedRecHits"],
             timeResolution=timeResolution,
         )
         app.add(
-            T.SiliconChargeSharing,
+            digi.SiliconChargeSharing,
             "TOFEndcapSharedHits",
             ["TOFEndcapHits"],
             ["TOFEndcapSharedHits"],
@@ -49,7 +48,7 @@ def configure(app, plugin=PLUGIN):
             readout="TOFEndcapHits",
         )
         app.add(
-            T.SiliconTrackerDigi,
+            digi.SiliconTrackerDigi,
             "TOFEndcapSharedRawHits",
             ["EventHeader", "TOFEndcapSharedHits"],
             [
@@ -60,7 +59,7 @@ def configure(app, plugin=PLUGIN):
             timeResolution=timeResolution,
         )
         app.add(
-            T.PulseGeneration_SimTrackerHit,
+            digi.PulseGeneration_SimTrackerHit,
             "TOFEndcapSmoothPulses",
             ["TOFEndcapSharedHits"],
             ["TOFEndcapSmoothPulses"],
@@ -69,17 +68,19 @@ def configure(app, plugin=PLUGIN):
             timestep=0.01 * eu.ns,
         )
         app.add(
-            T.PulseCombiner,
+            digi.PulseCombiner,
             "TOFEndcapCombinedPulses",
             ["TOFEndcapSmoothPulses"],
             ["TOFEndcapCombinedPulses"],
             minimum_separation=25 * eu.ns,
         )
         app.add(
-            T.SiliconPulseDiscretization,
+            digi.SiliconPulseDiscretization,
             "TOFEndcapPulses",
             ["TOFEndcapCombinedPulses"],
             ["TOFEndcapPulses"],
             global_offset=-offset * sigma_analog + risetime,
         )
-        app.add(T.EICROCDigitization, "TOFEndcapADCTDC", ["TOFEndcapPulses"], ["TOFEndcapADCTDC"])
+        app.add(
+            digi.EICROCDigitization, "TOFEndcapADCTDC", ["TOFEndcapPulses"], ["TOFEndcapADCTDC"]
+        )

@@ -6,18 +6,17 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import calorimetry, meta, particle_flow, reco
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "particle_flow"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("particle_flow")
     with app.plugin(plugin):
         app.add(
-            T.CollectionCollector_TrackClusterMatch_true,
+            meta.CollectionCollector_TrackClusterMatch_true,
             "EcalTrackClusterMatches",
             [
                 "EcalEndcapNTrackClusterMatches",
@@ -27,19 +26,19 @@ def configure(app, plugin=PLUGIN):
             ["EcalTrackClusterMatches"],
         )
         app.add(
-            T.FilterMatching_Cluster_self_TrackClusterMatch_cluster,
+            meta.FilterMatching_Cluster_self_TrackClusterMatch_cluster,
             "MatchedEcalClusters",
             ["EcalClusters", "EcalTrackClusterMatches"],
             ["MatchedEcalClusters", "UnmatchedEcalClusters"],
         )
         app.add(
-            T.FilterMatching_MCRecoClusterParticleAssociation_rec_TrackClusterMatch_cluster,
+            meta.FilterMatching_MCRecoClusterParticleAssociation_rec_TrackClusterMatch_cluster,
             "MatchedEcalClusterAssociations",
             ["EcalClusterAssociations", "EcalTrackClusterMatches"],
             ["MatchedEcalClusterAssociations", "UnmatchedEcalClusterAssociations"],
         )
         app.add(
-            T.ClustersToParticles,
+            reco.ClustersToParticles,
             "ReconstructedNeutralParticlesZero",
             ["UnmatchedEcalClusters", "UnmatchedEcalClusterAssociations"],
             [
@@ -49,25 +48,25 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.CollectionCollector_ReconstructedParticle_false,
+            meta.CollectionCollector_ReconstructedParticle_false,
             "ReconstructedParticlesZeroSubset",
             ["ReconstructedChargedParticles", "ReconstructedNeutralParticlesZero"],
             ["ReconstructedParticlesZeroSubset"],
         )
         app.add(
-            T.CollectionCollector_MCRecoParticleLink_false,
+            meta.CollectionCollector_MCRecoParticleLink_false,
             "ReconstructedParticleZeroLinksSubset",
             ["ReconstructedChargedParticleLinks", "ReconstructedNeutralParticleZeroLinks"],
             ["ReconstructedParticleZeroLinksSubset"],
         )
         app.add(
-            T.Cloner_ReconstructedParticle,
+            meta.Cloner_ReconstructedParticle,
             "ReconstructedParticlesZero",
             ["ReconstructedParticlesZeroSubset"],
             ["ReconstructedParticlesZero"],
         )
         app.add(
-            T.CopyLinks_ReconstructedParticle_MCRecoParticleLink,
+            meta.CopyLinks_ReconstructedParticle_MCRecoParticleLink,
             "ReconstructedParticleZeroLinks",
             [
                 "ReconstructedParticlesZeroSubset",
@@ -77,7 +76,7 @@ def configure(app, plugin=PLUGIN):
             ["ReconstructedParticleZeroLinks"],
         )
         app.add(
-            T.TrackClusterMergeSplitter,
+            particle_flow.TrackClusterMergeSplitter,
             "EcalEndcapNSplitMergeProtoClusters",
             [
                 "EcalEndcapNTrackClusterMatches",
@@ -90,7 +89,7 @@ def configure(app, plugin=PLUGIN):
             drAdd=0.1,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "EcalEndcapNSplitMergeClustersWithoutShapes",
             [
                 "EcalEndcapNSplitMergeProtoClusters",
@@ -105,7 +104,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "EcalEndcapNSplitMergeClusters",
             [
                 "EcalEndcapNSplitMergeClustersWithoutShapes",
@@ -119,7 +118,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.TrackClusterMergeSplitter,
+            particle_flow.TrackClusterMergeSplitter,
             "HcalEndcapNSplitMergeProtoClusters",
             [
                 "HcalEndcapNTrackClusterMatches",
@@ -132,7 +131,7 @@ def configure(app, plugin=PLUGIN):
             sigEP=0.40,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "HcalEndcapNSplitMergeClustersWithoutShapes",
             [
                 "HcalEndcapNSplitMergeProtoClusters",
@@ -148,7 +147,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "HcalEndcapNSplitMergeClusters",
             [
                 "HcalEndcapNSplitMergeClustersWithoutShapes",
@@ -163,7 +162,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.TrackClusterMergeSplitter,
+            particle_flow.TrackClusterMergeSplitter,
             "HcalBarrelSplitMergeProtoClusters",
             [
                 "HcalBarrelTrackClusterMatches",
@@ -176,7 +175,7 @@ def configure(app, plugin=PLUGIN):
             sigEP=0.25,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "HcalBarrelSplitMergeClustersWithoutShapes",
             [
                 "HcalBarrelSplitMergeProtoClusters",
@@ -192,7 +191,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "HcalBarrelSplitMergeClusters",
             [
                 "HcalBarrelSplitMergeClustersWithoutShapes",
@@ -207,7 +206,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.TrackClusterMergeSplitter,
+            particle_flow.TrackClusterMergeSplitter,
             "EcalEndcapPSplitMergeProtoClusters",
             [
                 "EcalEndcapPTrackClusterMatches",
@@ -220,7 +219,7 @@ def configure(app, plugin=PLUGIN):
             drAdd=0.30,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "EcalEndcapPSplitMergeClustersWithoutShapes",
             [
                 "EcalEndcapPSplitMergeProtoClusters",
@@ -235,7 +234,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "EcalEndcapPSplitMergeClusters",
             [
                 "EcalEndcapPSplitMergeClustersWithoutShapes",
@@ -249,7 +248,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.TrackClusterMergeSplitter,
+            particle_flow.TrackClusterMergeSplitter,
             "LFHCALSplitMergeProtoClusters",
             ["LFHCALTrackClusterMatches", "LFHCALClusters", "CalorimeterTrackProjections"],
             ["LFHCALSplitMergeProtoClusters", "LFHCALTrackSplitMergeProtoClusterLinks"],
@@ -259,7 +258,7 @@ def configure(app, plugin=PLUGIN):
             drAdd=0.30,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "LFHCALSplitMergeClustersWithoutShapes",
             ["LFHCALSplitMergeProtoClusters", "LFHCALRawHitLinks", "LFHCALRawHitAssociations"],
             [
@@ -271,7 +270,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=4.5,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "LFHCALSplitMergeClusters",
             ["LFHCALSplitMergeClustersWithoutShapes", "LFHCALSplitMergeClusterLinksWithoutShapes"],
             [
@@ -284,7 +283,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=4.5,
         )
         app.add(
-            T.TrackProtoClusterMatchPromoter,
+            particle_flow.TrackProtoClusterMatchPromoter,
             "EcalEndcapNTrackSplitMergeClusterMatches",
             [
                 "EcalEndcapNTrackSplitMergeProtoClusterLinks",
@@ -294,7 +293,7 @@ def configure(app, plugin=PLUGIN):
             ["EcalEndcapNTrackSplitMergeClusterMatches"],
         )
         app.add(
-            T.TrackProtoClusterMatchPromoter,
+            particle_flow.TrackProtoClusterMatchPromoter,
             "HcalEndcapNTrackSplitMergeClusterMatches",
             [
                 "HcalEndcapNTrackSplitMergeProtoClusterLinks",
@@ -304,7 +303,7 @@ def configure(app, plugin=PLUGIN):
             ["HcalEndcapNTrackSplitMergeClusterMatches"],
         )
         app.add(
-            T.TrackProtoClusterMatchPromoter,
+            particle_flow.TrackProtoClusterMatchPromoter,
             "HcalBarrelTrackSplitMergeClusterMatches",
             [
                 "HcalBarrelTrackSplitMergeProtoClusterLinks",
@@ -314,7 +313,7 @@ def configure(app, plugin=PLUGIN):
             ["HcalBarrelTrackSplitMergeClusterMatches"],
         )
         app.add(
-            T.TrackProtoClusterMatchPromoter,
+            particle_flow.TrackProtoClusterMatchPromoter,
             "EcalEndcapPTrackSplitMergeClusterMatches",
             [
                 "EcalEndcapPTrackSplitMergeProtoClusterLinks",
@@ -324,7 +323,7 @@ def configure(app, plugin=PLUGIN):
             ["EcalEndcapPTrackSplitMergeClusterMatches"],
         )
         app.add(
-            T.TrackProtoClusterMatchPromoter,
+            particle_flow.TrackProtoClusterMatchPromoter,
             "LFHCALTrackSplitMergeClusterMatches",
             [
                 "LFHCALTrackSplitMergeProtoClusterLinks",
@@ -334,7 +333,7 @@ def configure(app, plugin=PLUGIN):
             ["LFHCALTrackSplitMergeClusterMatches"],
         )
         app.add(
-            T.SubDivideCollection_TrackSegment,
+            meta.SubDivideCollection_TrackSegment,
             "EndcapPBarrelEndcapNCalorimeterTrackProjections",
             ["CalorimeterTrackProjections"],
             [
@@ -346,10 +345,10 @@ def configure(app, plugin=PLUGIN):
                 "LFHCALTrackProjections",
                 "HcalEndcapPInsertCalorimeterTrackProjections",
             ],
-            function=T.TrackPointSystemSplit([103, 113, 101, 111, 102, 116, 115]),
+            function=meta.TrackPointSystemSplit([103, 113, 101, 111, 102, 116, 115]),
         )
         app.add(
-            T.TrackClusterSubtractor,
+            particle_flow.TrackClusterSubtractor,
             "EcalEndcapNRemnantClusters",
             [
                 "EcalEndcapNTrackClusterMatches",
@@ -364,7 +363,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.TrackClusterSubtractor,
+            particle_flow.TrackClusterSubtractor,
             "HcalEndcapNRemnantClusters",
             [
                 "HcalEndcapNTrackClusterMatches",
@@ -379,7 +378,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.TrackClusterSubtractor,
+            particle_flow.TrackClusterSubtractor,
             "EcalBarrelRemnantClusters",
             [
                 "EcalBarrelTrackClusterMatches",
@@ -394,7 +393,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.TrackClusterSubtractor,
+            particle_flow.TrackClusterSubtractor,
             "HcalBarrelRemnantClusters",
             [
                 "HcalBarrelTrackClusterMatches",
@@ -409,7 +408,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.TrackClusterSubtractor,
+            particle_flow.TrackClusterSubtractor,
             "EcalEndcapPRemnantClusters",
             [
                 "EcalEndcapPTrackClusterMatches",
@@ -424,7 +423,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.TrackClusterSubtractor,
+            particle_flow.TrackClusterSubtractor,
             "LFHCALRemnantClusters",
             ["LFHCALTrackSplitMergeClusterMatches", "LFHCALClusters", "LFHCALTrackProjections"],
             [
@@ -435,7 +434,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.TrackClusterSubtractor,
+            particle_flow.TrackClusterSubtractor,
             "HcalEndcapPInsertRemnantClusters",
             [
                 "HcalEndcapPInsertTrackClusterMatches",
@@ -450,31 +449,31 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.CollectionCollector_TrackClusterMatch_false,
+            meta.CollectionCollector_TrackClusterMatch_false,
             "EndcapNTrackClusterMatches",
             ["EcalEndcapNTrackClusterMatches", "HcalEndcapNTrackClusterMatches"],
             ["EndcapNTrackClusterMatches"],
         )
         app.add(
-            T.ChargedCandidateMaker,
+            particle_flow.ChargedCandidateMaker,
             "EndcapNChargedCandidateParticlesAlpha",
             ["EndcapNTrackClusterMatches"],
             ["EndcapNChargedCandidateParticlesAlpha"],
         )
         app.add(
-            T.CollectionCollector_TrackClusterMatch_false,
+            meta.CollectionCollector_TrackClusterMatch_false,
             "BarrelTrackClusterMatches",
             ["EcalBarrelTrackClusterMatches", "HcalBarrelTrackClusterMatches"],
             ["BarrelTrackClusterMatches"],
         )
         app.add(
-            T.ChargedCandidateMaker,
+            particle_flow.ChargedCandidateMaker,
             "BarrelChargedCandidateParticlesAlpha",
             ["BarrelTrackClusterMatches"],
             ["BarrelChargedCandidateParticlesAlpha"],
         )
         app.add(
-            T.CollectionCollector_TrackClusterMatch_false,
+            meta.CollectionCollector_TrackClusterMatch_false,
             "EndcapPTrackClusterMatches",
             [
                 "EcalEndcapPTrackClusterMatches",
@@ -484,31 +483,31 @@ def configure(app, plugin=PLUGIN):
             ["EndcapPTrackClusterMatches"],
         )
         app.add(
-            T.ChargedCandidateMaker,
+            particle_flow.ChargedCandidateMaker,
             "EndcapPChargedCandidateParticlesAlpha",
             ["EndcapPTrackClusterMatches"],
             ["EndcapPChargedCandidateParticlesAlpha"],
         )
         app.add(
-            T.CaloRemnantCombiner,
+            particle_flow.CaloRemnantCombiner,
             "EndcapNNeutralCandidateParticlesAlpha",
             ["EcalEndcapNRemnantClusters", "HcalEndcapNRemnantClusters"],
             ["EndcapNNeutralCandidateParticlesAlpha"],
         )
         app.add(
-            T.CaloRemnantCombiner,
+            particle_flow.CaloRemnantCombiner,
             "BarrelNeutralCandidateParticlesAlpha",
             ["EcalBarrelRemnantClusters", "HcalBarrelRemnantClusters"],
             ["BarrelNeutralCandidateParticlesAlpha"],
         )
         app.add(
-            T.CollectionCollector_Cluster_false,
+            meta.CollectionCollector_Cluster_false,
             "CombinedHcalEndcapPRemnantClusters",
             ["LFHCALRemnantClusters", "HcalEndcapPInsertRemnantClusters"],
             ["CombinedHcalEndcapPRemnantClusters"],
         )
         app.add(
-            T.CaloRemnantCombiner,
+            particle_flow.CaloRemnantCombiner,
             "EndcapPNeutralCandidateParticlesAlpha",
             ["EcalEndcapPRemnantClusters", "CombinedHcalEndcapPRemnantClusters"],
             ["EndcapPNeutralCandidateParticlesAlpha"],

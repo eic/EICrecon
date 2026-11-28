@@ -6,15 +6,14 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import calorimetry, meta
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "EEMC"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("EEMC")
     EcalEndcapN_capADC = 16384
     EcalEndcapN_dyRangeADC = 20.0 * u.GeV
     EcalEndcapN_pedMeanADC = 20
@@ -23,7 +22,7 @@ def configure(app, plugin=PLUGIN):
 
     with app.plugin(plugin):
         app.add(
-            T.CalorimeterHitDigi,
+            calorimetry.CalorimeterHitDigi,
             "EcalEndcapNRawHits",
             ["EventHeader", "EcalEndcapNHits"],
             ["EcalEndcapNRawHits", "EcalEndcapNRawHitLinks", "EcalEndcapNRawHitAssociations"],
@@ -41,7 +40,7 @@ def configure(app, plugin=PLUGIN):
             readout="EcalEndcapNHits",
         )
         app.add(
-            T.CalorimeterHitReco,
+            calorimetry.CalorimeterHitReco,
             "EcalEndcapNRecHits",
             ["EcalEndcapNRawHits"],
             ["EcalEndcapNRecHits"],
@@ -55,13 +54,13 @@ def configure(app, plugin=PLUGIN):
             readout="EcalEndcapNHits",
         )
         app.add(
-            T.CalorimeterTruthClustering,
+            calorimetry.CalorimeterTruthClustering,
             "EcalEndcapNTruthProtoClusters",
             ["EcalEndcapNRecHits", "EcalEndcapNRawHitLinks"],
             ["EcalEndcapNTruthProtoClusters"],
         )
         app.add(
-            T.CalorimeterIslandCluster,
+            calorimetry.CalorimeterIslandCluster,
             "EcalEndcapNIslandProtoClusters",
             ["EcalEndcapNRecHits"],
             ["EcalEndcapNIslandProtoClusters"],
@@ -76,7 +75,7 @@ def configure(app, plugin=PLUGIN):
             transverseEnergyProfileScale=0.08,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "EcalEndcapNTruthClustersWithoutShapes",
             [
                 "EcalEndcapNTruthProtoClusters",
@@ -91,7 +90,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "EcalEndcapNTruthClusters",
             ["EcalEndcapNTruthClustersWithoutShapes", "EcalEndcapNTruthClusterLinksWithoutShapes"],
             [
@@ -102,7 +101,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "EcalEndcapNClustersWithoutPIDAndShapes",
             [
                 "EcalEndcapNIslandProtoClusters",
@@ -117,7 +116,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "EcalEndcapNClustersWithoutPID",
             [
                 "EcalEndcapNClustersWithoutPIDAndShapes",
@@ -131,20 +130,20 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.CalorimeterParticleIDPreML,
+            calorimetry.CalorimeterParticleIDPreML,
             "EcalEndcapNParticleIDPreML",
             ["EcalEndcapNClustersWithoutPID", "EcalEndcapNClusterLinksWithoutPID"],
             ["EcalEndcapNParticleIDInput_features", "EcalEndcapNParticleIDTarget"],
         )
         app.add(
-            T.ONNXInference,
+            meta.ONNXInference,
             "EcalEndcapNParticleIDInference",
             ["EcalEndcapNParticleIDInput_features"],
             ["EcalEndcapNParticleIDOutput_label", "EcalEndcapNParticleIDOutput_probability_tensor"],
             modelPath="calibrations/onnx/EcalEndcapN_pi_rejection.onnx",
         )
         app.add(
-            T.CalorimeterParticleIDPostML,
+            calorimetry.CalorimeterParticleIDPostML,
             "EcalEndcapNParticleIDPostML",
             [
                 "EcalEndcapNClustersWithoutPID",

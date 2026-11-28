@@ -6,24 +6,23 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import meta, tracking
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "tracking"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("tracking")
     with app.plugin(plugin):
         app.add(
-            T.TrackParamTruthInit,
+            tracking.TrackParamTruthInit,
             "CentralTrackerTruthSeeds",
             ["EventHeader", "MCParticles"],
             ["CentralTrackerTruthSeeds", "CentralTrackerTruthSeedParameters"],
         )
         app.add(
-            T.TrackParamTruthInit,
+            tracking.TrackParamTruthInit,
             "B0TrackerTruthSeeds",
             ["EventHeader", "MCParticles"],
             ["B0TrackerTruthSeeds", "B0TrackerTruthSeedParameters"],
@@ -34,7 +33,7 @@ def configure(app, plugin=PLUGIN):
             useVertexAsPerigee=True,
         )
         app.add(
-            T.CollectionCollector_TrackerHit_true,
+            meta.CollectionCollector_TrackerHit_true,
             "CentralTrackingRecHits",
             [
                 "SiBarrelTrackerRecHits",
@@ -48,7 +47,7 @@ def configure(app, plugin=PLUGIN):
             ["CentralTrackingRecHits"],
         )
         app.add(
-            T.CollectionCollector_MCRecoTrackerHitAssociation_true,
+            meta.CollectionCollector_MCRecoTrackerHitAssociation_true,
             "CentralTrackingRawHitAssociations",
             [
                 "SiBarrelRawHitAssociations",
@@ -64,7 +63,7 @@ def configure(app, plugin=PLUGIN):
             ["CentralTrackingRawHitAssociations"],
         )
         app.add(
-            T.CollectionCollector_MCRecoTrackerHitLink_true,
+            meta.CollectionCollector_MCRecoTrackerHitLink_true,
             "CentralTrackingRawHitLinks",
             [
                 "SiBarrelRawHitLinks",
@@ -80,13 +79,13 @@ def configure(app, plugin=PLUGIN):
             ["CentralTrackingRawHitLinks"],
         )
         app.add(
-            T.TrackerMeasurementFromHits,
+            tracking.TrackerMeasurementFromHits,
             "CentralWithoutTOFTrackerMeasurements",
             ["CentralTrackingRecHits"],
             ["CentralWithoutTOFTrackerMeasurements"],
         )
         app.add(
-            T.CollectionCollector_Measurement2D_true,
+            meta.CollectionCollector_Measurement2D_true,
             "CentralTrackerMeasurements",
             [
                 "CentralWithoutTOFTrackerMeasurements",
@@ -96,7 +95,7 @@ def configure(app, plugin=PLUGIN):
             ["CentralTrackerMeasurements"],
         )
         app.add(
-            T.CKFTracking,
+            tracking.CKFTracking,
             "CentralCKFTruthSeededTrajectories",
             ["CentralTrackerTruthSeeds", "CentralTrackerMeasurements"],
             [
@@ -105,7 +104,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.ActsToTracks,
+            tracking.ActsToTracks,
             "CentralCKFTruthSeededTracksUnfiltered",
             [
                 "CentralTrackerMeasurements",
@@ -123,7 +122,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.CKFTracking,
+            tracking.CKFTracking,
             "CentralCKFTruthSeededTimeTrajectories",
             ["CentralTrackerTruthSeeds", "CentralTrackerMeasurements"],
             [
@@ -140,7 +139,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.ActsToTracks,
+            tracking.ActsToTracks,
             "CentralCKFTruthSeededTimeTracksUnfiltered",
             [
                 "CentralTrackerMeasurements",
@@ -158,7 +157,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.AmbiguitySolver,
+            tracking.AmbiguitySolver,
             "CentralCKFTruthSeededTimeAmbiguityResolutionSolver",
             [
                 "CentralCKFTruthSeededTimeActsTrackStatesUnfiltered",
@@ -167,7 +166,7 @@ def configure(app, plugin=PLUGIN):
             ["CentralCKFTruthSeededTimeActsTrackStates", "CentralCKFTruthSeededTimeActsTracks"],
         )
         app.add(
-            T.ActsToTracks,
+            tracking.ActsToTracks,
             "CentralCKFTruthSeededTimeTracks",
             [
                 "CentralTrackerMeasurements",
@@ -185,7 +184,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.AmbiguitySolver,
+            tracking.AmbiguitySolver,
             "TruthSeededAmbiguityResolutionSolver",
             [
                 "CentralCKFTruthSeededActsTrackStatesUnfiltered",
@@ -194,7 +193,7 @@ def configure(app, plugin=PLUGIN):
             ["CentralCKFTruthSeededActsTrackStates", "CentralCKFTruthSeededActsTracks"],
         )
         app.add(
-            T.ActsToTracks,
+            tracking.ActsToTracks,
             "CentralCKFTruthSeededTracks",
             [
                 "CentralTrackerMeasurements",
@@ -212,19 +211,19 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.TrackSeeding,
+            tracking.TrackSeeding,
             "CentralTrackSeeds",
             ["CentralTrackingRecHits"],
             ["CentralTrackSeeds", "CentralTrackSeedParameters"],
         )
         app.add(
-            T.CKFTracking,
+            tracking.CKFTracking,
             "CentralCKFTrajectories",
             ["CentralTrackSeeds", "CentralTrackerMeasurements"],
             ["CentralCKFActsTrackStatesUnfiltered", "CentralCKFActsTracksUnfiltered"],
         )
         app.add(
-            T.ActsToTracks,
+            tracking.ActsToTracks,
             "CentralCKFTracksUnfiltered",
             [
                 "CentralTrackerMeasurements",
@@ -242,7 +241,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.CKFTracking,
+            tracking.CKFTracking,
             "CentralCKFTimeTrajectories",
             ["CentralTrackSeeds", "CentralTrackerMeasurements"],
             ["CentralCKFTimeActsTrackStatesUnfiltered", "CentralCKFTimeActsTracksUnfiltered"],
@@ -256,7 +255,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.ActsToTracks,
+            tracking.ActsToTracks,
             "CentralCKFTimeTracksUnfiltered",
             [
                 "CentralTrackerMeasurements",
@@ -274,13 +273,13 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.AmbiguitySolver,
+            tracking.AmbiguitySolver,
             "CentralCKFTimeAmbiguityResolutionSolver",
             ["CentralCKFTimeActsTrackStatesUnfiltered", "CentralCKFTimeActsTracksUnfiltered"],
             ["CentralCKFTimeActsTrackStates", "CentralCKFTimeActsTracks"],
         )
         app.add(
-            T.ActsToTracks,
+            tracking.ActsToTracks,
             "CentralCKFTimeTracks",
             [
                 "CentralTrackerMeasurements",
@@ -298,13 +297,13 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.AmbiguitySolver,
+            tracking.AmbiguitySolver,
             "AmbiguityResolutionSolver",
             ["CentralCKFActsTrackStatesUnfiltered", "CentralCKFActsTracksUnfiltered"],
             ["CentralCKFActsTrackStates", "CentralCKFActsTracks"],
         )
         app.add(
-            T.ActsToTracks,
+            tracking.ActsToTracks,
             "CentralCKFTracks",
             [
                 "CentralTrackerMeasurements",
@@ -322,19 +321,19 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.TrackProjector,
+            tracking.TrackProjector,
             "CentralTrackSegments",
             ["CentralCKFActsTrackStates", "CentralCKFActsTracks", "CentralCKFTracks"],
             ["CentralTrackSegments"],
         )
         app.add(
-            T.IterativeVertexFinder,
+            tracking.IterativeVertexFinder,
             "CentralTrackVertices",
             ["CentralCKFActsTrackStates", "CentralCKFActsTracks", "ReconstructedChargedParticles"],
             ["CentralTrackVertices"],
         )
         app.add(
-            T.TrackPropagation,
+            tracking.TrackPropagation,
             "CalorimeterTrackPropagator",
             ["CentralCKFTracks", "CentralCKFActsTrackStates", "CentralCKFActsTracks"],
             ["CalorimeterTrackProjections"],
@@ -433,13 +432,13 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.TrackerMeasurementFromHits,
+            tracking.TrackerMeasurementFromHits,
             "B0TrackerMeasurements",
             ["B0TrackerRecHits"],
             ["B0TrackerMeasurements"],
         )
         app.add(
-            T.CKFTracking,
+            tracking.CKFTracking,
             "B0TrackerCKFTruthSeededTrajectories",
             ["B0TrackerTruthSeeds", "B0TrackerMeasurements"],
             [
@@ -449,7 +448,7 @@ def configure(app, plugin=PLUGIN):
             numMeasurementsMin=3,
         )
         app.add(
-            T.ActsToTracks,
+            tracking.ActsToTracks,
             "B0TrackerCKFTruthSeededTracksUnfiltered",
             [
                 "B0TrackerMeasurements",
@@ -467,7 +466,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.AmbiguitySolver,
+            tracking.AmbiguitySolver,
             "B0TrackerTruthSeededAmbiguityResolutionSolver",
             [
                 "B0TrackerCKFTruthSeededActsTrackStatesUnfiltered",
@@ -477,7 +476,7 @@ def configure(app, plugin=PLUGIN):
             n_measurements_min=3,
         )
         app.add(
-            T.ActsToTracks,
+            tracking.ActsToTracks,
             "B0TrackerCKFTruthSeededTracks",
             [
                 "B0TrackerMeasurements",
@@ -495,20 +494,20 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.B0TrackSeeding,
+            tracking.B0TrackSeeding,
             "B0TrackerSeeds",
             ["B0TrackerRecHits"],
             ["B0TrackerSeeds", "B0TrackerSeedParameters"],
         )
         app.add(
-            T.CKFTracking,
+            tracking.CKFTracking,
             "B0TrackerCKFTrajectories",
             ["B0TrackerSeeds", "B0TrackerMeasurements"],
             ["B0TrackerCKFActsTrackStatesUnfiltered", "B0TrackerCKFActsTracksUnfiltered"],
             numMeasurementsMin=3,
         )
         app.add(
-            T.ActsToTracks,
+            tracking.ActsToTracks,
             "B0TrackerCKFTracksUnfiltered",
             [
                 "B0TrackerMeasurements",
@@ -526,14 +525,14 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.AmbiguitySolver,
+            tracking.AmbiguitySolver,
             "B0TrackerAmbiguityResolutionSolver",
             ["B0TrackerCKFActsTrackStatesUnfiltered", "B0TrackerCKFActsTracksUnfiltered"],
             ["B0TrackerCKFActsTrackStates", "B0TrackerCKFActsTracks"],
             n_measurements_min=3,
         )
         app.add(
-            T.ActsToTracks,
+            tracking.ActsToTracks,
             "B0TrackerCKFTracks",
             [
                 "B0TrackerMeasurements",
@@ -551,7 +550,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.ActsTrackMerger,
+            tracking.ActsTrackMerger,
             "CentralAndB0TrackerCKFActsTracks",
             [
                 "CentralCKFActsTrackStates",
@@ -562,7 +561,7 @@ def configure(app, plugin=PLUGIN):
             ["CentralAndB0TrackerCKFActsTrackStates", "CentralAndB0TrackerCKFActsTracks"],
         )
         app.add(
-            T.IterativeVertexFinder,
+            tracking.IterativeVertexFinder,
             "CentralAndB0TrackVertices",
             [
                 "CentralAndB0TrackerCKFActsTrackStates",
@@ -572,19 +571,19 @@ def configure(app, plugin=PLUGIN):
             ["CentralAndB0TrackVertices"],
         )
         app.add(
-            T.CollectionCollector_Track_true,
+            meta.CollectionCollector_Track_true,
             "CombinedTracks",
             ["CentralCKFTracks", "B0TrackerCKFTracks"],
             ["CombinedTracks"],
         )
         app.add(
-            T.SecondaryVertexFinder,
+            tracking.SecondaryVertexFinder,
             "PrimaryVerticesAMVF",
             ["ReconstructedParticles", "CentralCKFActsTrackStates", "CentralCKFActsTracks"],
             ["PrimaryVerticesAMVF"],
         )
         app.add(
-            T.SecondaryVertexFinder,
+            tracking.SecondaryVertexFinder,
             "SecondaryVerticesAMVF",
             ["ReconstructedParticles", "CentralCKFActsTrackStates", "CentralCKFActsTracks"],
             ["SecondaryVerticesAMVF"],
@@ -595,31 +594,31 @@ def configure(app, plugin=PLUGIN):
             useTwoTrackSeeder=True,
         )
         app.add(
-            T.CollectionCollector_MCRecoTrackParticleAssociation_true,
+            meta.CollectionCollector_MCRecoTrackParticleAssociation_true,
             "CombinedTrackAssociations",
             ["CentralCKFTrackAssociations", "B0TrackerCKFTrackAssociations"],
             ["CombinedTrackAssociations"],
         )
         app.add(
-            T.CollectionCollector_Track_true,
+            meta.CollectionCollector_Track_true,
             "CombinedTruthSeededTracks",
             ["CentralCKFTruthSeededTracks", "B0TrackerCKFTruthSeededTracks"],
             ["CombinedTruthSeededTracks"],
         )
         app.add(
-            T.CollectionCollector_MCRecoTrackParticleAssociation_true,
+            meta.CollectionCollector_MCRecoTrackParticleAssociation_true,
             "CombinedTruthSeededTrackAssociations",
             ["CentralCKFTruthSeededTrackAssociations", "B0TrackerCKFTruthSeededTrackAssociations"],
             ["CombinedTruthSeededTrackAssociations"],
         )
         app.add(
-            T.CollectionCollector_MCRecoTrackParticleLink_true,
+            meta.CollectionCollector_MCRecoTrackParticleLink_true,
             "CombinedTruthSeededTrackLinks",
             ["CentralCKFTruthSeededTrackLinks", "B0TrackerCKFTruthSeededTrackLinks"],
             ["CombinedTruthSeededTrackLinks"],
         )
         app.add(
-            T.TracksToParticles,
+            tracking.TracksToParticles,
             "ChargedTruthSeededParticlesWithAssociations",
             ["CombinedTruthSeededTracks", "CombinedTruthSeededTrackAssociations"],
             [
@@ -629,7 +628,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.TracksToParticles,
+            tracking.TracksToParticles,
             "ChargedParticlesWithAssociations",
             ["CombinedTracks", "CombinedTrackAssociations"],
             [

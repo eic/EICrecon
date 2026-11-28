@@ -4,10 +4,10 @@
 For each RICH known to IRT 2 that is present in the geometry, the track propagation surfaces
 and the IRT configuration are computed in C++ (GetRichIrtConfigs in
 src/detectors/RICH-IRT/RichIrtConfig.h, from the geometry and the detector's JSON file),
-through T.rich_configs in a deferred section.
+through pid.rich_configs in a deferred section.
 """
 
-from . import bindings
+from ..factories import pid, tracking
 
 PLUGIN = "RICH-IRT"
 
@@ -16,21 +16,19 @@ RICHES = ["DRICH", "PFRICH"]
 
 
 def configure(app, plugin=PLUGIN):
-    try:
-        T = bindings("RICH_IRT")
-    except ImportError:
+    if not hasattr(pid, "IrtInterface"):
         # built without IRT 2 >= 2.2 (as the RICH-IRT plugin): nothing to wire
         return
 
     def wiring(graph):
         for rich in RICHES:
-            cfgs = T.rich_configs(graph.ctx.app, rich)
+            cfgs = pid.rich_configs(graph.ctx.app, rich)
             if cfgs is None:
                 continue
             tracks = f"{rich}Tracks"
             # charged particle track projections
             graph.add(
-                T.TrackPropagation,
+                tracking.TrackPropagation,
                 tracks,
                 ["CentralCKFTracks", "CentralCKFActsTrackStates", "CentralCKFActsTracks"],
                 [tracks],
@@ -38,7 +36,7 @@ def configure(app, plugin=PLUGIN):
             )
             # a unified IRT 2.1 algorithm
             graph.add(
-                T.IrtInterface,
+                pid.IrtInterface,
                 f"{rich}IrtInterface",
                 [
                     "EventHeader",

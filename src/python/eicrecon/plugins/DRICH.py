@@ -2,19 +2,18 @@
 """DRICH wiring, ported by hand from src/detectors/DRICH/DRICH.cc.
 
 The track propagation surfaces and track point cuts of the two radiators come from the RichGeo
-service (geometry), through T.track_propagation_configs in a deferred section.
+service (geometry), through pid.track_propagation_configs in a deferred section.
 
 Values use dd4hep units (u, as in the C++ wiring).
 """
 
+from ..factories import digi, pid
 from ..units import dd4hep as u
-from . import bindings
 
 PLUGIN = "DRICH"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("DRICH")
 
     # digitization
     digi_cfg = dict(
@@ -78,15 +77,19 @@ def configure(app, plugin=PLUGIN):
 
     def track_propagation(graph):
         # surfaces and cuts from the RichGeo service (empty if DRICH is not in the geometry)
-        cfgs = T.track_propagation_configs(graph.ctx.app)
+        cfgs = pid.track_propagation_configs(graph.ctx.app)
         graph.add(
-            T.RichTrack, "DRICHAerogelTracks", tracks_in, ["DRICHAerogelTracks"], **cfgs["aerogel"]
+            pid.RichTrack,
+            "DRICHAerogelTracks",
+            tracks_in,
+            ["DRICHAerogelTracks"],
+            **cfgs["aerogel"],
         )
-        graph.add(T.RichTrack, "DRICHGasTracks", tracks_in, ["DRICHGasTracks"], **cfgs["gas"])
+        graph.add(pid.RichTrack, "DRICHGasTracks", tracks_in, ["DRICHGasTracks"], **cfgs["gas"])
 
     with app.plugin(plugin):
         app.add(
-            T.PhotoMultiplierHitDigi,
+            digi.PhotoMultiplierHitDigi,
             "DRICHRawHits",
             ["EventHeader", "DRICHHits"],
             ["DRICHRawHits", "DRICHRawHitsLinks", "DRICHRawHitsAssociations"],
@@ -94,13 +97,13 @@ def configure(app, plugin=PLUGIN):
         )
         app.deferred(track_propagation)
         app.add(
-            T.MergeTrack,
+            pid.MergeTrack,
             "DRICHMergedTracks",
             ["DRICHAerogelTracks", "DRICHGasTracks"],
             ["DRICHMergedTracks"],
         )
         app.add(
-            T.IrtCherenkovParticleID,
+            pid.IrtCherenkovParticleID,
             "DRICHIrtCherenkovParticleID",
             [
                 "DRICHAerogelTracks",
@@ -114,7 +117,7 @@ def configure(app, plugin=PLUGIN):
             **irt_cfg,
         )
         app.add(
-            T.MergeCherenkovParticleID,
+            pid.MergeCherenkovParticleID,
             "DRICHMergedIrtCherenkovParticleID",
             ["DRICHAerogelIrtCherenkovParticleID", "DRICHGasIrtCherenkovParticleID"],
             ["DRICHMergedIrtCherenkovParticleID"],

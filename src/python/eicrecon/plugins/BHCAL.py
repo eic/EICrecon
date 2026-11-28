@@ -6,15 +6,14 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import calorimetry
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "BHCAL"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("BHCAL")
     HcalBarrel_capADC = 65536
     HcalBarrel_pedMeanADC = 300
     HcalBarrel_pedSigmaADC = 2
@@ -22,7 +21,7 @@ def configure(app, plugin=PLUGIN):
 
     with app.plugin(plugin):
         app.add(
-            T.CalorimeterHitDigi,
+            calorimetry.CalorimeterHitDigi,
             "HcalBarrelRawHits",
             ["EventHeader", "HcalBarrelHits"],
             ["HcalBarrelRawHits", "HcalBarrelRawHitLinks", "HcalBarrelRawHitAssociations"],
@@ -35,7 +34,7 @@ def configure(app, plugin=PLUGIN):
             readout="HcalBarrelHits",
         )
         app.add(
-            T.CalorimeterHitReco,
+            calorimetry.CalorimeterHitReco,
             "HcalBarrelRecHits",
             ["HcalBarrelRawHits"],
             ["HcalBarrelRecHits"],
@@ -48,7 +47,7 @@ def configure(app, plugin=PLUGIN):
             readout="HcalBarrelHits",
         )
         app.add(
-            T.CalorimeterHitsMerger,
+            calorimetry.CalorimeterHitsMerger,
             "HcalBarrelMergedHits",
             ["HcalBarrelRecHits"],
             ["HcalBarrelMergedHits"],
@@ -56,13 +55,13 @@ def configure(app, plugin=PLUGIN):
             fieldTransformations=["phi:phi"],
         )
         app.add(
-            T.CalorimeterTruthClustering,
+            calorimetry.CalorimeterTruthClustering,
             "HcalBarrelTruthProtoClusters",
             ["HcalBarrelRecHits", "HcalBarrelRawHitLinks"],
             ["HcalBarrelTruthProtoClusters"],
         )
         app.add(
-            T.CalorimeterIslandCluster,
+            calorimetry.CalorimeterIslandCluster,
             "HcalBarrelIslandProtoClusters",
             ["HcalBarrelRecHits"],
             ["HcalBarrelIslandProtoClusters"],
@@ -75,7 +74,7 @@ def configure(app, plugin=PLUGIN):
             transverseEnergyProfileScale=1.0,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "HcalBarrelClustersWithoutShapes",
             [
                 "HcalBarrelIslandProtoClusters",
@@ -91,7 +90,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "HcalBarrelClusters",
             ["HcalBarrelClustersWithoutShapes", "HcalBarrelClusterLinksWithoutShapes"],
             ["HcalBarrelClusters", "HcalBarrelClusterLinks", "HcalBarrelClusterAssociations"],
@@ -99,7 +98,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "HcalBarrelTruthClustersWithoutShapes",
             [
                 "HcalBarrelTruthProtoClusters",
@@ -115,7 +114,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "HcalBarrelTruthClusters",
             ["HcalBarrelTruthClustersWithoutShapes", "HcalBarrelTruthClusterLinksWithoutShapes"],
             [

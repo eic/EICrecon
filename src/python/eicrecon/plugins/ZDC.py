@@ -6,20 +6,19 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import calorimetry
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "ZDC"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("ZDC")
     side_length = 48.8 * u.mm
 
     with app.plugin(plugin):
         app.add(
-            T.CalorimeterHitDigi,
+            calorimetry.CalorimeterHitDigi,
             "EcalFarForwardZDCRawHits",
             ["EventHeader", "EcalFarForwardZDCHits"],
             [
@@ -35,7 +34,7 @@ def configure(app, plugin=PLUGIN):
             readout="EcalFarForwardZDCHits",
         )
         app.add(
-            T.CalorimeterHitReco,
+            calorimetry.CalorimeterHitReco,
             "EcalFarForwardZDCRecHits",
             ["EcalFarForwardZDCRawHits"],
             ["EcalFarForwardZDCRecHits"],
@@ -48,13 +47,13 @@ def configure(app, plugin=PLUGIN):
             readout="EcalFarForwardZDCHits",
         )
         app.add(
-            T.CalorimeterTruthClustering,
+            calorimetry.CalorimeterTruthClustering,
             "EcalFarForwardZDCTruthProtoClusters",
             ["EcalFarForwardZDCRecHits", "EcalFarForwardZDCRawHitLinks"],
             ["EcalFarForwardZDCTruthProtoClusters"],
         )
         app.add(
-            T.CalorimeterIslandCluster,
+            calorimetry.CalorimeterIslandCluster,
             "EcalFarForwardZDCIslandProtoClusters",
             ["EcalFarForwardZDCRecHits"],
             ["EcalFarForwardZDCIslandProtoClusters"],
@@ -67,7 +66,7 @@ def configure(app, plugin=PLUGIN):
             transverseEnergyProfileScale=1.0,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "EcalFarForwardZDCTruthClustersWithoutShapes",
             [
                 "EcalFarForwardZDCTruthProtoClusters",
@@ -82,7 +81,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "EcalFarForwardZDCTruthClusters",
             [
                 "EcalFarForwardZDCTruthClustersWithoutShapes",
@@ -97,7 +96,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "EcalFarForwardZDCClustersWithoutShapes",
             [
                 "EcalFarForwardZDCIslandProtoClusters",
@@ -113,7 +112,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "EcalFarForwardZDCClusters",
             [
                 "EcalFarForwardZDCClustersWithoutShapes",
@@ -129,7 +128,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterHitDigi,
+            calorimetry.CalorimeterHitDigi,
             "HcalFarForwardZDCRawHits",
             ["EventHeader", "HcalFarForwardZDCHits"],
             [
@@ -144,7 +143,7 @@ def configure(app, plugin=PLUGIN):
             readout="HcalFarForwardZDCHits",
         )
         app.add(
-            T.CalorimeterHitReco,
+            calorimetry.CalorimeterHitReco,
             "HcalFarForwardZDCRecHits",
             ["HcalFarForwardZDCRawHits"],
             ["HcalFarForwardZDCRecHits"],
@@ -157,7 +156,7 @@ def configure(app, plugin=PLUGIN):
             layerField="layer",
         )
         app.add(
-            T.HEXPLIT,
+            calorimetry.HEXPLIT,
             "HcalFarForwardZDCSubcellHits",
             ["HcalFarForwardZDCRecHits"],
             ["HcalFarForwardZDCSubcellHits"],
@@ -166,7 +165,7 @@ def configure(app, plugin=PLUGIN):
             stag_type=2,
         )
         app.add(
-            T.ImagingTopoCluster,
+            calorimetry.ImagingTopoCluster,
             "HcalFarForwardZDCImagingProtoClusters",
             ["HcalFarForwardZDCSubcellHits"],
             ["HcalFarForwardZDCImagingProtoClusters"],
@@ -178,7 +177,7 @@ def configure(app, plugin=PLUGIN):
             minClusterEdep=50.0 * u.MeV,
         )
         app.add(
-            T.CalorimeterIslandCluster,
+            calorimetry.CalorimeterIslandCluster,
             "HcalFarForwardZDCIslandProtoClusters",
             ["HcalFarForwardZDCSubcellHits"],
             ["HcalFarForwardZDCIslandProtoClusters"],
@@ -191,7 +190,7 @@ def configure(app, plugin=PLUGIN):
             minClusterCenterEdep=1.0 * u.MeV,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "HcalFarForwardZDCClustersWithoutShapes",
             [
                 "HcalFarForwardZDCImagingProtoClusters",
@@ -209,7 +208,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase_Eref=50 * u.GeV,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "HcalFarForwardZDCClusters",
             [
                 "HcalFarForwardZDCClustersWithoutShapes",
@@ -227,13 +226,13 @@ def configure(app, plugin=PLUGIN):
             logWeightBase_Eref=50 * u.GeV,
         )
         app.add(
-            T.CalorimeterTruthClustering,
+            calorimetry.CalorimeterTruthClustering,
             "HcalFarForwardZDCTruthProtoClusters",
             ["HcalFarForwardZDCRecHits", "HcalFarForwardZDCRawHitLinks"],
             ["HcalFarForwardZDCTruthProtoClusters"],
         )
         app.add(
-            T.CalorimeterIslandCluster,
+            calorimetry.CalorimeterIslandCluster,
             "HcalFarForwardZDCIslandProtoClustersBaseline",
             ["HcalFarForwardZDCRecHits"],
             ["HcalFarForwardZDCIslandProtoClustersBaseline"],
@@ -246,7 +245,7 @@ def configure(app, plugin=PLUGIN):
             transverseEnergyProfileScale=1.0,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "HcalFarForwardZDCTruthClustersWithoutShapes",
             [
                 "HcalFarForwardZDCTruthProtoClusters",
@@ -261,7 +260,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "HcalFarForwardZDCTruthClusters",
             [
                 "HcalFarForwardZDCTruthClustersWithoutShapes",
@@ -276,7 +275,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "HcalFarForwardZDCClustersBaselineWithoutShapes",
             [
                 "HcalFarForwardZDCIslandProtoClustersBaseline",
@@ -293,7 +292,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "HcalFarForwardZDCClustersBaseline",
             [
                 "HcalFarForwardZDCClustersBaselineWithoutShapes",

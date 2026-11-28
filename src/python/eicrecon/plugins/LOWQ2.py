@@ -6,21 +6,20 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import digi, fardetectors, meta, tracking
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "LOWQ2"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("LOWQ2")
     readout = "TaggerTrackerHits"
     timeResolution = 2 * eu.ns
 
     with app.plugin(plugin):
         app.add(
-            T.SiliconChargeSharing,
+            digi.SiliconChargeSharing,
             "TaggerTrackerChargeSharing",
             ["TaggerTrackerHits"],
             ["TaggerTrackerSharedHits"],
@@ -30,7 +29,7 @@ def configure(app, plugin=PLUGIN):
             readout=readout,
         )
         app.add(
-            T.PulseGeneration_SimTrackerHit,
+            digi.PulseGeneration_SimTrackerHit,
             "TaggerTrackerPulseGeneration",
             ["TaggerTrackerSharedHits"],
             ["TaggerTrackerHitPulses"],
@@ -38,21 +37,21 @@ def configure(app, plugin=PLUGIN):
             ignore_thres=15.0e-8,
         )
         app.add(
-            T.PulseCombiner,
+            digi.PulseCombiner,
             "TaggerTrackerPulseCombiner",
             ["TaggerTrackerHitPulses"],
             ["TaggerTrackerCombinedPulses"],
             minimum_separation=25 * eu.ns,
         )
         app.add(
-            T.PulseNoise,
+            digi.PulseNoise,
             "TaggerTrackerPulseNoise",
             ["EventHeader", "TaggerTrackerCombinedPulses"],
             ["TaggerTrackerCombinedPulsesWithNoise"],
             scale=0.000002,
         )
         app.add(
-            T.SiliconTrackerDigi,
+            digi.SiliconTrackerDigi,
             "TaggerTrackerRawHits",
             ["EventHeader", "TaggerTrackerHits"],
             ["TaggerTrackerRawHits", "TaggerTrackerRawHitLinks", "TaggerTrackerRawHitAssociations"],
@@ -60,14 +59,14 @@ def configure(app, plugin=PLUGIN):
             timeResolution=timeResolution,
         )
         app.add(
-            T.TrackerHitReconstruction,
+            tracking.TrackerHitReconstruction,
             "TaggerTrackerRecHits",
             ["TaggerTrackerRawHits"],
             ["TaggerTrackerRecHits"],
             timeResolution=timeResolution,
         )
         app.add(
-            T.SubDivideCollection_TrackerHit,
+            meta.SubDivideCollection_TrackerHit,
             "TaggerTrackerSplitHits",
             ["TaggerTrackerRecHits"],
             [
@@ -80,14 +79,14 @@ def configure(app, plugin=PLUGIN):
                 "TaggerTrackerM2L2RecHits",
                 "TaggerTrackerM2L3RecHits",
             ],
-            function=T.GeometrySplit_TrackerHit(
+            function=meta.GeometrySplit_TrackerHit(
                 [[m, layer] for m in [1, 2] for layer in [0, 1, 2, 3]],
                 "TaggerTrackerHits",
                 ["module", "layer"],
             ),
         )
         app.add(
-            T.FarDetectorTrackerCluster,
+            fardetectors.FarDetectorTrackerCluster,
             "TaggerTrackerClustering",
             [
                 "TaggerTrackerM1L0RecHits",
@@ -112,38 +111,38 @@ def configure(app, plugin=PLUGIN):
             readout="TaggerTrackerHits",
         )
         app.add(
-            T.CollectionCollector_Track_true,
+            meta.CollectionCollector_Track_true,
             "TaggerTrackerLocalTracks",
             ["TaggerTrackerM1LocalTracks", "TaggerTrackerM2LocalTracks"],
             ["TaggerTrackerLocalTracks"],
         )
         app.add(
-            T.CollectionCollector_MCRecoTrackParticleLink_true,
+            meta.CollectionCollector_MCRecoTrackParticleLink_true,
             "TaggerTrackerLocalTrackLinks",
             ["TaggerTrackerM1LocalTrackLinks", "TaggerTrackerM2LocalTrackLinks"],
             ["TaggerTrackerLocalTrackLinks"],
         )
         app.add(
-            T.CollectionCollector_MCRecoTrackParticleAssociation_true,
+            meta.CollectionCollector_MCRecoTrackParticleAssociation_true,
             "TaggerTrackerLocalTrackAssociations",
             ["TaggerTrackerM1LocalTrackAssociations", "TaggerTrackerM2LocalTrackAssociations"],
             ["TaggerTrackerLocalTrackAssociations"],
         )
         app.add(
-            T.FarDetectorTransportationPreML,
+            fardetectors.FarDetectorTransportationPreML,
             "TaggerTrackerTransportationPreML",
             ["TaggerTrackerLocalTracks", "TaggerTrackerLocalTrackLinks", "MCBeamElectrons"],
             ["TaggerTrackerFeatureTensor", "TaggerTrackerTargetTensor"],
         )
         app.add(
-            T.ONNXInference,
+            meta.ONNXInference,
             "TaggerTrackerTransportationInference",
             ["TaggerTrackerFeatureTensor"],
             ["TaggerTrackerPredictionTensor"],
             modelPath="calibrations/onnx/Low-Q2_Steering_Reconstruction.onnx",
         )
         app.add(
-            T.FarDetectorTransportationPostML,
+            fardetectors.FarDetectorTransportationPostML,
             "TaggerTrackerTransportationPostML",
             [
                 "TaggerTrackerPredictionTensor",
@@ -157,7 +156,7 @@ def configure(app, plugin=PLUGIN):
             ],
         )
         app.add(
-            T.FarDetectorLinearTracking,
+            fardetectors.FarDetectorLinearTracking,
             "TaggerTrackerM1LocalTracks",
             [
                 "TaggerTrackerM1L0ClusterPositions",
@@ -176,7 +175,7 @@ def configure(app, plugin=PLUGIN):
             optimum_theta=-3.1155927181243896,
         )
         app.add(
-            T.FarDetectorLinearTracking,
+            fardetectors.FarDetectorLinearTracking,
             "TaggerTrackerM2LocalTracks",
             [
                 "TaggerTrackerM2L0ClusterPositions",

@@ -6,15 +6,14 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import digi, reco, tracking
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "BTOF"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("BTOF")
     timeResolution = 25 * eu.ps
     sigma_analog = 0.293951 * eu.ns
     adc_range = 256
@@ -23,27 +22,27 @@ def configure(app, plugin=PLUGIN):
 
     with app.plugin(plugin):
         app.add(
-            T.LGADHitCalibration,
+            reco.LGADHitCalibration,
             "TOFBarrelCalibratedHits",
             ["TOFBarrelADCTDC"],
             ["TOFBarrelCalibratedHits"],
         )
         app.add(
-            T.LGADHitClustering,
+            tracking.LGADHitClustering,
             "TOFBarrelClusterHits",
             ["TOFBarrelSharedRecHits"],
             ["TOFBarrelClusterHits"],
             useAve=True,
         )
         app.add(
-            T.TrackerHitReconstruction,
+            tracking.TrackerHitReconstruction,
             "TOFBarrelSharedRecHits",
             ["TOFBarrelSharedRawHits"],
             ["TOFBarrelSharedRecHits"],
             timeResolution=timeResolution,
         )
         app.add(
-            T.SiliconChargeSharing,
+            digi.SiliconChargeSharing,
             "TOFBarrelSharedHits",
             ["TOFBarrelHits"],
             ["TOFBarrelSharedHits"],
@@ -54,7 +53,7 @@ def configure(app, plugin=PLUGIN):
             readout="TOFBarrelHits",
         )
         app.add(
-            T.SiliconTrackerDigi,
+            digi.SiliconTrackerDigi,
             "TOFBarrelSharedRawHits",
             ["EventHeader", "TOFBarrelSharedHits"],
             [
@@ -65,7 +64,7 @@ def configure(app, plugin=PLUGIN):
             timeResolution=timeResolution,
         )
         app.add(
-            T.PulseGeneration_SimTrackerHit,
+            digi.PulseGeneration_SimTrackerHit,
             "LGADPulseGeneration",
             ["TOFBarrelSharedHits"],
             ["TOFBarrelSmoothPulses"],
@@ -74,19 +73,19 @@ def configure(app, plugin=PLUGIN):
             timestep=0.01 * eu.ns,
         )
         app.add(
-            T.PulseCombiner,
+            digi.PulseCombiner,
             "TOFBarrelPulseCombiner",
             ["TOFBarrelSmoothPulses"],
             ["TOFBarrelCombinedPulses"],
             minimum_separation=25 * eu.ns,
         )
         app.add(
-            T.SiliconPulseDiscretization,
+            digi.SiliconPulseDiscretization,
             "TOFBarrelPulses",
             ["TOFBarrelCombinedPulses"],
             ["TOFBarrelPulses"],
             global_offset=-offset * sigma_analog + risetime,
         )
         app.add(
-            T.CFDROCDigitization, "CFDROCDigitization", ["TOFBarrelPulses"], ["TOFBarrelADCTDC"]
+            digi.CFDROCDigitization, "CFDROCDigitization", ["TOFBarrelPulses"], ["TOFBarrelADCTDC"]
         )

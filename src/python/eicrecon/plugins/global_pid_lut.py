@@ -6,18 +6,17 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import meta, pid_lut
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "global_pid_lut"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("global_pid_lut")
     with app.plugin(plugin):
         app.add(
-            T.PIDLookup,
+            pid_lut.PIDLookup,
             "RICHEndcapNTruthSeededLUTPID",
             [
                 "EventHeader",
@@ -103,7 +102,7 @@ def configure(app, plugin=PLUGIN):
             use_radians=True,
         )
         app.add(
-            T.PIDLookup,
+            pid_lut.PIDLookup,
             "RICHEndcapNLUTPID",
             [
                 "EventHeader",
@@ -189,7 +188,7 @@ def configure(app, plugin=PLUGIN):
             use_radians=True,
         )
         app.add(
-            T.PIDLookup,
+            pid_lut.PIDLookup,
             "CombinedTOFTruthSeededLUTPID",
             [
                 "EventHeader",
@@ -255,7 +254,7 @@ def configure(app, plugin=PLUGIN):
             polar_bin_centers_in_lut=True,
         )
         app.add(
-            T.PIDLookup,
+            pid_lut.PIDLookup,
             "CombinedTOFLUTPID",
             [
                 "EventHeader",
@@ -321,7 +320,7 @@ def configure(app, plugin=PLUGIN):
             polar_bin_centers_in_lut=True,
         )
         app.add(
-            T.PIDLookup,
+            pid_lut.PIDLookup,
             "DIRCTruthSeededLUTPID",
             [
                 "EventHeader",
@@ -532,7 +531,7 @@ def configure(app, plugin=PLUGIN):
             azimuthal_binning=[0.0, 30.5, 0.5],
         )
         app.add(
-            T.PIDLookup,
+            pid_lut.PIDLookup,
             "DIRCLUTPID",
             [
                 "EventHeader",
@@ -743,7 +742,7 @@ def configure(app, plugin=PLUGIN):
             azimuthal_binning=[0.0, 30.5, 0.5],
         )
         app.add(
-            T.CollectionCollector_ReconstructedParticle_true,
+            meta.CollectionCollector_ReconstructedParticle_true,
             "ReconstructedWithPFRICHTOFDIRCLOWQ2PIDChargedParticles",
             [
                 "ReconstructedChargedWithPFRICHTOFDIRCPIDParticles",
@@ -752,7 +751,7 @@ def configure(app, plugin=PLUGIN):
             ["ReconstructedWithPFRICHTOFDIRCLOWQ2PIDChargedParticles"],
         )
         app.add(
-            T.CollectionCollector_MCRecoParticleAssociation_true,
+            meta.CollectionCollector_MCRecoParticleAssociation_true,
             "ReconstructedChargedWithPFRICHTOFDIRCLOWQ2PIDParticleAssociations",
             [
                 "ReconstructedChargedWithPFRICHTOFDIRCPIDParticleAssociations",
@@ -761,7 +760,7 @@ def configure(app, plugin=PLUGIN):
             ["ReconstructedChargedWithPFRICHTOFDIRCLOWQ2PIDParticleAssociations"],
         )
         app.add(
-            T.CollectionCollector_MCRecoParticleLink_true,
+            meta.CollectionCollector_MCRecoParticleLink_true,
             "ReconstructedChargedWithPFRICHTOFDIRCLOWQ2PIDParticleLinks",
             [
                 "ReconstructedChargedWithPFRICHTOFDIRCPIDParticleLinks",
@@ -770,7 +769,7 @@ def configure(app, plugin=PLUGIN):
             ["ReconstructedChargedWithPFRICHTOFDIRCLOWQ2PIDParticleLinks"],
         )
         app.add(
-            T.CollectionCollector_ReconstructedParticle_true,
+            meta.CollectionCollector_ReconstructedParticle_true,
             "ReconstructedTruthSeededChargedWithPFRICHTOFDIRCLOWQ2PIDParticles",
             [
                 "ReconstructedTruthSeededChargedWithPFRICHTOFDIRCPIDParticles",
@@ -779,7 +778,7 @@ def configure(app, plugin=PLUGIN):
             ["ReconstructedTruthSeededChargedWithPFRICHTOFDIRCLOWQ2PIDParticles"],
         )
         app.add(
-            T.CollectionCollector_MCRecoParticleAssociation_true,
+            meta.CollectionCollector_MCRecoParticleAssociation_true,
             "ReconstructedTruthSeededChargedWithPFRICHTOFDIRCLOWQ2PIDParticleAssociations",
             [
                 "ReconstructedTruthSeededChargedWithPFRICHTOFDIRCPIDParticleAssociations",
@@ -788,7 +787,7 @@ def configure(app, plugin=PLUGIN):
             ["ReconstructedTruthSeededChargedWithPFRICHTOFDIRCLOWQ2PIDParticleAssociations"],
         )
         app.add(
-            T.CollectionCollector_MCRecoParticleLink_true,
+            meta.CollectionCollector_MCRecoParticleLink_true,
             "ReconstructedTruthSeededChargedWithPFRICHTOFDIRCLOWQ2PIDParticleLinks",
             [
                 "ReconstructedTruthSeededChargedWithPFRICHTOFDIRCPIDParticleLinks",
@@ -797,7 +796,7 @@ def configure(app, plugin=PLUGIN):
             ["ReconstructedTruthSeededChargedWithPFRICHTOFDIRCLOWQ2PIDParticleLinks"],
         )
         app.add(
-            T.PIDLookup,
+            pid_lut.PIDLookup,
             "DRICHTruthSeededLUTPID",
             [
                 "EventHeader",
@@ -919,7 +918,7 @@ def configure(app, plugin=PLUGIN):
             missing_electron_prob=True,
         )
         app.add(
-            T.PIDLookup,
+            pid_lut.PIDLookup,
             "DRICHLUTPID",
             [
                 "EventHeader",

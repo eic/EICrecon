@@ -9,9 +9,9 @@ selects pixel digitization). That choice is a deferred section; the endcaps are 
 Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 """
 
+from ..factories import digi, tracking
 from ..units import dd4hep as u
 from ..units import edm4eic as eu
-from . import bindings
 
 PLUGIN = "MPGD"
 
@@ -19,7 +19,6 @@ MPGD_NAMES = ["InnerMPGDBarrel", "MPGDOuterBarrel"]
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("MPGD")
     mpgdTimeResolution = 20 * eu.ns
 
     def barrel(graph):
@@ -61,7 +60,7 @@ def configure(app, plugin=PLUGIN):
         # "MPGDBarrel" (CyMBaL)
         if pattern & 0x1:
             graph.add(
-                T.SiliconTrackerDigi,
+                digi.SiliconTrackerDigi,
                 "MPGDBarrelRawHits",
                 ["EventHeader", "MPGDBarrelHits"],
                 ["MPGDBarrelRawHits", "MPGDBarrelRawHitLinks", "MPGDBarrelRawHitAssociations"],
@@ -69,7 +68,7 @@ def configure(app, plugin=PLUGIN):
                 timeResolution=mpgdTimeResolution,
             )
             graph.add(
-                T.TrackerHitReconstruction,
+                tracking.TrackerHitReconstruction,
                 "MPGDBarrelRecHits",
                 ["MPGDBarrelRawHits"],
                 ["MPGDBarrelRecHits"],
@@ -78,7 +77,7 @@ def configure(app, plugin=PLUGIN):
         else:
             resolutions = [strip_resolution(0), strip_resolution(1)]
             graph.add(
-                T.MPGDTrackerDigi,
+                digi.MPGDTrackerDigi,
                 "MPGDBarrelRawHits",
                 ["EventHeader", "MPGDBarrelHits"],
                 ["MPGDBarrelRawHits", "MPGDBarrelRawHitLinks", "MPGDBarrelRawHitAssociations"],
@@ -91,7 +90,7 @@ def configure(app, plugin=PLUGIN):
                 hasDeadZone=True,
             )
             graph.add(
-                T.MPGDHitReconstruction,
+                tracking.MPGDHitReconstruction,
                 "MPGDBarrelRecHits",
                 ["MPGDBarrelRawHits"],
                 ["MPGDBarrelRecHits"],
@@ -103,7 +102,7 @@ def configure(app, plugin=PLUGIN):
         # "OuterMPGDBarrel"
         if pattern & 0x2:
             graph.add(
-                T.SiliconTrackerDigi,
+                digi.SiliconTrackerDigi,
                 "OuterMPGDBarrelRawHits",
                 ["EventHeader", "OuterMPGDBarrelHits"],
                 [
@@ -115,7 +114,7 @@ def configure(app, plugin=PLUGIN):
                 timeResolution=mpgdTimeResolution,
             )
             graph.add(
-                T.TrackerHitReconstruction,
+                tracking.TrackerHitReconstruction,
                 "OuterMPGDBarrelRecHits",
                 ["OuterMPGDBarrelRawHits"],
                 ["OuterMPGDBarrelRecHits"],
@@ -124,7 +123,7 @@ def configure(app, plugin=PLUGIN):
         else:
             n = strip_numbers("OuterMPGDBarrelHits", ["MPGDOuterBarrelnStrips"])[0]
             graph.add(
-                T.MPGDTrackerDigi,
+                digi.MPGDTrackerDigi,
                 "OuterMPGDBarrelRawHits",
                 ["EventHeader", "OuterMPGDBarrelHits"],
                 [
@@ -141,7 +140,7 @@ def configure(app, plugin=PLUGIN):
                 hasDeadZone=False,
             )
             graph.add(
-                T.MPGDHitReconstruction,
+                tracking.MPGDHitReconstruction,
                 "OuterMPGDBarrelRecHits",
                 ["OuterMPGDBarrelRawHits"],
                 ["OuterMPGDBarrelRecHits"],
@@ -156,7 +155,7 @@ def configure(app, plugin=PLUGIN):
         # "BackwardMPGDEndcap" and "ForwardMPGDEndcap"
         for name in ["BackwardMPGDEndcap", "ForwardMPGDEndcap"]:
             app.add(
-                T.SiliconTrackerDigi,
+                digi.SiliconTrackerDigi,
                 f"{name}RawHits",
                 ["EventHeader", f"{name}Hits"],
                 [f"{name}RawHits", f"{name}RawHitLinks", f"{name}RawHitAssociations"],
@@ -164,7 +163,7 @@ def configure(app, plugin=PLUGIN):
                 timeResolution=mpgdTimeResolution,
             )
             app.add(
-                T.TrackerHitReconstruction,
+                tracking.TrackerHitReconstruction,
                 f"{name}RecHits",
                 [f"{name}RawHits"],
                 [f"{name}RecHits"],

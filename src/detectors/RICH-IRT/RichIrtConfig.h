@@ -3,7 +3,7 @@
 //
 // Configuration of the IRT 2 reconstruction of one RICH detector, computed from the geometry
 // and the detector's JSON configuration file. Used by the RICH-IRT plugin and by its Python
-// wiring (src/python/bindings/plugins/RICH_IRT_extra.h).
+// wiring (rich_configs in src/python/bindings/pid/pid.cc).
 
 #pragma once
 

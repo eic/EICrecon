@@ -6,15 +6,14 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import calorimetry
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "EHCAL"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("EHCAL")
     HcalEndcapN_capADC = 32768
     HcalEndcapN_dyRangeADC = 200 * u.MeV
     HcalEndcapN_pedMeanADC = 10
@@ -23,7 +22,7 @@ def configure(app, plugin=PLUGIN):
 
     with app.plugin(plugin):
         app.add(
-            T.CalorimeterHitDigi,
+            calorimetry.CalorimeterHitDigi,
             "HcalEndcapNRawHits",
             ["EventHeader", "HcalEndcapNHits"],
             ["HcalEndcapNRawHits", "HcalEndcapNRawHitLinks", "HcalEndcapNRawHitAssociations"],
@@ -36,7 +35,7 @@ def configure(app, plugin=PLUGIN):
             readout="HcalEndcapNHits",
         )
         app.add(
-            T.CalorimeterHitReco,
+            calorimetry.CalorimeterHitReco,
             "HcalEndcapNRecHits",
             ["HcalEndcapNRawHits"],
             ["HcalEndcapNRecHits"],
@@ -50,7 +49,7 @@ def configure(app, plugin=PLUGIN):
             readout="HcalEndcapNHits",
         )
         app.add(
-            T.CalorimeterHitsMerger,
+            calorimetry.CalorimeterHitsMerger,
             "HcalEndcapNMergedHits",
             ["HcalEndcapNRecHits"],
             ["HcalEndcapNMergedHits"],
@@ -58,13 +57,13 @@ def configure(app, plugin=PLUGIN):
             fieldTransformations=["layer:4", "slice:0"],
         )
         app.add(
-            T.CalorimeterTruthClustering,
+            calorimetry.CalorimeterTruthClustering,
             "HcalEndcapNTruthProtoClusters",
             ["HcalEndcapNMergedHits", "HcalEndcapNRawHitLinks"],
             ["HcalEndcapNTruthProtoClusters"],
         )
         app.add(
-            T.CalorimeterIslandCluster,
+            calorimetry.CalorimeterIslandCluster,
             "HcalEndcapNIslandProtoClusters",
             ["HcalEndcapNMergedHits"],
             ["HcalEndcapNIslandProtoClusters"],
@@ -76,7 +75,7 @@ def configure(app, plugin=PLUGIN):
             transverseEnergyProfileScale=1.0,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "HcalEndcapNTruthClustersWithoutShapes",
             [
                 "HcalEndcapNTruthProtoClusters",
@@ -92,7 +91,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "HcalEndcapNTruthClusters",
             ["HcalEndcapNTruthClustersWithoutShapes", "HcalEndcapNTruthClusterLinksWithoutShapes"],
             [
@@ -104,7 +103,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "HcalEndcapNClustersWithoutShapes",
             [
                 "HcalEndcapNIslandProtoClusters",
@@ -120,7 +119,7 @@ def configure(app, plugin=PLUGIN):
             logWeightBase=6.2,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "HcalEndcapNClusters",
             ["HcalEndcapNClustersWithoutShapes", "HcalEndcapNClusterLinksWithoutShapes"],
             ["HcalEndcapNClusters", "HcalEndcapNClusterLinks", "HcalEndcapNClusterAssociations"],

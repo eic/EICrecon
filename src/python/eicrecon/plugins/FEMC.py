@@ -7,15 +7,14 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import calorimetry
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "FEMC"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("FEMC")
     EcalEndcapP_capADC = 16384
     EcalEndcapP_dyRangeADC = 100 * u.GeV
     EcalEndcapP_pedMeanADC = 200
@@ -66,7 +65,7 @@ def configure(app, plugin=PLUGIN):
             else:
                 return
             graph.add(
-                T.CalorimeterHitDigi,
+                calorimetry.CalorimeterHitDigi,
                 "EcalEndcapPRawHits",
                 ["EventHeader", "EcalEndcapPHits"],
                 ["EcalEndcapPRawHits", "EcalEndcapPRawHitLinks", "EcalEndcapPRawHitAssociations"],
@@ -75,7 +74,7 @@ def configure(app, plugin=PLUGIN):
 
         app.deferred(digitization)
         app.add(
-            T.CalorimeterHitReco,
+            calorimetry.CalorimeterHitReco,
             "EcalEndcapPRecHits",
             ["EcalEndcapPRawHits"],
             ["EcalEndcapPRecHits"],
@@ -89,13 +88,13 @@ def configure(app, plugin=PLUGIN):
             readout="EcalEndcapPHits",
         )
         app.add(
-            T.CalorimeterTruthClustering,
+            calorimetry.CalorimeterTruthClustering,
             "EcalEndcapPTruthProtoClusters",
             ["EcalEndcapPRecHits", "EcalEndcapPRawHitLinks"],
             ["EcalEndcapPTruthProtoClusters"],
         )
         app.add(
-            T.CalorimeterIslandCluster,
+            calorimetry.CalorimeterIslandCluster,
             "EcalEndcapPIslandProtoClusters",
             ["EcalEndcapPRecHits"],
             ["EcalEndcapPIslandProtoClusters"],
@@ -106,7 +105,7 @@ def configure(app, plugin=PLUGIN):
             transverseEnergyProfileScale=1.0,
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "EcalEndcapPTruthClustersWithoutShapes",
             [
                 "EcalEndcapPTruthProtoClusters",
@@ -122,7 +121,7 @@ def configure(app, plugin=PLUGIN):
             enableEtaBounds=True,
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "EcalEndcapPTruthClusters",
             ["EcalEndcapPTruthClustersWithoutShapes", "EcalEndcapPTruthClusterLinksWithoutShapes"],
             [
@@ -133,7 +132,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.CalorimeterClusterRecoCoG,
+            calorimetry.CalorimeterClusterRecoCoG,
             "EcalEndcapPClustersWithoutShapes",
             [
                 "EcalEndcapPIslandProtoClusters",
@@ -148,7 +147,7 @@ def configure(app, plugin=PLUGIN):
             energyWeight="log",
         )
         app.add(
-            T.CalorimeterClusterShape,
+            calorimetry.CalorimeterClusterShape,
             "EcalEndcapPClusters",
             ["EcalEndcapPClustersWithoutShapes", "EcalEndcapPClusterLinksWithoutShapes"],
             ["EcalEndcapPClusters", "EcalEndcapPClusterLinks", "EcalEndcapPClusterAssociations"],

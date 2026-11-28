@@ -204,9 +204,9 @@ The graph stays plain Python data until `run()`, so these checks run before any 
   units.py               dd4hep / edm4eic unit constants from C++
   wiring.py              wiring capture JSON and comparison (python3 -m eicrecon.wiring a b)
   plugins/<PLUGIN>.py    Python wiring of each plugin: configure(app)
-  plugins/__init__.py    bindings(module), python_module(plugin)
-  factories/<domain>.py  -> _<domain>*.so, factory types for custom graphs (bindings/<domain>/)
-  _wiring_<PLUGIN>*.so   factory types of each plugin (bindings/plugins/<PLUGIN>.cc)
+  plugins/__init__.py    python_module(plugin)
+  factories/<domain>.py  -> _<domain>*.so, factory types of src/factories/<domain>
+                         (bindings/<domain>/<domain>.cc) and C++ helpers for config values
   _core*.so              JApplication handle (CreateJApplication / Execute), capture, units
 ```
 
@@ -291,12 +291,12 @@ The minimal graph file, `b0ecal_only.py`, loads only the service and I/O plugins
 although no tracking runs, see 3.3) and the B0ECAL wiring:
 
 ```python
-from eicrecon.detectors import b0ecal
+from eicrecon.plugins import B0ECAL
 
 def configure(app):
     for name in ["log", "dd4hep", "evaluator", "acts", "algorithms_init", "podio"]:
         app.add_plugin(name)
-    b0ecal.configure(app)
+    B0ECAL.configure(app)
 ```
 
 | Comparison (vs C++ `eicrecon`, 1 thread) | Collections bit-identical |
@@ -456,10 +456,12 @@ Every plugin with `InitPlugin` wiring (24 detectors, 6 global) has a module
 provide only services, sources and writers. The C++ `InitPlugin` functions still exist and
 `--use-cpp <PLUGIN>|all` loads them instead.
 
-* *Binding modules per plugin.* `tools/generate_bindings.py` writes
-  `bindings/plugins/<PLUGIN>.cc` with the plugin's own `#include`s and one `bind_factory` per
-  factory type it wires (253 bindings, 30 modules). CMake builds each with the plugin's include
-  directories, definitions, link directories and link libraries, read from the plugin target.
+* *Binding modules per factory domain.* `bindings/<domain>/<domain>.cc` has one
+  `bind_factory` per factory type of `src/factories/<domain>` that a plugin wires (133 types in
+  9 domains: calorimetry, digi, fardetectors, meta, particle_flow, pid, pid_lut, reco and
+  tracking), plus the C++ helpers for config values that Python cannot write (split functors,
+  RICH geometry configs). Each is built by `plugin_add_python_factories()` with the dependencies
+  of its factories, and imported as `eicrecon.factories.<domain>`.
 * *Wiring capture.* `JOmniFactoryGeneratorT::GenerateFactories` reports every wiring it turns
   into factories (plugin, tag, collections, config struct) to an optional observer
   (`extensions/jana/JOmniFactoryObserver.h`; one pointer check when unused). `eicrecon-py

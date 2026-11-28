@@ -6,18 +6,17 @@ Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 
 from math import atan, cos, exp, log, pi, sin, sqrt, tan  # noqa: F401
 
+from ..factories import digi, fardetectors, reco, tracking
 from ..units import dd4hep as u  # noqa: F401
 from ..units import edm4eic as eu  # noqa: F401
-from . import bindings
 
 PLUGIN = "FOFFMTRK"
 
 
 def configure(app, plugin=PLUGIN):
-    T = bindings("FOFFMTRK")
     with app.plugin(plugin):
         app.add(
-            T.SiliconTrackerDigi,
+            digi.SiliconTrackerDigi,
             "ForwardOffMTrackerRawHits",
             ["EventHeader", "ForwardOffMTrackerHits"],
             [
@@ -29,14 +28,14 @@ def configure(app, plugin=PLUGIN):
             timeResolution=30 * eu.ps,
         )
         app.add(
-            T.TrackerHitReconstruction,
+            tracking.TrackerHitReconstruction,
             "ForwardOffMTrackerRecHits",
             ["ForwardOffMTrackerRawHits"],
             ["ForwardOffMTrackerRecHits"],
             timeResolution=30 * eu.ps,
         )
         app.add(
-            T.MatrixTransferStatic,
+            fardetectors.MatrixTransferStatic,
             "ForwardOffMRecParticles",
             ["MCParticles", "ForwardOffMTrackerRecHits"],
             ["ForwardOffMRecParticles"],
@@ -58,7 +57,7 @@ def configure(app, plugin=PLUGIN):
             readout="ForwardOffMTrackerRecHits",
         )
         app.add(
-            T.TransformLocalFFFrameToLabFrame,
+            reco.TransformLocalFFFrameToLabFrame,
             "ForwardOffMRecLabFrameParticles",
             ["ForwardOffMRecParticles"],
             ["ForwardOffMRecLabFrameParticles"],
