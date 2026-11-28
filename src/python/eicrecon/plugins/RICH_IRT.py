@@ -17,7 +17,7 @@ RICHES = ["DRICH", "PFRICH"]
 
 def configure(app, plugin=PLUGIN):
     if not hasattr(pid, "IrtInterface"):
-        # built without IRT 2 >= 2.2 (as the RICH-IRT plugin): nothing to wire
+        # built without IRT 2 >= 2.2: nothing to wire
         return
 
     def wiring(graph):

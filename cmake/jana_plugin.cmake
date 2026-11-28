@@ -536,8 +536,9 @@ macro(plugin_add_zeromq _name)
 endmacro()
 
 # Python extension module eicrecon._<module> with the factory types of one
-# domain (src/python/bindings/<module>/), for eicrecon.factories.<module>.
-# Creates ${_name}_plugin as that module, so that the usual plugin_add_*() and
+# domain (src/python/bindings/<module>/), for eicrecon.factories.<module> and
+# the Python wiring of the plugins (src/python/eicrecon/plugins/). Creates
+# ${_name}_plugin as that module, so that the usual plugin_add_*() and
 # plugin_link_libraries() calls declare its dependencies, and plugin_glob_all()
 # adds the binding source and installs the headers.
 macro(plugin_add_python_factories _name _module)
