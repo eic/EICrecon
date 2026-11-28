@@ -174,18 +174,18 @@ template <class T> py::object to_py(const T& value) {
     for (const auto& v : value) {
       l.append(to_py(v));
     }
-    return std::move(l);
+    return l;
   } else if constexpr (is_pair<T>::value) {
     py::list l;
     l.append(to_py(value.first));
     l.append(to_py(value.second));
-    return std::move(l);
+    return l;
   } else if constexpr (is_string_map<T>::value) {
     py::dict d;
     for (const auto& [k, v] : value) {
       d[py::str(k)] = to_py(v);
     }
-    return std::move(d);
+    return d;
   } else if constexpr (is_variant<T>::value) {
     return std::visit(
         [](const auto& alt) -> py::object {
@@ -197,7 +197,7 @@ template <class T> py::object to_py(const T& value) {
             for (auto item : d) {
               out[item.first] = item.second;
             }
-            return std::move(out);
+            return out;
           } else {
             return to_py(alt);
           }
@@ -216,7 +216,7 @@ template <class T> py::object to_py(const T& value) {
     for (Eigen::Index i = 0; i < value.size(); ++i) {
       l.append(py::float_(static_cast<double>(value(i))));
     }
-    return std::move(l);
+    return l;
 #endif
   } else if constexpr (is_struct_v<T>) {
     return struct_to_dict(value);
