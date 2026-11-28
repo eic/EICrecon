@@ -348,6 +348,7 @@ PYBIND11_MODULE(_core, m) {
       .def_property_readonly("name", &FactoryTypeBase::name)
       .def_property_readonly("cpp_type", &FactoryTypeBase::cpp_type)
       .def("config_defaults", &FactoryTypeBase::config_defaults)
+      .def("config_types", &FactoryTypeBase::config_types)
       .def("signature", &FactoryTypeBase::signature)
       .def("validate_config", &FactoryTypeBase::validate_config, py::arg("config"),
            py::arg("context") = "")
@@ -356,6 +357,7 @@ PYBIND11_MODULE(_core, m) {
   py::class_<CppFunction>(m, "CppFunction")
       .def_readonly("type_name", &CppFunction::type_name)
       .def_readonly("description", &CppFunction::description)
+      .def_readonly("exact", &CppFunction::exact)
       .def("__repr__", [](const CppFunction& f) {
         return "<CppFunction " + f.type_name + " (" + f.description + ")>";
       });

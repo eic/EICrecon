@@ -50,7 +50,7 @@ def configure(app, plugin=PLUGIN):
             pedSigmaADC=EcalEndcapN_pedSigmaADC,
             resolutionTDC=EcalEndcapN_resolutionTDC,
             thresholdValue=4.0,
-            sampFrac="0.96",
+            sampFrac=0.96,
             readout="EcalEndcapNHits",
         )
         app.add(

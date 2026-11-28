@@ -5,12 +5,17 @@
 ``eicrecon.factories.<domain>`` holds the factory types of the extension module
 ``eicrecon._<domain>`` (built from src/python/bindings/<domain>/), and the C++ helpers for
 config values that Python cannot write. Importing a submodule loads only the C++ libraries of
-that domain, e.g. ``eicrecon.factories.calorimetry`` loads libalgorithms_calorimetry.so.
+that domain, e.g. ``eicrecon.factories.calorimetry`` loads libalgorithms_calorimetry.so. It also
+holds a typed config value class (eicrecon.config) for every struct in the configs of its
+factories, e.g. ``tracking.CylinderSurfaceConfig``.
 """
 
 import importlib
 import os
 import sys
+
+from .. import _core
+from ..config import struct_class
 
 DOMAINS = [
     "calorimetry",
@@ -36,7 +41,23 @@ def _load(domain):
         module = importlib.import_module(f"eicrecon._{domain}")
     finally:
         sys.setdlopenflags(flags)
-    return {k: getattr(module, k) for k in dir(module) if not k.startswith("_")}
+    names = {k: getattr(module, k) for k in dir(module) if not k.startswith("_")}
+    # Typed config values (eicrecon.config) for the structs in the configs of these factories
+    for value in list(names.values()):
+        if isinstance(value, _core.FactoryType):
+            for name, defaults in value.config_types().items():
+                names.setdefault(name, _struct_class(name, defaults))
+    return names
+
+
+_STRUCT_CLASSES: dict = {}
+
+
+def _struct_class(name, defaults):
+    """One class per C++ struct name, shared by all domains"""
+    if name not in _STRUCT_CLASSES:
+        _STRUCT_CLASSES[name] = struct_class(name, defaults)
+    return _STRUCT_CLASSES[name]
 
 
 def import_all():

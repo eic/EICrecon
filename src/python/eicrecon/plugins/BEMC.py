@@ -131,11 +131,9 @@ def configure(app, plugin=PLUGIN):
             adc_phase=10.0,
             toa_thres=13.1,
             tot_thres=200.0,
-            caloroc={
-                "dyRangeSingleGainADC": 250.0,
-                "dyRangeHighGainADC": 250.0,
-                "dyRangeLowGainADC": 2500.0,
-            },
+            caloroc=digi.CalorimeterCALOROCReadoutConfig(
+                dyRangeSingleGainADC=250.0, dyRangeHighGainADC=250.0, dyRangeLowGainADC=2500.0
+            ),
         )
         app.add(
             digi.CALOROCDigitization,
@@ -145,11 +143,9 @@ def configure(app, plugin=PLUGIN):
             adc_phase=10.0,
             toa_thres=13.1,
             tot_thres=200.0,
-            caloroc={
-                "dyRangeSingleGainADC": 250.0,
-                "dyRangeHighGainADC": 250.0,
-                "dyRangeLowGainADC": 2500.0,
-            },
+            caloroc=digi.CalorimeterCALOROCReadoutConfig(
+                dyRangeSingleGainADC=250.0, dyRangeHighGainADC=250.0, dyRangeLowGainADC=2500.0
+            ),
         )
         app.add(
             calorimetry.CalorimeterCALOROCRecoLegacy,
@@ -304,7 +300,7 @@ def configure(app, plugin=PLUGIN):
             pedSigmaADC=EcalBarrelImaging_pedSigmaADC,
             resolutionTDC=3.25e-09,
             thresholdValue=41,
-            sampFrac="0.00429453",
+            sampFrac=0.00429453,
             readout="EcalBarrelImagingHits",
             layerField="layer",
             sectorField="sector",

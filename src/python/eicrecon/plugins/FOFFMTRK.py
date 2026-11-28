@@ -40,15 +40,15 @@ def configure(app, plugin=PLUGIN):
             ["MCParticles", "ForwardOffMTrackerRecHits"],
             ["ForwardOffMRecParticles"],
             matrix_configs=[
-                {
-                    "nomMomentum": 130.0,
-                    "aX": [[2.08344, 5.37571], [0.188756, -2.90941]],
-                    "aY": [[-0.977013, -35.7785], [-0.0812252, -2.86315]],
-                    "local_x_offset": -1032.2,
-                    "local_y_offset": 0.00462829,
-                    "local_x_slope_offset": -59.7363,
-                    "local_y_slope_offset": -0.0030213,
-                }
+                fardetectors.MatrixConfig(
+                    nomMomentum=130.0,
+                    aX=[[2.08344, 5.37571], [0.188756, -2.90941]],
+                    aY=[[-0.977013, -35.7785], [-0.0812252, -2.86315]],
+                    local_x_offset=-1032.2,
+                    local_y_offset=0.00462829,
+                    local_x_slope_offset=-59.7363,
+                    local_y_slope_offset=-0.0030213,
+                )
             ],
             hit1minZ=25490.0,
             hit1maxZ=25512.0,

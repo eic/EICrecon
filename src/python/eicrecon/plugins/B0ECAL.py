@@ -30,7 +30,7 @@ def configure(app, plugin=PLUGIN):
             pedMeanADC=100,
             pedSigmaADC=1,
             resolutionTDC=1e-11,
-            corrMeanScale="1.0",
+            corrMeanScale=1.0,
             readout="B0ECalHits",
         )
         app.add(
@@ -45,7 +45,7 @@ def configure(app, plugin=PLUGIN):
             resolutionTDC=1e-11,
             thresholdFactor=0.0,
             thresholdValue=1.0,  # threshold of 10 photons = 10 MeV = 1 ADC
-            sampFrac="0.998",
+            sampFrac=0.998,
             readout="B0ECalHits",
         )
         app.add(

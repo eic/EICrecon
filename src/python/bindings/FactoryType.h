@@ -66,6 +66,9 @@ struct __attribute__((visibility("default"))) FactoryTypeBase {
   virtual std::string cpp_type() const = 0;
   /// Default-constructed config struct as a dict {field: value}
   virtual py::dict config_defaults() const = 0;
+  /// {short name: defaults} of the struct types in the config (nested structs, variant
+  /// alternatives), from which eicrecon.factories makes typed config values
+  virtual py::dict config_types() const = 0;
   /// {"inputs": [(type, variadic), ...], "outputs": [...]} from a throwaway factory instance
   virtual py::dict signature() const = 0;
   /// Convert config to the C++ struct and discard it; raises on unknown fields or bad types
@@ -116,6 +119,14 @@ public:
   std::string cpp_type() const override { return JTypeInfo::demangle<FactoryT>(); }
 
   py::dict config_defaults() const override { return struct_to_dict(ConfigT{}); }
+  py::dict config_types() const override {
+    py::dict out;
+    ConfigT config{};
+    boost::pfr::for_each_field(config, [&](const auto& field) {
+      eicrecon::python::collect_struct_types<std::decay_t<decltype(field)>>(out);
+    });
+    return out;
+  }
 
   py::dict config_to_dict(const void* config) const override {
     return struct_to_dict(*static_cast<const ConfigT*>(config));
