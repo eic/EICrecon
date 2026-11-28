@@ -12,8 +12,13 @@ leak:libCore.so
 leak:libonnxruntime.so
 leak:ROOT::new_ROOTcLcLRNTuple
 leak:TGeoTessellated::BuildBVH
-# eicrecon runs in the Python interpreter: allocations of the interpreter and of extension
-# module initialization are kept until exit by design
-leak:libpython3
+# eicrecon runs in the Python interpreter: objects that the interpreter allocates (through its
+# own allocators) and the extension module initialization are kept until exit by design. C++
+# allocations made from Python calls do not go through these allocators and are still reported.
+leak:_PyMem_RawMalloc
+leak:_PyMem_RawCalloc
+leak:_PyMem_RawRealloc
 leak:_PyObject_Malloc
+leak:_PyObject_Calloc
+leak:_PyObject_Realloc
 leak:PyInit_

@@ -253,8 +253,9 @@ collection by collection (`src/python/examples/compare_collections.py`).
   ctest `t_python_frontend` does this automatically; it is skipped in TSAN builds.
 * The package installs to `<prefix>/python/eicrecon`. The `EICRECON_PYTHON_INSTALL_DIR` cache
   variable sets that path. The launcher `eicrecon-py` goes to `<prefix>/bin`.
-* The extension modules get `INSTALL_RPATH=<prefix>/lib`, so they find the algorithm libraries
-  without `LD_LIBRARY_PATH`.
+* The extension modules, libraries and plugins get an `INSTALL_RPATH` relative to their own
+  location (`$ORIGIN/../../lib` for the extension modules), so they find the algorithm
+  libraries without `LD_LIBRARY_PATH`, also when the installation is moved.
 * `eicrecon-this.sh` prepends `<prefix>/python` to `PYTHONPATH` when it exists, next to the
   existing `PATH`, `LD_LIBRARY_PATH`, `JANA_PLUGIN_PATH` and `ROOT_INCLUDE_PATH` handling.
 
@@ -517,9 +518,9 @@ initialization). Not covered by a geometry in the image: FEMC with
 
 **Phase 3: switch over.** *(done)*
 * `eicrecon` is the Python launcher (`src/python/scripts/eicrecon.in`, configured with the
-  build's Python interpreter). It finds its package relative to its own install prefix, so it
-  works without `eicrecon-this.sh`, and in sanitizer builds it re-executes itself with the
-  sanitizer runtime preloaded. `eicrecon.cc`, `eicrecon_cli.cc` and the code they copied
+  build's Python interpreter). It finds its package and its JANA plugin directory relative to
+  its own install prefix, so it works without `eicrecon-this.sh`, and in sanitizer builds it
+  re-executes itself with the sanitizer runtime preloaded. `eicrecon.cc`, `eicrecon_cli.cc` and the code they copied
   from `JMain.cc` are deleted, as is `EICRECON_DEFAULT_PLUGINS`
   (`eicrecon.default.DEFAULT_PLUGINS` replaces it).
 * The `InitPlugin` files are gone. Each detector or global plugin directory now builds the

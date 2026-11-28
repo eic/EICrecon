@@ -63,12 +63,10 @@ foreach(_target eicrecon_python_core eicrecon_python_calorimetry)
   # algorithms::GeoSvc::instance(), used in algorithm default member
   # initializers), which are then never initialized by the algorithms_init
   # plugin. Use default visibility, like the JANA plugins.
-  set_target_properties(
-    ${_target}
-    PROPERTIES CXX_VISIBILITY_PRESET default
-               VISIBILITY_INLINES_HIDDEN OFF
-               INSTALL_RPATH
-               "${CMAKE_INSTALL_PREFIX}/${PLUGIN_LIBRARY_OUTPUT_DIRECTORY}")
+  set_target_properties(${_target} PROPERTIES CXX_VISIBILITY_PRESET default
+                                              VISIBILITY_INLINES_HIDDEN OFF)
+  eicrecon_relative_install_rpath(${_target}
+                                  ${EICRECON_PYTHON_INSTALL_DIR}/eicrecon)
   install(TARGETS ${_target}
           DESTINATION ${EICRECON_PYTHON_INSTALL_DIR}/eicrecon)
 endforeach()
