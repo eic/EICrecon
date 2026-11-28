@@ -127,6 +127,14 @@ jobs:
             release: nightly
             USE_ASAN: OFF
             USE_TSAN: ON
+          # profiling build (no sanitizers, debug info, frame pointers for perf call graphs)
+          - CXX: clang++
+            CMAKE_BUILD_TYPE: RelWithDebInfo
+            CXXFLAGS: -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer
+            release: nightly
+            USE_ASAN: OFF
+            USE_TSAN: OFF
+            USE_UBSAN: OFF
           - CXX: clang++
             CMAKE_BUILD_TYPE: Release
             release: 26.07.3-stable
@@ -255,6 +263,13 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         name: install-${{ matrix.CXX }}-eic-shell-${{ matrix.CMAKE_BUILD_TYPE }}-${{ env.platform }}-${{ matrix.release }}-TSAN
+        path: install.tar.zst
+        if-no-files-found: error
+    - name: Upload install directory (profiling)
+      if: ${{ matrix.CMAKE_BUILD_TYPE == 'RelWithDebInfo' && matrix.USE_ASAN == 'OFF' && matrix.USE_TSAN == 'OFF' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: install-${{ matrix.CXX }}-eic-shell-${{ matrix.CMAKE_BUILD_TYPE }}-${{ env.platform }}-${{ matrix.release }}
         path: install.tar.zst
         if-no-files-found: error
     # Only compress and upload build directory if we are going to use it later
@@ -1328,6 +1343,134 @@ jobs:
           rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}/
         if-no-files-found: error
         include-hidden-files: true
+
+  # Sampling profile of EICrecon with perf, with source-annotated output.
+  # perf is not in the eic_xl image, so linux-perf and its missing shared
+  # libraries are fetched from the image's own Debian sources and unpacked
+  # into the workspace (no root needed inside the container). perf is run
+  # through the dynamic loader with --library-path so that the unpacked
+  # libraries are not inherited by eicrecon.
+  eicrecon-perf:
+    runs-on: ubuntu-24.04
+    needs:
+    - build
+    - npsim-dis
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - CXX: clang++
+          beam: 18x275
+          minq2: 100
+          detector_config: craterlake_18x275
+    env:
+      prefix: perf_dis_${{ matrix.beam }}_minQ2=${{ matrix.minq2 }}_${{ matrix.detector_config }}
+    steps:
+    # full checkout: debug info refers to sources under the same workspace path
+    - uses: actions/checkout@v7
+      with:
+        filter: "tree:0"
+    - name: Download install directory
+      uses: actions/download-artifact@v8
+      with:
+        name: install-${{ matrix.CXX }}-eic-shell-RelWithDebInfo-${{ env.platform }}-${{ env.release }}
+    - name: Unarchive install directory
+      run: tar -xaf install.tar.zst
+    - uses: actions/download-artifact@v8
+      with:
+        name: sim_dis_${{ matrix.beam }}_minQ2=${{ matrix.minq2 }}_${{ matrix.detector_config }}.edm4hep.rnt.root
+    - name: Allow perf_event_open for unprivileged users
+      # system-wide setting; must be set on the runner, not inside the container
+      run: |
+        sudo sysctl -w kernel.perf_event_paranoid=1
+        sudo sysctl -w kernel.kptr_restrict=0
+    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - name: Fetch perf into workspace
+      uses: eic/run-cvmfs-osg-eic-shell@main
+      with:
+        organization: "${{ env.organization }}"
+        platform-release: "${{ env.platform }}:${{ env.release }}"
+        run: |
+          set -euo pipefail
+          mkdir -p perf-deb/lists/partial perf-deb/cache/archives/partial
+          cd perf-deb
+          APT=(-o Dir::State::Lists=$PWD/lists -o Dir::Cache=$PWD/cache -o Debug::NoLocking=1 -o APT::Sandbox::User=$(id -un))
+          apt-get "${APT[@]}" update
+          apt-get "${APT[@]}" download linux-perf libopencsd1 libunwind8 libslang2 libtraceevent1 libnuma1
+          for deb in *.deb ; do dpkg-deb -x "${deb}" ../perf-root ; done
+          cd ..
+          cat > perf-root/perf <<'EOF'
+          #!/bin/bash
+          root=$(dirname "$(readlink -f "$0")")
+          exec /lib64/ld-linux-x86-64.so.2 --library-path "${root}/usr/lib/x86_64-linux-gnu" "${root}/usr/bin/perf" "$@"
+          EOF
+          chmod +x perf-root/perf
+          perf-root/perf version
+          perf-root/perf stat -e cpu-clock -- true
+    - name: Record perf profile of EICrecon
+      uses: eic/run-cvmfs-osg-eic-shell@main
+      with:
+        organization: "${{ env.organization }}"
+        platform-release: "${{ env.platform }}:${{ env.release }}"
+        setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
+        run: |
+          export DETECTOR_CONFIG=${DETECTOR}_${{ matrix.detector_config }}
+          export LD_LIBRARY_PATH=$PWD/install/lib:$LD_LIBRARY_PATH
+          export JANA_PLUGIN_PATH=$PWD/install/lib/EICrecon/plugins:/usr/local/plugins
+          # cpu-clock: hosted runners do not expose hardware PMU counters
+          perf-root/perf record -e cpu-clock -F 999 --call-graph=fp -o perf.data -- \
+            $PWD/install/bin/eicrecon ${{ env.JANA_OPTIONS }} \
+              -Ppodio:output_file=${{ env.prefix }}.edm4eic.root \
+              sim_dis_${{ matrix.beam }}_minQ2=${{ matrix.minq2 }}_${{ matrix.detector_config }}.edm4hep.rnt.root
+    - name: Report and annotate perf profile
+      uses: eic/run-cvmfs-osg-eic-shell@main
+      with:
+        organization: "${{ env.organization }}"
+        platform-release: "${{ env.platform }}:${{ env.release }}"
+        run: |
+          set -euo pipefail
+          P=perf-root/perf
+          $P report -i perf.data --stdio --no-children --sort dso --percent-limit 0.1 > ${{ env.prefix }}.dso.txt
+          $P report -i perf.data --stdio --no-children --sort dso,sym --percent-limit 0.1 -g none > ${{ env.prefix }}.self.txt
+          $P report -i perf.data --stdio --children --sort dso,sym --percent-limit 1 -g none > ${{ env.prefix }}.children.txt
+          # assembly interleaved with source lines, for every symbol above 0.5% self time
+          $P annotate -i perf.data --stdio --source --percent-limit 0.5 > ${{ env.prefix }}.annotate.txt
+          # samples with stacks, loadable in https://profiler.firefox.com or https://www.speedscope.app
+          $P script -i perf.data | gzip > ${{ env.prefix }}.perf-script.txt.gz
+    - name: Report hot source lines
+      # addr2line over large debug-info libraries can be slow, keep this separate
+      continue-on-error: true
+      timeout-minutes: 30
+      uses: eic/run-cvmfs-osg-eic-shell@main
+      with:
+        organization: "${{ env.organization }}"
+        platform-release: "${{ env.platform }}:${{ env.release }}"
+        run: |
+          perf-root/perf report -i perf.data --stdio --no-children --sort srcline --percent-limit 0.1 -g none > ${{ env.prefix }}.srcline.txt
+    - name: Post profile summary
+      if: always()
+      run: |
+        {
+          echo "### perf profile: ${{ env.prefix }}"
+          for f in dso self srcline ; do
+            [ -s ${{ env.prefix }}.${f}.txt ] || continue
+            echo "<details><summary>${f}</summary>"
+            echo
+            echo '```'
+            grep -v -e '^#' -e '^$' ${{ env.prefix }}.${f}.txt | head -n 40
+            echo '```'
+            echo "</details>"
+          done
+        } >> $GITHUB_STEP_SUMMARY
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: ${{ env.prefix }}.perf
+        path: |
+          ${{ env.prefix }}.*.txt
+          ${{ env.prefix }}.perf-script.txt.gz
+        retention-days: 14
+        if-no-files-found: error
 
   # Capybara comparisons only produce reports, so they are skipped in the merge
   # queue. They are skipped per step rather than per job, so that each matrix
