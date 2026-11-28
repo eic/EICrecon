@@ -17,8 +17,6 @@
 #include <JANA/JApplication.h>
 #include <JANA/JApplicationFwd.h>
 #include <JANA/JEventSource.h>
-#include <JANA/JException.h>
-#include <JANA/JFactoryGenerator.h>
 #include <JANA/JVersion.h>
 #include <JANA/Services/JComponentManager.h>
 #include <JANA/Services/JParameterManager.h>
