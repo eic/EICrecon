@@ -14,7 +14,8 @@ wiring. Config fields equal to the struct defaults are omitted. Other values are
 C++ initializer expression translated to Python (e.g. `5.0 * u.MeV`), if the plugin source has
 one that evaluates to exactly the captured value, and as an exact literal otherwise. The factory
 types come from eicrecon.factories.<domain>. Run it in the eicrecon environment (it imports the
-factory modules for the config defaults).
+factory modules for the config defaults). The modules are then formatted with ruff (ruff.toml),
+as pre-commit does.
 
 Correctness does not depend on the expression recovery: the equivalence test compares the
 wirings of the generated modules with the C++ capture, field by field.
@@ -25,7 +26,9 @@ import json
 import math
 import os
 import re
+import shutil
 import struct
+import subprocess
 import sys
 
 HAND_WRITTEN = {"B0ECAL", "FEMC", "FHCAL", "MPGD", "DRICH", "RICH-IRT"}
@@ -452,15 +455,24 @@ def main(argv):
         by_plugin.setdefault(r["plugin"], []).append(r)
     os.makedirs("src/python/eicrecon/plugins", exist_ok=True)
     types, conditional = factory_types(), conditional_bindings()
+    written = []
     for plugin, recs in sorted(by_plugin.items()):
         if plugin in HAND_WRITTEN and plugin not in only:
             continue
         if plugin_source(plugin) is None or (only and plugin not in only):
             continue
         module, text = generate(plugin, recs, types, conditional)
-        with open(f"src/python/eicrecon/plugins/{module}.py", "w") as f:
+        path = f"src/python/eicrecon/plugins/{module}.py"
+        with open(path, "w") as f:
             f.write(text)
+        written.append(path)
         print(f"{plugin:16s}: {len(recs):3d} wirings -> eicrecon/plugins/{module}.py")
+    # Format as pre-commit does (ruff.toml), so that the output matches the committed modules
+    if written and shutil.which("ruff"):
+        subprocess.run(["ruff", "check", "--fix", "-q", *written], check=False)
+        subprocess.run(["ruff", "format", "-q", *written], check=True)
+    elif written:
+        print("ruff not found: run 'pre-commit run --files src/python/eicrecon/plugins/*.py'")
     return 0
 
 
