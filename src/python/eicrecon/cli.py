@@ -194,7 +194,12 @@ def main(argv=None):
         print_table(["Plugin name"], [(p,) for p in available_plugins(DEFAULT_PLUGINS)])
         return 0
 
-    app = Application(opts.params, opts.sources)
+    plugin_paths = []
+    if os.environ.get("EICrecon_MY"):
+        plugin_paths.append(os.path.join(os.environ["EICrecon_MY"], "plugins"))
+    # The JApplication is created as soon as the wiring asks for the geometry: it gets the
+    # config file and plugin paths now
+    app = Application(opts.params, opts.sources, opts.load_config_file, plugin_paths)
     try:
         graph = load_graph(opts.graph)
         graph.configure(app)
@@ -211,14 +216,10 @@ def main(argv=None):
         print("inputs expected from source or C++ plugins:", ", ".join(external))
         return 0
 
-    plugin_paths = []
-    if os.environ.get("EICrecon_MY"):
-        plugin_paths.append(os.path.join(os.environ["EICrecon_MY"], "plugins"))
-
     if opts.capture:
         from .wiring import write_wiring
 
-        records = app.capture_wiring(opts.load_config_file, plugin_paths)
+        records = app.capture_wiring()
         write_wiring(records, opts.capture)
         print(f"wrote {len(records)} wirings to {opts.capture}")
         return 0
@@ -234,9 +235,7 @@ def main(argv=None):
     print()
     return app.run(
         mode,
-        load_config_file=opts.load_config_file,
         dump_config_file=opts.dump_config_file or "jana.config",
-        plugin_paths=plugin_paths,
         benchmark="benchmark" in opts.flags,
     )
 

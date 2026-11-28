@@ -7,11 +7,9 @@
 
 #include <DD4hep/DetElement.h>
 #include <DD4hep/Detector.h>
-#include <JANA/JApplication.h>
-#include <JANA/JApplicationFwd.h>
 #include <pybind11/pybind11.h>
 #include <functional>
-#include <memory>
+#include <gsl/pointers>
 #include <optional>
 #include <string>
 #include <variant>
@@ -28,7 +26,7 @@
 #include "factories/pid/RichTrack_factory.h"
 #include "services/geometry/richgeo/ActsGeo.h"
 #include "services/geometry/richgeo/RichGeo.h"
-#include "services/geometry/richgeo/RichGeo_service.h"
+#include "services/log/Log_service.h"
 #if IRT2_VERSION_MAJOR > 2 || (IRT2_VERSION_MAJOR == 2 && IRT2_VERSION_MINOR >= 2)
 #include "RichIrtConfig.h"
 #include "factories/pid/IrtInterface_factory.h"
@@ -46,17 +44,17 @@ void add_drich_helpers(pybind11::module_& m) {
   m.def(
       "track_propagation_configs",
       [](const eicrecon::python::AppHandle& handle) {
-        auto* app = handle.app;
         eicrecon::TrackPropagationConfig aerogel_track_cfg;
         eicrecon::TrackPropagationConfig gas_track_cfg;
-        auto richGeoSvc       = app->GetService<RichGeo_service>();
-        const auto* dd4hepGeo = richGeoSvc->GetDD4hepGeo();
-        if (dd4hepGeo->world().children().contains("DRICH")) {
-          const auto* actsGeo          = richGeoSvc->GetActsGeo("DRICH");
-          auto aerogel_tracking_planes = actsGeo->TrackingPlanes(richgeo::kAerogel, 5);
-          auto aerogel_track_point_cut = actsGeo->TrackPointCut(richgeo::kAerogel);
-          auto gas_tracking_planes     = actsGeo->TrackingPlanes(richgeo::kGas, 10);
-          auto gas_track_point_cut     = actsGeo->TrackPointCut(richgeo::kGas);
+        const auto* dd4hepGeo = handle.detector;
+        if (dd4hepGeo != nullptr && dd4hepGeo->world().children().contains("DRICH")) {
+          // as RichGeo_service::GetActsGeo; the track point cuts capture their values, so the
+          // ActsGeo need not outlive this call
+          richgeo::ActsGeo actsGeo("DRICH", dd4hepGeo, handle.log->logger("richgeo"));
+          auto aerogel_tracking_planes = actsGeo.TrackingPlanes(richgeo::kAerogel, 5);
+          auto aerogel_track_point_cut = actsGeo.TrackPointCut(richgeo::kAerogel);
+          auto gas_tracking_planes     = actsGeo.TrackingPlanes(richgeo::kGas, 10);
+          auto gas_track_point_cut     = actsGeo.TrackPointCut(richgeo::kGas);
           auto filter_surface          = gas_tracking_planes.back();
           aerogel_track_cfg.filter_surfaces.push_back(filter_surface);
           aerogel_track_cfg.target_surfaces = aerogel_tracking_planes;
@@ -71,7 +69,7 @@ void add_drich_helpers(pybind11::module_& m) {
         return out;
       },
       pybind11::arg("app"),
-      "TrackPropagationConfig dicts {'aerogel': ..., 'gas': ...} from the RichGeo service");
+      "TrackPropagationConfig dicts {'aerogel': ..., 'gas': ...} from the DRICH geometry");
 }
 
 // RICH_IRT wiring
@@ -80,7 +78,10 @@ void add_rich_irt_helpers(pybind11::module_& m) {
   m.def(
       "rich_configs",
       [](const eicrecon::python::AppHandle& handle, const std::string& rich) -> pybind11::object {
-        auto configs = eicrecon::GetRichIrtConfigs(handle.app, rich);
+        if (handle.detector == nullptr) {
+          return pybind11::none();
+        }
+        auto configs = eicrecon::GetRichIrtConfigs(handle.app, handle.detector, rich);
         if (!configs) {
           return pybind11::none();
         }

@@ -17,11 +17,10 @@
 #include <JANA/JApplication.h>
 #include <JANA/JApplicationFwd.h>
 #include <JANA/JEventSource.h>
-#include <JANA/JException.h>
-#include <JANA/JFactoryGenerator.h>
 #include <JANA/JVersion.h>
 #include <JANA/Services/JComponentManager.h>
 #include <JANA/Services/JParameterManager.h>
+#include <JANA/Services/JServiceLocator.h>
 #include <TROOT.h>
 #include <edm4eic/unit_system.h>
 #include <pybind11/pybind11.h>
@@ -45,6 +44,7 @@
 #include "extensions/jana/JComponentManager_compat.h"
 #include "extensions/jana/JOmniFactoryObserver.h"
 #include "services/geometry/dd4hep/DD4hep_service.h"
+#include "services/log/Log_service.h"
 
 namespace py = pybind11;
 using eicrecon::python::CppFunction;
@@ -52,117 +52,6 @@ using eicrecon::python::factory_type_registry;
 using eicrecon::python::FactoryTypeBase;
 
 namespace {
-
-/// Context handed to a deferred graph section while JANA generates factories: services
-/// (geometry, parameters) are available, and factories added here join the graph.
-class DeferredContext {
-public:
-  DeferredContext(JApplication* app, std::string plugin,
-                  std::vector<std::unique_ptr<JFactoryGenerator>>* generators)
-      : m_app(app), m_plugin(std::move(plugin)), m_generators(generators) {}
-
-  std::string plugin() const { return m_plugin; }
-  eicrecon::python::AppHandle app() const { return {m_app}; }
-
-  void add_factory(const FactoryTypeBase& type, const std::string& tag,
-                   const std::vector<std::string>& inputs, const std::vector<std::string>& outputs,
-                   const py::dict& config) {
-    m_generators->emplace_back(type.make_generator(m_app, m_plugin, tag, inputs, outputs, config));
-  }
-
-  const dd4hep::Detector* detector() { return m_app->GetService<DD4hep_service>()->detector(); }
-
-  /// Integer constant from the geometry, or None if it is not defined
-  py::object constant_int(const std::string& name) {
-    try {
-      return py::int_(detector()->constant<int>(name));
-    } catch (const std::runtime_error&) {
-      return py::none();
-    }
-  }
-  /// Floating-point constant from the geometry (dd4hep units), or None if it is not defined
-  py::object constant_double(const std::string& name) {
-    try {
-      return py::float_(detector()->constant<double>(name));
-    } catch (const std::runtime_error&) {
-      return py::none();
-    }
-  }
-  /// Segmentation type of a readout (e.g. "CartesianGridXY"), or None if there is no such readout
-  py::object readout_segmentation_type(const std::string& readout) {
-    try {
-      return py::str(detector()->readout(readout).segmentation().type());
-    } catch (...) {
-      return py::none();
-    }
-  }
-  /// Register a string parameter with a default and return its value (as SetDefaultParameter)
-  std::string parameter(const std::string& key, std::string value, const std::string& description) {
-    m_app->SetDefaultParameter(key, value, description);
-    return value;
-  }
-
-private:
-  JApplication* m_app;
-  std::string m_plugin;
-  std::vector<std::unique_ptr<JFactoryGenerator>>* m_generators;
-};
-
-/// A graph section defined by a Python function that needs services (e.g. geometry constants).
-/// The function runs once, on the first GenerateFactories call (inside JApplication::Initialize,
-/// when services are available); the factories it adds are generated from then on.
-class PyDeferredGenerator : public JFactoryGenerator {
-public:
-  PyDeferredGenerator(JApplication* app, std::string plugin, py::function fn)
-      : m_app(app), m_plugin(std::move(plugin)), m_fn(std::move(fn)) {}
-
-  PyDeferredGenerator(const PyDeferredGenerator&)            = delete;
-  PyDeferredGenerator& operator=(const PyDeferredGenerator&) = delete;
-  PyDeferredGenerator(PyDeferredGenerator&&)                 = delete;
-  PyDeferredGenerator& operator=(PyDeferredGenerator&&)      = delete;
-
-  ~PyDeferredGenerator() override {
-    // Release the Python function with the GIL held; a destructor must not throw, so if that
-    // fails (e.g. the interpreter is already finalized), leak the reference instead
-    try {
-      py::gil_scoped_acquire gil;
-      m_fn = py::function();
-    } catch (...) {
-      m_fn.release();
-    }
-  }
-
-  void GenerateFactories(JFactorySet* factory_set) override {
-    {
-      std::lock_guard<std::mutex> lock(m_mutex);
-      if (!m_done) {
-        m_done = true;
-        py::gil_scoped_acquire gil;
-        DeferredContext ctx(m_app, m_plugin, &m_generators);
-        try {
-          m_fn(py::cast(&ctx, py::return_value_policy::reference));
-        } catch (py::error_already_set& e) {
-          m_error = "graph section of plugin '" + m_plugin + "' failed: " + e.what();
-        }
-      }
-    }
-    if (!m_error.empty()) {
-      throw JException(m_error);
-    }
-    for (auto& generator : m_generators) {
-      generator->GenerateFactories(factory_set);
-    }
-  }
-
-private:
-  JApplication* m_app;
-  std::string m_plugin;
-  py::function m_fn;
-  std::mutex m_mutex;
-  bool m_done = false;
-  std::string m_error;
-  std::vector<std::unique_ptr<JFactoryGenerator>> m_generators;
-};
 
 /// Records every wiring that JOmniFactoryGeneratorT instantiates (C++ plugins and Python alike)
 class WiringCapture {
@@ -318,8 +207,64 @@ public:
     get()->Add(type.make_generator(get(), plugin, tag, inputs, outputs, config));
   }
 
-  void add_deferred(const std::string& plugin, py::function fn) {
-    get()->Add(new PyDeferredGenerator(get(), plugin, std::move(fn)));
+  /// Register a string parameter with a default and return its value (as SetDefaultParameter)
+  std::string default_parameter(const std::string& key, std::string value,
+                                const std::string& description) {
+    get()->SetDefaultParameter(key, value, description);
+    return value;
+  }
+
+  /// Provide the log and DD4hep services and load the geometry now, before the graph is wired,
+  /// so that the wiring can depend on it. The log and dd4hep plugins, which provide the same
+  /// services, must then not be loaded. Returns the handle for C++ helpers.
+  eicrecon::python::AppHandle load_geometry() {
+    if (m_detector == nullptr) {
+      JApplication* app = get();
+      m_log             = std::make_shared<Log_service>(app);
+      m_dd4hep          = std::make_shared<DD4hep_service>(app);
+      app->ProvideService(m_log);
+      app->ProvideService(m_dd4hep);
+      // Initialize them through a locator of their own: JApplication::GetService works before
+      // Initialize() too, but warns that later parameter values are not used
+      JServiceLocator locator;
+      locator.provide(m_log);
+      locator.provide(m_dd4hep);
+      py::gil_scoped_release release;
+      m_detector = locator.get<DD4hep_service>()->detector();
+    }
+    return {.app = get(), .detector = m_detector, .log = m_log.get()};
+  }
+
+  const dd4hep::Detector* detector() {
+    if (m_detector == nullptr) {
+      throw std::runtime_error("eicrecon._core.Application: geometry not loaded");
+    }
+    return m_detector;
+  }
+
+  /// Integer constant from the geometry, or None if it is not defined
+  py::object constant_int(const std::string& name) {
+    try {
+      return py::int_(detector()->constant<int>(name));
+    } catch (const std::runtime_error&) {
+      return py::none();
+    }
+  }
+  /// Floating-point constant from the geometry (dd4hep units), or None if it is not defined
+  py::object constant_double(const std::string& name) {
+    try {
+      return py::float_(detector()->constant<double>(name));
+    } catch (const std::runtime_error&) {
+      return py::none();
+    }
+  }
+  /// Segmentation type of a readout (e.g. "CartesianGridXY"), or None if there is no such readout
+  py::object readout_segmentation_type(const std::string& readout) {
+    try {
+      return py::str(detector()->readout(readout).segmentation().type());
+    } catch (...) {
+      return py::none();
+    }
   }
 
   void initialize() {
@@ -382,6 +327,9 @@ public:
 private:
   jana::UserOptions m_options;
   JApplication* m_app = nullptr;
+  std::shared_ptr<Log_service> m_log;
+  std::shared_ptr<DD4hep_service> m_dd4hep;
+  const dd4hep::Detector* m_detector = nullptr;
 };
 
 } // namespace
@@ -413,18 +361,10 @@ PYBIND11_MODULE(_core, m) {
       });
 
   py::class_<eicrecon::python::AppHandle>(m, "AppHandle")
-      .def("__repr__", [](const eicrecon::python::AppHandle&) { return "<AppHandle>"; });
-
-  py::class_<DeferredContext>(m, "DeferredContext")
-      .def_property_readonly("plugin", &DeferredContext::plugin)
-      .def_property_readonly("app", &DeferredContext::app)
-      .def("add_factory", &DeferredContext::add_factory, py::arg("type"), py::arg("tag"),
-           py::arg("inputs"), py::arg("outputs"), py::arg("config"))
-      .def("constant_int", &DeferredContext::constant_int)
-      .def("constant_double", &DeferredContext::constant_double)
-      .def("readout_segmentation_type", &DeferredContext::readout_segmentation_type)
-      .def("parameter", &DeferredContext::parameter, py::arg("key"), py::arg("default"),
-           py::arg("description") = "");
+      .def(py::init<>())
+      .def("__repr__", [](const eicrecon::python::AppHandle& h) {
+        return h.detector == nullptr ? "<AppHandle without geometry>" : "<AppHandle>";
+      });
 
   py::class_<WiringCapture>(m, "WiringCapture")
       .def(py::init<>())
@@ -447,7 +387,12 @@ PYBIND11_MODULE(_core, m) {
       .def("get_parameter", &Application::get_parameter)
       .def("add_factory", &Application::add_factory, py::arg("type"), py::arg("plugin"),
            py::arg("tag"), py::arg("inputs"), py::arg("outputs"), py::arg("config"))
-      .def("add_deferred", &Application::add_deferred, py::arg("plugin"), py::arg("function"))
+      .def("default_parameter", &Application::default_parameter, py::arg("key"), py::arg("default"),
+           py::arg("description") = "")
+      .def("load_geometry", &Application::load_geometry)
+      .def("constant_int", &Application::constant_int)
+      .def("constant_double", &Application::constant_double)
+      .def("readout_segmentation_type", &Application::readout_segmentation_type)
       .def("initialize", &Application::initialize)
       .def("parameters", &Application::parameters)
       .def("factories", &Application::factories)

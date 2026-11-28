@@ -102,42 +102,70 @@ ok, msg = raises(
 )
 check("dangling input", ok, msg)
 
-# --- deferred sections: nodes go to a per-build graph -----------------------------------------
-from eicrecon.application import _DeferredRunner  # noqa: E402
+# --- geometry-dependent wiring: plain Python with app.geometry --------------------------------
+from eicrecon.geometry import FakeGeometry  # noqa: E402
+from eicrecon.plugins import FEMC, FHCAL, MPGD  # noqa: E402
+
+check("the geometry is loaded only when the wiring asks for it", app._core is None)
 
 
-class FakeContext:
-    """Stands in for _core.DeferredContext (which needs an initializing JApplication)"""
-
-    def __init__(self):
-        self.added = []
-
-    def add_factory(self, ftype, tag, inputs, outputs, config):
-        self.added.append(tag)
+def femc_digi(constants):
+    app = Application(geometry=FakeGeometry(constants))
+    FEMC.configure(app)
+    return [n for n in app.nodes if n.tag == "EcalEndcapPRawHits"]
 
 
-app = Application()
-with app.plugin("DEFERRED"):
-    app.deferred(lambda g: g.add(calo.CalorimeterHitReco, "DRec", ["DRaw"], ["DRec"]))
-for build in range(2):
-    nodes, ctx = list(app.nodes), FakeContext()
-    _DeferredRunner(app, nodes, "DEFERRED", app.deferred_sections[0][1])(ctx)
-    check(f"deferred section adds its factory (build {build})", ctx.added == ["DRec"], ctx.added)
-check("deferred nodes do not change the graph", app.nodes == [], app.nodes)
-with app.plugin("DEFERRED"):
-    app.add(calo.CalorimeterHitReco, "Static", ["SRaw"], ["DRec"])
-ok, msg = raises(
-    lambda: _DeferredRunner(app, list(app.nodes), "DEFERRED", app.deferred_sections[0][1])(
-        FakeContext()
-    ),
-    contains="already produced",
+digi = femc_digi({})
+check("FEMC without the model constant: homogeneous", digi and "fields" not in digi[0].config)
+digi = femc_digi({"EcalEndcapP_Homogeneous_ScFi": 2})
+check("FEMC ScFi model", digi and digi[0].config.get("fields") == ["fiber_x", "fiber_y"])
+check("FEMC unknown model: no digitization", femc_digi({"EcalEndcapP_Homogeneous_ScFi": 3}) == [])
+
+
+def fhcal_types(segmentation):
+    app = Application(geometry=FakeGeometry(segmentations=segmentation))
+    FHCAL.configure(app)
+    return {n.type.name for n in app.nodes if n.tag.startswith("HcalEndcapPInsert")}
+
+
+check(
+    "FHCAL insert tiles: island clustering",
+    "CalorimeterIslandCluster" in fhcal_types({"HcalEndcapPInsertHits": "NoSegmentation"}),
 )
-check("deferred duplicate output", ok, msg)
+check("FHCAL insert cells: HEXPLIT", "HEXPLIT" in fhcal_types({}))
+
+
+def mpgd_barrel_digi(constants, params=None):
+    app = Application(params, geometry=FakeGeometry(constants))
+    MPGD.configure(app)
+    return {n.tag: n.type.name for n in app.nodes if n.tag.endswith("BarrelRawHits")}
+
+
+check(
+    "MPGD barrels without strip constants: pixels",
+    set(mpgd_barrel_digi({}).values()) == {"SiliconTrackerDigi"},
+    mpgd_barrel_digi({}),
+)
+strips = {
+    "InnerMPGDBarrel_2DStrip": 1,
+    "MMnStripsPhi": 1000,
+    "MMnStripsZ": 1000,
+}
+check(
+    "MPGD inner barrel with 2D strips",
+    mpgd_barrel_digi(strips).get("MPGDBarrelRawHits") == "MPGDTrackerDigi",
+    mpgd_barrel_digi(strips),
+)
+check(
+    "MPGD:SiFactoryPattern overrides the geometry",
+    mpgd_barrel_digi(strips, {"MPGD:SiFactoryPattern": "0x3"}).get("MPGDBarrelRawHits")
+    == "SiliconTrackerDigi",
+)
 
 # --- default graph and plugins_to_ignore ----------------------------------------------------
 from eicrecon import default  # noqa: E402
 
-app = Application({"plugins_to_ignore": "B0ECAL,janatop"})
+app = Application({"plugins_to_ignore": "B0ECAL,janatop"}, geometry=FakeGeometry())
 default.configure(app)
 check("ignored ported detector is not wired", not [n for n in app.nodes if n.plugin == "B0ECAL"])
 check("ignored C++ plugin is not loaded", "janatop" not in app.plugins)
@@ -160,7 +188,7 @@ check(
 # --- full default graph: every plugin wired from Python --------------------------------------
 from eicrecon.plugins import python_module  # noqa: E402
 
-app = Application()
+app = Application(geometry=FakeGeometry())
 default.configure(app)
 external = app.check()
 check(
@@ -176,15 +204,13 @@ check(
     app.plugins,
 )
 check("default graph wires most factories statically", len(app.nodes) > 300, len(app.nodes))
-# RICH-IRT is optional: wired only if its factory types were built (IRT2 >= 2.2)
-from eicrecon.factories import pid  # noqa: E402
-
-rich_irt = hasattr(pid, "IrtInterface")
 check(
-    "geometry-dependent sections are deferred",
-    {p for p, _ in app.deferred_sections}
-    == {"FEMC", "FHCAL", "MPGD", "DRICH"} | ({"RICH-IRT"} if rich_irt else set()),
-    ({p for p, _ in app.deferred_sections}, rich_irt),
+    "geometry-dependent plugins are wired directly",
+    {"FEMC", "FHCAL", "MPGD", "DRICH"} <= {n.plugin for n in app.nodes},
+)
+check(
+    "RICH-IRT wires nothing without a detector",
+    not [n for n in app.nodes if n.plugin == "RICH-IRT"],
 )
 check(
     "external inputs are simulation collections",

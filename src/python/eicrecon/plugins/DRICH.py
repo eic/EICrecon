@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 """DRICH wiring, ported by hand from the former C++ InitPlugin.
 
-The track propagation surfaces and track point cuts of the two radiators come from the RichGeo
-service (geometry), through pid.track_propagation_configs in a deferred section.
+The track propagation surfaces and track point cuts of the two radiators are computed from the
+geometry, by pid.track_propagation_configs(app.geometry.handle).
 
 Values use dd4hep units (u, as in the C++ wiring).
 """
@@ -75,18 +75,6 @@ def configure(app, plugin=PLUGIN):
 
     tracks_in = ["CentralCKFTracks", "CentralCKFActsTrackStates", "CentralCKFActsTracks"]
 
-    def track_propagation(graph):
-        # surfaces and cuts from the RichGeo service (empty if DRICH is not in the geometry)
-        cfgs = pid.track_propagation_configs(graph.ctx.app)
-        graph.add(
-            pid.RichTrack,
-            "DRICHAerogelTracks",
-            tracks_in,
-            ["DRICHAerogelTracks"],
-            **cfgs["aerogel"],
-        )
-        graph.add(pid.RichTrack, "DRICHGasTracks", tracks_in, ["DRICHGasTracks"], **cfgs["gas"])
-
     with app.plugin(plugin):
         app.add(
             digi.PhotoMultiplierHitDigi,
@@ -95,7 +83,16 @@ def configure(app, plugin=PLUGIN):
             ["DRICHRawHits", "DRICHRawHitsLinks", "DRICHRawHitsAssociations"],
             **digi_cfg,
         )
-        app.deferred(track_propagation)
+        # surfaces and cuts from the geometry (empty if DRICH is not in the geometry)
+        cfgs = pid.track_propagation_configs(app.geometry.handle)
+        app.add(
+            pid.RichTrack,
+            "DRICHAerogelTracks",
+            tracks_in,
+            ["DRICHAerogelTracks"],
+            **cfgs["aerogel"],
+        )
+        app.add(pid.RichTrack, "DRICHGasTracks", tracks_in, ["DRICHGasTracks"], **cfgs["gas"])
         app.add(
             pid.MergeTrack,
             "DRICHMergedTracks",

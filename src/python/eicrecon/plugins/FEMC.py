@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 """FEMC wiring, converted from the former C++ InitPlugin;
-the geometry-dependent digitization is a deferred section, written by hand.
+the digitization, which depends on the geometry (app.geometry), is written by hand.
 
 Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 """
@@ -28,51 +28,49 @@ def configure(app, plugin=PLUGIN):
 
     with app.plugin(plugin):
         # The digitization depends on the calorimeter model in the geometry
-        def digitization(graph):
-            # EcalEndcapP_Homogeneous_ScFi: <= 1 homogeneous, 2 ScFi; absent: legacy homogeneous
-            flag = graph.constant_int("EcalEndcapP_Homogeneous_ScFi") or 0
-            common = dict(
-                tRes=0.0,
-                threshold=0.0,  # 15 MeV threshold for a single tower is applied on ADC at reco
-                readoutType="sipm",
-                photonDetectionEfficiency=EcalEndcapP_PhotonCollectionEff,
-                numEffectiveSipmPixels=EcalEndcapP_totalPixel,
-                capADC=EcalEndcapP_capADC,
-                capTime=100,  # given in ns, 4 samples in HGCROC
-                dyRangeADC=EcalEndcapP_dyRangeADC,
-                pedMeanADC=EcalEndcapP_pedMeanADC,
-                pedSigmaADC=EcalEndcapP_pedSigmaADC,
-                resolutionTDC=EcalEndcapP_resolutionTDC,
-                readout="EcalEndcapPHits",
+        # EcalEndcapP_Homogeneous_ScFi: <= 1 homogeneous, 2 ScFi; absent: legacy homogeneous
+        flag = app.geometry.constant_int("EcalEndcapP_Homogeneous_ScFi") or 0
+        common = dict(
+            tRes=0.0,
+            threshold=0.0,  # 15 MeV threshold for a single tower is applied on ADC at reco
+            readoutType="sipm",
+            photonDetectionEfficiency=EcalEndcapP_PhotonCollectionEff,
+            numEffectiveSipmPixels=EcalEndcapP_totalPixel,
+            capADC=EcalEndcapP_capADC,
+            capTime=100,  # given in ns, 4 samples in HGCROC
+            dyRangeADC=EcalEndcapP_dyRangeADC,
+            pedMeanADC=EcalEndcapP_pedMeanADC,
+            pedSigmaADC=EcalEndcapP_pedSigmaADC,
+            resolutionTDC=EcalEndcapP_resolutionTDC,
+            readout="EcalEndcapPHits",
+        )
+        if flag <= 1:
+            config = dict(
+                common,
+                eRes=[0.11333 * sqrt(u.GeV), 0.03, 0.0 * u.GeV],  # 11.333%/sqrt(E) + 3%
+                lightYield=EcalEndcapP_nPhotonPerGeV / EcalEndcapP_PhotonCollectionEff,
+                corrMeanScale="1.0",
             )
-            if flag <= 1:
-                config = dict(
-                    common,
-                    eRes=[0.11333 * sqrt(u.GeV), 0.03, 0.0 * u.GeV],  # 11.333%/sqrt(E) + 3%
-                    lightYield=EcalEndcapP_nPhotonPerGeV / EcalEndcapP_PhotonCollectionEff,
-                    corrMeanScale="1.0",
-                )
-            elif flag == 2:
-                config = dict(
-                    common,
-                    eRes=[0.0, 0.022, 0.0],  # just constant term 2.2% based on MC data
-                    lightYield=EcalEndcapP_nPhotonPerGeV
-                    / EcalEndcapP_PhotonCollectionEff
-                    / EcalEndcapP_sampFrac,
-                    corrMeanScale=EcalEndcapP_corrMeanScale,
-                    fields=["fiber_x", "fiber_y"],
-                )
-            else:
-                return
-            graph.add(
+        elif flag == 2:
+            config = dict(
+                common,
+                eRes=[0.0, 0.022, 0.0],  # just constant term 2.2% based on MC data
+                lightYield=EcalEndcapP_nPhotonPerGeV
+                / EcalEndcapP_PhotonCollectionEff
+                / EcalEndcapP_sampFrac,
+                corrMeanScale=EcalEndcapP_corrMeanScale,
+                fields=["fiber_x", "fiber_y"],
+            )
+        else:
+            config = None  # no digitization for other models
+        if config is not None:
+            app.add(
                 calorimetry.CalorimeterHitDigi,
                 "EcalEndcapPRawHits",
                 ["EventHeader", "EcalEndcapPHits"],
                 ["EcalEndcapPRawHits", "EcalEndcapPRawHitLinks", "EcalEndcapPRawHitAssociations"],
                 **config,
             )
-
-        app.deferred(digitization)
         app.add(
             calorimetry.CalorimeterHitReco,
             "EcalEndcapPRecHits",

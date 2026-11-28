@@ -68,11 +68,9 @@ struct RichIrtConfigs {
 };
 
 /// Configurations for RICH detector `RICH`, or nullopt if it is not in the geometry
-inline std::optional<RichIrtConfigs> GetRichIrtConfigs(JApplication* app, const std::string& RICH) {
+inline std::optional<RichIrtConfigs>
+GetRichIrtConfigs(JApplication* app, const dd4hep::Detector* det, const std::string& RICH) {
   using json = nlohmann::json;
-
-  auto dd4hep_service = app->GetService<DD4hep_service>();
-  auto det            = dd4hep_service->detector();
 
   // First a sanity cross-check: detector with this name should be present in the geometry;
   {

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 """FHCAL wiring, converted from the former C++ InitPlugin;
-the geometry-dependent insert clustering is a deferred section, written by hand.
+the insert clustering, which depends on the geometry (app.geometry), is written by hand.
 
 Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 """
@@ -72,49 +72,46 @@ def configure(app, plugin=PLUGIN):
         )
 
         # Clustering of the insert: the scheme depends on the readout segmentation
-        def insert_clustering(graph):
-            segmentation = graph.readout_segmentation_type("HcalEndcapPInsertHits")
-            if segmentation == "NoSegmentation":
-                # new insert design with physical tiles
-                graph.add(
-                    calorimetry.CalorimeterIslandCluster,
-                    "HcalEndcapPInsertImagingProtoClusters",
-                    ["HcalEndcapPInsertRecHits"],
-                    ["HcalEndcapPInsertImagingProtoClusters"],
-                    sectorDist=10.0 * u.cm,
-                    dimScaledLocalDistXY=[1.5, 1.5],
-                    splitCluster=False,
-                    minClusterHitEdep=5.0 * u.keV,
-                    minClusterCenterEdep=3.0 * u.MeV,
-                )
-            else:
-                # previous scheme (also when the insert readout is unavailable)
-                graph.add(
-                    calorimetry.HEXPLIT,
-                    "HcalEndcapPInsertSubcellHits",
-                    ["HcalEndcapPInsertRecHits"],
-                    ["HcalEndcapPInsertSubcellHits"],
-                    MIP=480.0 * u.keV,
-                    Emin_in_MIPs=0.5,
-                )
-                cell = "max(HcalEndcapPInsertCellSizeLGRight, HcalEndcapPInsertCellSizeLGLeft)"
-                graph.add(
-                    calorimetry.ImagingTopoCluster,
-                    "HcalEndcapPInsertImagingProtoClusters",
-                    ["HcalEndcapPInsertSubcellHits"],
-                    ["HcalEndcapPInsertImagingProtoClusters"],
-                    neighbourLayersRange=1,
-                    sameLayerDistXY=[f"0.5 * {cell}", f"0.5 * {cell} * sin(pi / 3)"],
-                    diffLayerDistXY=[f"0.25 * {cell}", f"0.25 * {cell} * sin(pi / 3)"],
-                    sameLayerMode=1,  # ImagingTopoClusterConfig::ELayerMode::xy
-                    sectorDist=10.0 * u.cm,
-                    minClusterHitEdep=5.0 * u.keV,
-                    minClusterCenterEdep=3.0 * u.MeV,
-                    minClusterEdep=11.0 * u.MeV,
-                    minClusterNhits=100,
-                )
-
-        app.deferred(insert_clustering)
+        segmentation = app.geometry.readout_segmentation_type("HcalEndcapPInsertHits")
+        if segmentation == "NoSegmentation":
+            # new insert design with physical tiles
+            app.add(
+                calorimetry.CalorimeterIslandCluster,
+                "HcalEndcapPInsertImagingProtoClusters",
+                ["HcalEndcapPInsertRecHits"],
+                ["HcalEndcapPInsertImagingProtoClusters"],
+                sectorDist=10.0 * u.cm,
+                dimScaledLocalDistXY=[1.5, 1.5],
+                splitCluster=False,
+                minClusterHitEdep=5.0 * u.keV,
+                minClusterCenterEdep=3.0 * u.MeV,
+            )
+        else:
+            # previous scheme (also when the insert readout is unavailable)
+            app.add(
+                calorimetry.HEXPLIT,
+                "HcalEndcapPInsertSubcellHits",
+                ["HcalEndcapPInsertRecHits"],
+                ["HcalEndcapPInsertSubcellHits"],
+                MIP=480.0 * u.keV,
+                Emin_in_MIPs=0.5,
+            )
+            cell = "max(HcalEndcapPInsertCellSizeLGRight, HcalEndcapPInsertCellSizeLGLeft)"
+            app.add(
+                calorimetry.ImagingTopoCluster,
+                "HcalEndcapPInsertImagingProtoClusters",
+                ["HcalEndcapPInsertSubcellHits"],
+                ["HcalEndcapPInsertImagingProtoClusters"],
+                neighbourLayersRange=1,
+                sameLayerDistXY=[f"0.5 * {cell}", f"0.5 * {cell} * sin(pi / 3)"],
+                diffLayerDistXY=[f"0.25 * {cell}", f"0.25 * {cell} * sin(pi / 3)"],
+                sameLayerMode=1,  # ImagingTopoClusterConfig::ELayerMode::xy
+                sectorDist=10.0 * u.cm,
+                minClusterHitEdep=5.0 * u.keV,
+                minClusterCenterEdep=3.0 * u.MeV,
+                minClusterEdep=11.0 * u.MeV,
+                minClusterNhits=100,
+            )
         app.add(
             calorimetry.CalorimeterClusterRecoCoG,
             "HcalEndcapPInsertTruthClustersWithoutShapes",

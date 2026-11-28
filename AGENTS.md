@@ -146,7 +146,7 @@ When making physics algorithm changes:
 The `eicrecon` executable and the factory wiring (tags, collection names, configs) are Python
 (see `docs/design/python_frontend.md`):
 - Wiring of each detector or global plugin: `src/python/eicrecon/plugins/<PLUGIN>.py`.
-  Geometry-dependent wiring uses deferred sections (`app.deferred`).
+  Geometry-dependent wiring asks `app.geometry` (loaded before the wiring).
 - Factory types available to that wiring: one `bind_factory` line each in the binding module of
   the factory's domain, `src/python/bindings/<domain>/<domain>.cc` for
   `src/factories/<domain>/` (Python: `eicrecon.factories.<domain>`). A new factory type needs a
