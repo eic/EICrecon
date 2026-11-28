@@ -24,7 +24,7 @@ inline void eicrecon_python_extra_RICH_IRT(pybind11::module_& m) {
         pybind11::dict out;
         out["track"] = eicrecon::python::struct_to_dict(configs->track_cfg);
         out["irt"]   = eicrecon::python::struct_to_dict(configs->config);
-        return std::move(out);
+        return out;
       },
       pybind11::arg("app"), pybind11::arg("rich"),
       "{'track': TrackPropagationConfig, 'irt': IrtConfig} dicts for one RICH, or None if it is "
