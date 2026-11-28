@@ -271,7 +271,11 @@ TEST_CASE("the clustering algorithm runs", "[CalorimeterIslandCluster]") {
       float energy;
       float local;
     };
-    const std::vector<HitSpec> specs{{1.0, 0.0}, {6.0, 0.9}, {0.1, 1.8}, {5.0, 2.7}, {1.0, 10.0}};
+    const std::vector<HitSpec> specs{{.energy = 1.0, .local = 0.0},
+                                     {.energy = 6.0, .local = 0.9},
+                                     {.energy = 0.1, .local = 1.8},
+                                     {.energy = 5.0, .local = 2.7},
+                                     {.energy = 1.0, .local = 10.0}};
     edm4eic::CalorimeterHitCollection hits_coll;
     for (std::size_t i = 0; i < specs.size(); ++i) {
       hits_coll.create(i,                                // std::uint64_t cellID,
