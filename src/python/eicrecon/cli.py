@@ -24,7 +24,7 @@ Options:
    -h   --help                  Display this message
    -v   --version               Display version information
    -j   --janaversion           Display JANA version information
-   --build-info                 Display the versions this build was compiled against
+   -i   --build-info            Display the versions this build was compiled against
    -c   --configs               Display configuration parameters
    -l   --loadconfigs <file>    Load configuration parameters from file
    -d   --dumpconfigs <file>    Dump configuration parameters to file
@@ -60,6 +60,7 @@ FLAGS = {
     "--version": "version",
     "-j": "janaversion",
     "--janaversion": "janaversion",
+    "-i": "build-info",
     "--build-info": "build-info",
     "-c": "configs",
     "--configs": "configs",

@@ -650,7 +650,7 @@ declare what they need:
 * `eicrecon.requirements.build_info()` returns the versions of EICrecon and of the libraries
   this build was compiled against (JANA, EDM4eic, EDM4hep, podio, DD4hep from `_core`; Acts from
   `eicrecon.factories.tracking`; IRT2 from `eicrecon.factories.pid`, None without it).
-  `eicrecon --build-info` prints them.
+  `eicrecon -i` (`--build-info`) prints them.
 * A plugin's wiring module declares its requirements, e.g. `REQUIRES = {"irt2": (2, 2)}` for
   RICH-IRT. The default graph skips a plugin whose requirements the build does not meet, and says
   so (`eicrecon: RICH-IRT is not wired: needs irt2 (not in this build)`); wiring called directly

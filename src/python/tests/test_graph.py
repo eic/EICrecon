@@ -290,6 +290,7 @@ built = requirements.build_info()
 check("build info has JANA and IRT2", "jana" in built and "irt2" in built, built)
 check("RICH-IRT declares IRT2 >= 2.2", RICH_IRT.REQUIRES == {"irt2": (2, 2)})
 check("--build-info flag", "build-info" in parse_args(["--build-info"]).flags)
+check("-i flag", "build-info" in parse_args(["-i"]).flags)
 
 # --- command line ---------------------------------------------------------------------------
 o = parse_args(["-Pnthreads=4", "-Pnthreads=8", "-l", "my.config", "-d", "-L", "in.root"])
