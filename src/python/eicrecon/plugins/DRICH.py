@@ -75,7 +75,14 @@ def configure(app, plugin=PLUGIN):
 
     tracks_in = ["CentralCKFTracks", "CentralCKFActsTrackStates", "CentralCKFActsTracks"]
 
-    def track_propagation():
+    with app.plugin(plugin):
+        app.add(
+            digi.PhotoMultiplierHitDigi,
+            "DRICHRawHits",
+            ["EventHeader", "DRICHHits"],
+            ["DRICHRawHits", "DRICHRawHitsLinks", "DRICHRawHitsAssociations"],
+            **digi_cfg,
+        )
         # surfaces and cuts from the geometry (empty if DRICH is not in the geometry)
         cfgs = pid.track_propagation_configs(app.geometry.handle)
         app.add(
@@ -86,16 +93,6 @@ def configure(app, plugin=PLUGIN):
             **cfgs["aerogel"],
         )
         app.add(pid.RichTrack, "DRICHGasTracks", tracks_in, ["DRICHGasTracks"], **cfgs["gas"])
-
-    with app.plugin(plugin):
-        app.add(
-            digi.PhotoMultiplierHitDigi,
-            "DRICHRawHits",
-            ["EventHeader", "DRICHHits"],
-            ["DRICHRawHits", "DRICHRawHitsLinks", "DRICHRawHitsAssociations"],
-            **digi_cfg,
-        )
-        track_propagation()
         app.add(
             pid.MergeTrack,
             "DRICHMergedTracks",

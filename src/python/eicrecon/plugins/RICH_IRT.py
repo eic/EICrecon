@@ -20,7 +20,7 @@ def configure(app, plugin=PLUGIN):
         # built without IRT 2 >= 2.2: nothing to wire
         return
 
-    def wiring():
+    with app.plugin(plugin):
         for rich in RICHES:
             cfgs = pid.rich_configs(app.geometry.handle, rich)
             if cfgs is None:
@@ -49,6 +49,3 @@ def configure(app, plugin=PLUGIN):
                 [f"{rich}IrtRadiatorInfo", f"{rich}IrtParticles"],
                 **cfgs["irt"],
             )
-
-    with app.plugin(plugin):
-        wiring()

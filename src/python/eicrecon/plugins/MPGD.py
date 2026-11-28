@@ -18,10 +18,31 @@ PLUGIN = "MPGD"
 MPGD_NAMES = ["InnerMPGDBarrel", "MPGDOuterBarrel"]
 
 
+def _strip_resolution(geometry, phi_z):
+    """Strip resolution (phi or z) of the barrel micromegas, from the geometry or 150 um"""
+    name = ["MMumResolutionPhi", "MMumResolutionZ"][phi_z]
+    value = geometry.constant_double(name)
+    return 150 * u.um if value is None else value
+
+
+def _strip_numbers(geometry, readout, names):
+    """Numbers of strips, from the geometry constants `names`"""
+    numbers = []
+    for name in names:
+        n = geometry.constant_int(name)
+        if n is None:
+            raise ValueError(
+                f'MPGD "{readout}": Error retrieving #channels from XML: '
+                f'no "{name}" constant found.'
+            )
+        numbers.append(n)
+    return numbers
+
+
 def configure(app, plugin=PLUGIN):
     mpgdTimeResolution = 20 * eu.ns
 
-    def barrel():
+    with app.plugin(plugin):
         pattern = 0x3  # full-scale SiliconTrackerDigi
         for i, name in enumerate(MPGD_NAMES):
             if app.geometry.constant_int(name + "_2DStrip") == 1:
@@ -39,23 +60,6 @@ def configure(app, plugin=PLUGIN):
                     f'Option "MPGD:SiFactoryPattern": Error ("{e}") parsing input '
                     f"string: '{pattern_str}'."
                 ) from None
-
-        def strip_resolution(phi_z):
-            name = ["MMumResolutionPhi", "MMumResolutionZ"][phi_z]
-            value = app.geometry.constant_double(name)
-            return 150 * u.um if value is None else value
-
-        def strip_numbers(readout, names):
-            numbers = []
-            for name in names:
-                n = app.geometry.constant_int(name)
-                if n is None:
-                    raise ValueError(
-                        f'MPGD "{readout}": Error retrieving #channels from XML: '
-                        f'no "{name}" constant found.'
-                    )
-                numbers.append(n)
-            return numbers
 
         # "MPGDBarrel" (CyMBaL)
         if pattern & 0x1:
@@ -75,7 +79,7 @@ def configure(app, plugin=PLUGIN):
                 timeResolution=mpgdTimeResolution,
             )
         else:
-            resolutions = [strip_resolution(0), strip_resolution(1)]
+            resolutions = [_strip_resolution(app.geometry, 0), _strip_resolution(app.geometry, 1)]
             app.add(
                 digi.MPGDTrackerDigi,
                 "MPGDBarrelRawHits",
@@ -85,7 +89,9 @@ def configure(app, plugin=PLUGIN):
                 threshold=100 * u.eV,
                 timeResolution=mpgdTimeResolution,
                 gain=10000,
-                stripNumbers=strip_numbers("MPGDBarrelHits", ["MMnStripsPhi", "MMnStripsZ"]),
+                stripNumbers=_strip_numbers(
+                    app.geometry, "MPGDBarrelHits", ["MMnStripsPhi", "MMnStripsZ"]
+                ),
                 stripResolutions=resolutions,
                 hasDeadZone=True,
             )
@@ -121,7 +127,7 @@ def configure(app, plugin=PLUGIN):
                 timeResolution=mpgdTimeResolution,
             )
         else:
-            n = strip_numbers("OuterMPGDBarrelHits", ["MPGDOuterBarrelnStrips"])[0]
+            n = _strip_numbers(app.geometry, "OuterMPGDBarrelHits", ["MPGDOuterBarrelnStrips"])[0]
             app.add(
                 digi.MPGDTrackerDigi,
                 "OuterMPGDBarrelRawHits",
@@ -148,9 +154,6 @@ def configure(app, plugin=PLUGIN):
                 timeResolution=mpgdTimeResolution,
                 stripResolutions=[150 * u.um, 150 * u.um],
             )
-
-    with app.plugin(plugin):
-        barrel()
 
         # "BackwardMPGDEndcap" and "ForwardMPGDEndcap"
         for name in ["BackwardMPGDEndcap", "ForwardMPGDEndcap"]:
