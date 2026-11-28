@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Wouter Deconinck
 //
-// eicrecon._calorimetry: factory types for the calorimetry chain (prototype).
-//
-// This file is the only per-factory boilerplate in the Python frontend: one line per factory
-// class. Config structs are reflected generically (see FactoryType.h).
+// Python extension module eicrecon._calorimetry: the calorimetry factory types
+// (src/factories/calorimetry) for eicrecon.factories.calorimetry. Add one bind_factory line per
+// factory type that a wiring uses; config structs are reflected generically (see FactoryType.h).
 
 #include <pybind11/pybind11.h>
 

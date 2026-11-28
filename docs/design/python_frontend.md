@@ -109,7 +109,7 @@ has Boost 1.88. One header,
   plugin currently loading, which is `""` for generators added from Python.
 
 Exposing a factory to Python is then one line in a per-domain extension module
-([`bindings/calorimetry.cc`](../../src/python/bindings/calorimetry.cc)):
+([`bindings/calorimetry/calorimetry.cc`](../../src/python/bindings/calorimetry/calorimetry.cc)):
 
 ```cpp
 bind_factory<eicrecon::CalorimeterHitDigi_factory>(m, "CalorimeterHitDigi");
@@ -169,8 +169,8 @@ Because `PyOmniFactoryGeneratorT` restores the plugin name, `-PB0ECAL:B0ECalIsla
 means the same thing with either frontend. The Python CLI parses `-Pkey=value` with `argparse`
 and passes it to `jana::CreateJApplication` unchanged.
 
-Python graphs can also change config directly before `run()`, by editing `node.config` or by
-passing different values to a chain function. Unlike `-P`, this reaches fields that are not
+Python graphs can also change config directly before `run()`, by editing `node.config` or a
+detector module. Unlike `-P`, this reaches fields that are not
 exposed as parameters. Units come from the C++ headers (`eicrecon.units.dd4hep`,
 `eicrecon.units.edm4eic`), so `5.0 * u.MeV` is the same double in both languages. Ported wiring
 keeps the `dd4hep` units the C++ wiring used (see "Unit System Policy" in `AGENTS.md`).
@@ -201,9 +201,9 @@ The graph stays plain Python data until `run()`, so these checks run before any 
   cli.py                 eicrecon-py command line
   default.py             DEFAULT_PLUGINS (mirrors eicrecon.cc) + configure(app, use_cpp=())
   units.py               dd4hep / edm4eic unit constants from C++
-  factories/calorimetry.py   -> _calorimetry*.so (one module per algorithm domain)
+  factories/calorimetry.py   -> _calorimetry*.so (one module per factory domain,
+                             built from bindings/<domain>/)
   detectors/__init__.py      PORTED = {"B0ECAL": "eicrecon.detectors.b0ecal", ...}
-  detectors/calorimeter_chain.py   reusable digi→reco→cluster→shape chain
   detectors/b0ecal.py        port of src/detectors/B0ECAL/B0ECAL.cc
   _core*.so                  JApplication handle (CreateJApplication / Execute)
 ```
@@ -215,8 +215,9 @@ Users customize at three levels:
   `eicrecon.default.configure(app)` and then adds, replaces or removes nodes.
 * Copying a detector module and editing it.
 
-Detector modules are functions, not side effects, so the same chain can be instantiated twice
-under different names. That supports alternative clusterings and systematic variations.
+Detector modules are functions, not side effects, so they can be called again under another
+plugin name, or copied and edited. That supports alternative clusterings and systematic
+variations.
 
 ### 2.6 Reproducibility (identical results for any thread count)
 
@@ -235,7 +236,7 @@ C++ factories, so the existing guarantee carries over, provided that:
 
 CI should check the reproducibility contract directly: run the Python frontend with
 `nthreads=1` and `nthreads=N`, and the C++ and Python frontends, then compare outputs
-collection by collection (`src/python/examples/compare_collections.py`).
+collection by collection (`src/scripts/compare_collections.py`).
 
 ### 2.7 Packaging
 
@@ -253,13 +254,10 @@ collection by collection (`src/python/examples/compare_collections.py`).
 
 ### 3.1 What was built
 
-* `src/python/bindings/{FactoryType.h,core.cc,calorimetry.cc}`: the generic factory binding, the
-  `JApplication` handle, and the six calorimetry factory types used by B0ECAL.
-* `src/python/eicrecon/...`: the graph model, checks, CLI, default graph, a reusable calorimeter
-  chain, and the B0ECAL port.
-* `src/python/examples/b0ecal_only.py`: a minimal graph with five service plugins plus the
-  B0ECAL chain.
-* `src/python/examples/compare_collections.py`: a branch-by-branch exact comparison of podio
+* `src/python/bindings/{FactoryType.h,core.cc,calorimetry/calorimetry.cc}`: the generic factory
+  binding, the `JApplication` handle, and the six calorimetry factory types used by B0ECAL.
+* `src/python/eicrecon/...`: the graph model, checks, CLI, default graph, and the B0ECAL port.
+* `src/scripts/compare_collections.py`: a branch-by-branch exact comparison of podio
   collections.
 
 ### 3.2 Test
@@ -275,12 +273,24 @@ ddsim --compactFile $DETECTOR_PATH/$DETECTOR_CONFIG.xml --numberOfEvents 100 --e
   --random.seed 42 --outputFile b0gun.edm4hep.root
 # reference: unchanged C++ eicrecon, full default plugin list
 eicrecon -Pnthreads=1 -Ppodio:output_collections=EventHeader,B0ECal... b0gun.edm4hep.root
-# Python, minimal graph: 6 service plugins + B0ECAL chain from Python
-eicrecon-py --graph src/python/examples/b0ecal_only.py -Pnthreads=4 b0gun.edm4hep.root
+# Python, minimal graph (b0ecal_only.py below): 6 service plugins + B0ECAL from Python
+eicrecon-py --graph b0ecal_only.py -Pnthreads=4 b0gun.edm4hep.root
 # Python, default graph: all C++ plugins except B0ECAL, which is wired from Python
 eicrecon-py -Pnthreads=4 -Ppodio:output_collections=EventHeader,B0ECal... b0gun.edm4hep.root
 # compare all 13 collections (EventHeader + 12 B0ECal*), event by event, every branch exactly
-python3 src/python/examples/compare_collections.py ref.edm4eic.root test.edm4eic.root ...
+python3 src/scripts/compare_collections.py ref.edm4eic.root test.edm4eic.root ...
+```
+
+The minimal graph file, `b0ecal_only.py`, loads only the service and I/O plugins (`acts` is needed
+although no tracking runs, see 3.3) and the B0ECAL wiring:
+
+```python
+from eicrecon.detectors import b0ecal
+
+def configure(app):
+    for name in ["log", "dd4hep", "evaluator", "acts", "algorithms_init", "podio"]:
+        app.add_plugin(name)
+    b0ecal.configure(app)
 ```
 
 | Comparison (vs C++ `eicrecon`, 1 thread) | Collections bit-identical |
@@ -362,7 +372,7 @@ inputs not produced by the graph or the source: 'B0ECalHits' (did you mean 'B0EC
    (`eicrecon_cli.cc`: "the sequence of adding the default plugins matters"). Python keeps the
    list order, but nothing declares dependencies. Python modules can declare
    `REQUIRES = ["dd4hep", "algorithms_init"]` and `app.add_plugin` can resolve them topologically.
-   Then the minimal graph in `b0ecal_only.py` would no longer list services by hand. The
+   Then the minimal graph above would no longer list services by hand. The
    prototype hit this: `algorithms_init` needs `acts` even for calorimeter-only jobs. Making that
    dependency lazy in `AlgorithmsInit_service` would also cut start-up time.
 3. **Optional inputs** (`PodioInput<T, true>`) are not visible in the signature. `InputBase` does
