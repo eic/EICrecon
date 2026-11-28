@@ -200,7 +200,8 @@ The graph stays plain Python data until `run()`, so these checks run before any 
 ```
 <prefix>/python/eicrecon/
   __init__.py            Application, GraphError, units
-  application.py         graph model, checks, deferred sections, run(), capture_wiring()
+  application.py         graph model, checks, run(), capture_wiring()
+  geometry.py            app.geometry: the detector geometry, loaded before the wiring
   cli.py                 eicrecon-py command line
   default.py             DEFAULT_PLUGINS (mirrors eicrecon.cc) + configure(app, use_cpp=())
   units.py               dd4hep / edm4eic unit constants from C++
@@ -481,10 +482,11 @@ provide only services, sources and writers. The C++ `InitPlugin` functions still
   (`graph.parameter`). FEMC (homogeneous or ScFi digitization), FHCAL (insert clustering),
   MPGD (pixel or strip digitization, `MPGD:SiFactoryPattern`), DRICH and RICH-IRT (tracking
   planes) use them. Values that only C++ can compute come from small provider functions in
-  the binding modules (`T.track_propagation_configs`, `T.rich_configs`).
+  the binding modules (`pid.track_propagation_configs`, `pid.rich_configs`). Deferred sections
+  were replaced by loading the geometry before the wiring (section 6.1).
 * *Config values Python cannot write.* `std::function` fields are `CppFunction` objects,
-  created by constructors in the binding modules (`T.GeometrySplit_TrackerHit(...)`,
-  `T.ValueSplit_GeneratorStatus_PDG(...)`, `T.TrackPointSystemSplit(...)`) or by providers.
+  created by constructors in the binding modules (`meta.GeometrySplit_TrackerHit(...)`,
+  `meta.ValueSplit_GeneratorStatus_PDG(...)`, `meta.TrackPointSystemSplit(...)`) or by providers.
   Enums are integers, nested structs dicts, `std::variant` alternatives that are structs
   tagged dicts (`{"type": "DiscSurfaceConfig", ...}`). A captured wiring records a function by
   the type of its target (functor or lambda); the wiring comparison reports two functions of the
@@ -574,3 +576,36 @@ have a different layout) and removes the detector and global JANA plugins (their
 to Python wiring: `-Pplugins=BEMC` wires BEMC from Python instead of loading `BEMC.so`, and
 external code that linked or dlopen'ed those `.so` files breaks), so it carries a
 `BREAKING CHANGE:` footer per `AGENTS.md`.
+
+## 6. Pythonization
+
+After the switch, parts of the wiring that followed C++ idioms are made more natural in Python.
+
+### 6.1 Geometry before wiring
+
+The wiring of FEMC (homogeneous or ScFi digitization), FHCAL (insert clustering), MPGD (pixel or
+strip digitization), DRICH and RICH-IRT (tracking planes, IRT configuration) depends on the
+geometry. Phase 2 wired these in deferred sections, callbacks that ran while JANA generated
+factories. Now the geometry is loaded before the wiring, when it is first used, and the wiring
+is plain Python:
+
+```python
+if app.geometry.constant_int("EcalEndcapP_Homogeneous_ScFi") == 2:
+    app.add(calorimetry.CalorimeterHitDigi, "EcalEndcapPRawHits", ...)
+```
+
+* `app.geometry` (`eicrecon.geometry.Geometry`) offers `constant_int`, `constant_double` and
+  `readout_segmentation_type`, and a `handle` for the C++ helpers that compute config values
+  from the geometry (`pid.track_propagation_configs(app.geometry.handle)`,
+  `pid.rich_configs(app.geometry.handle, rich)`).
+* Its first use creates the JApplication and provides the log and DD4hep services to it, which
+  load the geometry; the `log` and `dd4hep` plugins (which only provide these services) are
+  then not loaded. The services are initialized without `JApplication::GetService`, which warns
+  before `Initialize()`.
+* `app.parameter(key, default, description)` registers a parameter of the wiring with JANA (for
+  `-c`, `-P` and config files) and returns its value, e.g. `MPGD:SiFactoryPattern`.
+* Every node is in the graph before JANA starts, so `--check` and `--dump-graph` show them all;
+  they now load the geometry too. Tests and graph checks without a detector use
+  `Application(geometry=FakeGeometry({...}))`.
+* The config file (`-l`) and plugin paths are given to `Application()`, since the JApplication
+  may be created while the graph is wired.

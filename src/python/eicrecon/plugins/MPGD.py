@@ -4,7 +4,7 @@
 The barrel MPGDs are digitized either as pixels (SiliconTrackerDigi) or as 2D strips
 (MPGDTrackerDigi), depending on the geometry (constants <name>_2DStrip) or on the parameter
 MPGD:SiFactoryPattern (hexadecimal: bit 0 InnerMPGDBarrel, bit 1 MPGDOuterBarrel; a set bit
-selects pixel digitization). That choice is a deferred section; the endcaps are static.
+selects pixel digitization). The endcaps do not depend on the geometry.
 
 Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 """
@@ -21,12 +21,12 @@ MPGD_NAMES = ["InnerMPGDBarrel", "MPGDOuterBarrel"]
 def configure(app, plugin=PLUGIN):
     mpgdTimeResolution = 20 * eu.ns
 
-    def barrel(graph):
+    def barrel():
         pattern = 0x3  # full-scale SiliconTrackerDigi
         for i, name in enumerate(MPGD_NAMES):
-            if graph.constant_int(name + "_2DStrip") == 1:
+            if app.geometry.constant_int(name + "_2DStrip") == 1:
                 pattern &= ~(1 << i)
-        pattern_str = graph.parameter(
+        pattern_str = app.parameter(
             "MPGD:SiFactoryPattern",
             "",
             'Hexadecimal Pattern of MPGDs digitized via "SiliconTrackerDigi"',
@@ -42,13 +42,13 @@ def configure(app, plugin=PLUGIN):
 
         def strip_resolution(phi_z):
             name = ["MMumResolutionPhi", "MMumResolutionZ"][phi_z]
-            value = graph.constant_double(name)
+            value = app.geometry.constant_double(name)
             return 150 * u.um if value is None else value
 
         def strip_numbers(readout, names):
             numbers = []
             for name in names:
-                n = graph.constant_int(name)
+                n = app.geometry.constant_int(name)
                 if n is None:
                     raise ValueError(
                         f'MPGD "{readout}": Error retrieving #channels from XML: '
@@ -59,7 +59,7 @@ def configure(app, plugin=PLUGIN):
 
         # "MPGDBarrel" (CyMBaL)
         if pattern & 0x1:
-            graph.add(
+            app.add(
                 digi.SiliconTrackerDigi,
                 "MPGDBarrelRawHits",
                 ["EventHeader", "MPGDBarrelHits"],
@@ -67,7 +67,7 @@ def configure(app, plugin=PLUGIN):
                 threshold=100 * u.eV,
                 timeResolution=mpgdTimeResolution,
             )
-            graph.add(
+            app.add(
                 tracking.TrackerHitReconstruction,
                 "MPGDBarrelRecHits",
                 ["MPGDBarrelRawHits"],
@@ -76,7 +76,7 @@ def configure(app, plugin=PLUGIN):
             )
         else:
             resolutions = [strip_resolution(0), strip_resolution(1)]
-            graph.add(
+            app.add(
                 digi.MPGDTrackerDigi,
                 "MPGDBarrelRawHits",
                 ["EventHeader", "MPGDBarrelHits"],
@@ -89,7 +89,7 @@ def configure(app, plugin=PLUGIN):
                 stripResolutions=resolutions,
                 hasDeadZone=True,
             )
-            graph.add(
+            app.add(
                 tracking.MPGDHitReconstruction,
                 "MPGDBarrelRecHits",
                 ["MPGDBarrelRawHits"],
@@ -101,7 +101,7 @@ def configure(app, plugin=PLUGIN):
 
         # "OuterMPGDBarrel"
         if pattern & 0x2:
-            graph.add(
+            app.add(
                 digi.SiliconTrackerDigi,
                 "OuterMPGDBarrelRawHits",
                 ["EventHeader", "OuterMPGDBarrelHits"],
@@ -113,7 +113,7 @@ def configure(app, plugin=PLUGIN):
                 threshold=100 * u.eV,
                 timeResolution=mpgdTimeResolution,
             )
-            graph.add(
+            app.add(
                 tracking.TrackerHitReconstruction,
                 "OuterMPGDBarrelRecHits",
                 ["OuterMPGDBarrelRawHits"],
@@ -122,7 +122,7 @@ def configure(app, plugin=PLUGIN):
             )
         else:
             n = strip_numbers("OuterMPGDBarrelHits", ["MPGDOuterBarrelnStrips"])[0]
-            graph.add(
+            app.add(
                 digi.MPGDTrackerDigi,
                 "OuterMPGDBarrelRawHits",
                 ["EventHeader", "OuterMPGDBarrelHits"],
@@ -139,7 +139,7 @@ def configure(app, plugin=PLUGIN):
                 stripResolutions=[150 * u.um, 150 * u.um],
                 hasDeadZone=False,
             )
-            graph.add(
+            app.add(
                 tracking.MPGDHitReconstruction,
                 "OuterMPGDBarrelRecHits",
                 ["OuterMPGDBarrelRawHits"],
@@ -150,7 +150,7 @@ def configure(app, plugin=PLUGIN):
             )
 
     with app.plugin(plugin):
-        app.deferred(barrel)
+        barrel()
 
         # "BackwardMPGDEndcap" and "ForwardMPGDEndcap"
         for name in ["BackwardMPGDEndcap", "ForwardMPGDEndcap"]:

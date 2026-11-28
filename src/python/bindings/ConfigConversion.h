@@ -44,6 +44,10 @@
 #endif
 
 class JApplication;
+class Log_service;
+namespace dd4hep {
+class Detector;
+}
 
 namespace eicrecon::python {
 
@@ -57,10 +61,14 @@ struct __attribute__((visibility("default"))) CppFunction {
   std::shared_ptr<void> function; // points to a std::function<...> of type type_name
 };
 
-/// The JApplication of a running job, handed to helpers in the binding modules (e.g. to query
-/// services from a deferred graph section). Bound in eicrecon._core as an opaque type.
+/// The JApplication of a job and its geometry (loaded before the graph is wired), handed to C++
+/// helpers in the binding modules that compute config values from the geometry. Bound in
+/// eicrecon._core as an opaque type; a default-constructed handle has no geometry, and the
+/// helpers then behave as if the detector were absent.
 struct __attribute__((visibility("default"))) AppHandle {
-  JApplication* app = nullptr;
+  JApplication* app                = nullptr;
+  const dd4hep::Detector* detector = nullptr;
+  Log_service* log                 = nullptr;
 };
 
 /// Wrap a C++ callable for use as a config value of type Fn (a std::function)

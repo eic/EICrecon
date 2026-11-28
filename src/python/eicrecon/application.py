@@ -4,8 +4,8 @@
 
 The graph is plain Python data until :meth:`Application.run`: nodes are recorded and checked
 (config field names and types, input/output counts, duplicate outputs, dangling inputs, edge
-types) at configure time, and only then is a JApplication created and the factories handed
-to JANA.
+types) at configure time, and only then are the factories handed to JANA. Wiring that depends on
+the detector asks ``app.geometry``, which loads the geometry first (see eicrecon.geometry).
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from . import _core
+from .geometry import Geometry
 
 
 class GraphError(Exception):
@@ -65,17 +66,54 @@ def _expand(slots, names, what, prefix):
 class Application:
     """An EICrecon job: parameters, C++ plugins (services, sources, writers) and factories."""
 
-    def __init__(self, params: dict | None = None, event_sources: Iterable[str] = ()):
+    def __init__(
+        self,
+        params: dict | None = None,
+        event_sources: Iterable[str] = (),
+        load_config_file: str = "",
+        plugin_paths: Iterable[str] = (),
+        geometry=None,
+    ):
         self.params: dict[str, str] = {k: str(v) for k, v in (params or {}).items()}
         self.event_sources: list[str] = list(event_sources)
+        self.load_config_file = load_config_file
+        self.plugin_paths: list[str] = list(plugin_paths)
         self.plugins: list[str] = []
         # The graph. Nodes may be removed or replaced in place after add(); everything derived
         # from them (e.g. which node produces a collection) is recomputed when used.
         self.nodes: list[Node] = []
-        self.deferred_sections: list[tuple] = []
         self._plugin: str | None = None
+        self._core: _core.Application | None = None
+        self._geometry = geometry  # loaded on first use, unless given (e.g. a FakeGeometry)
         self._signatures: dict[str, dict] = {}
         self._defaults: dict[str, dict] = {}
+
+    # -- geometry and parameters -------------------------------------------------------------
+    def _core_app(self) -> _core.Application:
+        """The JApplication of this job, created on first use"""
+        if self._core is None:
+            self._core = _core.Application(
+                self.params, self.event_sources, self.load_config_file, self.plugin_paths
+            )
+        return self._core
+
+    @property
+    def geometry(self):
+        """The detector geometry (eicrecon.geometry.Geometry), loaded on first use.
+
+        Loading it provides the log and DD4hep services to the job, so the 'log' and 'dd4hep'
+        plugins are then not loaded."""
+        if self._geometry is None:
+            self._geometry = Geometry(self._core_app())
+        return self._geometry
+
+    def parameter(self, key: str, default: str, description: str = "") -> str:
+        """A string parameter of the wiring: registered with JANA (listed by -c, overridable with
+        -P or a config file) with `default`, and its value returned."""
+        if self._core is None and self._geometry is not None:
+            # no JApplication (e.g. a FakeGeometry): -P values only
+            return self.params.get(key, default)
+        return self._core_app().default_parameter(key, default, description)
 
     # -- plugins ---------------------------------------------------------------------------
     def add_plugin(self, name: str) -> None:
@@ -124,18 +162,6 @@ class Application:
         node = self._make_node(self._plugin, ftype, tag, inputs, outputs, config)
         self._register(node)
         return node
-
-    def deferred(self, function) -> None:
-        """Add a graph section that needs services, such as geometry constants.
-
-        `function(graph)` runs while JANA generates factories (inside JApplication::Initialize),
-        with a DeferredGraph that offers add() as well as geometry and parameter queries. Use it
-        only for decisions that depend on the geometry: its nodes are checked when it runs, not
-        when the graph is configured.
-        """
-        if self._plugin is None:
-            raise GraphError("add deferred sections inside 'with app.plugin(name):'")
-        self.deferred_sections.append((self._plugin, function))
 
     def _make_node(self, plugin, ftype, tag, inputs, outputs, config) -> Node:
         node = Node(plugin, tag, ftype, list(inputs), list(outputs), dict(config))
@@ -228,8 +254,17 @@ class Application:
     def build(
         self, load_config_file: str = "", plugin_paths: Iterable[str] = ()
     ) -> _core.Application:
-        """Create the JApplication and hand it the plugins and factories."""
+        """Hand the plugins and factories to the JApplication (created now, unless loading the
+        geometry already created it)."""
         self.check()
+        if load_config_file or plugin_paths:
+            if self._core is not None:
+                raise GraphError(
+                    "load_config_file and plugin_paths must be given to Application() when the "
+                    "wiring uses the geometry"
+                )
+            self.load_config_file = load_config_file or self.load_config_file
+            self.plugin_paths += list(plugin_paths)
         params = dict(self.params)
         # Defaults of the eicrecon executable, unless set with -P
         params.setdefault("jana:timeout", "180")
@@ -237,8 +272,15 @@ class Application:
         plugins = list(self.plugins)
         if params.get("plugins"):
             plugins += [p for p in params["plugins"].split(",") if p and p not in plugins]
+        if isinstance(self._geometry, Geometry):
+            # their services were provided when the geometry was loaded
+            plugins = [p for p in plugins if p not in ("log", "dd4hep")]
         params["plugins"] = ",".join(plugins)
-        core = _core.Application(params, self.event_sources, load_config_file, list(plugin_paths))
+        core = self._core_app()
+        # The parameters as they are now (the wiring may have changed them since the JApplication
+        # was created); command line values take precedence over a config file, as in eicrecon
+        for key, value in params.items():
+            core.set_parameter(key, value)
         # Defaults of the eicrecon executable, unless set on the command line or in a config file
         core.set_default_parameter("jana:timeout", "180")
         core.set_default_parameter("jana:warmup_timeout", "180")
@@ -251,14 +293,16 @@ class Application:
             core.add_factory(
                 node.type, node.plugin, node.tag, node.inputs, node.outputs, node.config
             )
-        # Deferred sections add their nodes to a per-build copy of the graph: duplicate outputs
-        # are still detected, and the graph itself stays unchanged for later builds
-        built = list(self.nodes)
-        for plugin, function in self.deferred_sections:
-            if plugin in ignored:
-                continue
-            core.add_deferred(plugin, _DeferredRunner(self, built, plugin, function))
         return core
+
+    def _close(self) -> None:
+        """Close the JApplication; a later build creates a new one (and loads the geometry
+        again, which DD4hep does not support within one process)"""
+        if self._core is not None:
+            self._core.close()
+            self._core = None
+        if isinstance(self._geometry, Geometry):
+            self._geometry = None
 
     def capture_wiring(
         self, load_config_file: str = "", plugin_paths: Iterable[str] = ()
@@ -276,7 +320,7 @@ class Application:
         finally:
             capture.stop()
             records = capture.records()
-            core.close()
+            self._close()
         return sorted(records, key=lambda r: (r["plugin"], r["tag"]))
 
     def run(
@@ -318,7 +362,7 @@ class Application:
                 core.set_default_parameter("jana:parameter_strictness", "2")
             return core.execute(mode, dump_config_file)
         finally:
-            core.close()
+            self._close()
 
 
 def print_table(header, rows, max_width=None):
@@ -342,42 +386,3 @@ def print_table(header, rows, max_width=None):
     print("-+-".join("-" * w for w in widths))
     for r in rows:
         print(line(r))
-
-
-class _DeferredRunner:
-    """Called by PyDeferredGenerator with a _core.DeferredContext"""
-
-    def __init__(self, app, nodes, plugin, function):
-        self.app, self.nodes, self.plugin, self.function = app, nodes, plugin, function
-
-    def __call__(self, ctx):
-        self.function(DeferredGraph(self.app, self.nodes, self.plugin, ctx))
-
-
-class DeferredGraph:
-    """What a deferred graph section sees: add() with the usual checks, plus services."""
-
-    def __init__(self, app, nodes, plugin, ctx):
-        self._app, self._nodes, self.plugin, self.ctx = app, nodes, plugin, ctx
-
-    def add(self, ftype, tag: str, inputs: list[str], outputs: list[str], **config) -> Node:
-        node = self._app._make_node(self.plugin, ftype, tag, inputs, outputs, config)
-        self._app._register(node, self._nodes)
-        self.ctx.add_factory(ftype, tag, node.inputs, node.outputs, node.config)
-        return node
-
-    def constant_int(self, name):
-        """Integer constant from the geometry, or None"""
-        return self.ctx.constant_int(name)
-
-    def constant_double(self, name):
-        """Floating-point constant from the geometry (dd4hep units), or None"""
-        return self.ctx.constant_double(name)
-
-    def readout_segmentation_type(self, readout):
-        """Segmentation type name of a readout, or None"""
-        return self.ctx.readout_segmentation_type(readout)
-
-    def parameter(self, key, default, description=""):
-        """Register a string parameter with a default (overridable with -P) and return it"""
-        return self.ctx.parameter(key, default, description)

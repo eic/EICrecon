@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 """FEMC wiring, converted from the former C++ InitPlugin;
-the geometry-dependent digitization is a deferred section, written by hand.
+the digitization, which depends on the geometry (app.geometry), is written by hand.
 
 Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 """
@@ -28,9 +28,9 @@ def configure(app, plugin=PLUGIN):
 
     with app.plugin(plugin):
         # The digitization depends on the calorimeter model in the geometry
-        def digitization(graph):
+        def digitization():
             # EcalEndcapP_Homogeneous_ScFi: <= 1 homogeneous, 2 ScFi; absent: legacy homogeneous
-            flag = graph.constant_int("EcalEndcapP_Homogeneous_ScFi") or 0
+            flag = app.geometry.constant_int("EcalEndcapP_Homogeneous_ScFi") or 0
             common = dict(
                 tRes=0.0,
                 threshold=0.0,  # 15 MeV threshold for a single tower is applied on ADC at reco
@@ -64,7 +64,7 @@ def configure(app, plugin=PLUGIN):
                 )
             else:
                 return
-            graph.add(
+            app.add(
                 calorimetry.CalorimeterHitDigi,
                 "EcalEndcapPRawHits",
                 ["EventHeader", "EcalEndcapPHits"],
@@ -72,7 +72,7 @@ def configure(app, plugin=PLUGIN):
                 **config,
             )
 
-        app.deferred(digitization)
+        digitization()
         app.add(
             calorimetry.CalorimeterHitReco,
             "EcalEndcapPRecHits",

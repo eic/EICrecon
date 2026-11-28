@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 """FHCAL wiring, converted from the former C++ InitPlugin;
-the geometry-dependent insert clustering is a deferred section, written by hand.
+the insert clustering, which depends on the geometry (app.geometry), is written by hand.
 
 Values use dd4hep units (u, as in the C++ wiring) or edm4eic units (eu).
 """
@@ -72,11 +72,11 @@ def configure(app, plugin=PLUGIN):
         )
 
         # Clustering of the insert: the scheme depends on the readout segmentation
-        def insert_clustering(graph):
-            segmentation = graph.readout_segmentation_type("HcalEndcapPInsertHits")
+        def insert_clustering():
+            segmentation = app.geometry.readout_segmentation_type("HcalEndcapPInsertHits")
             if segmentation == "NoSegmentation":
                 # new insert design with physical tiles
-                graph.add(
+                app.add(
                     calorimetry.CalorimeterIslandCluster,
                     "HcalEndcapPInsertImagingProtoClusters",
                     ["HcalEndcapPInsertRecHits"],
@@ -89,7 +89,7 @@ def configure(app, plugin=PLUGIN):
                 )
             else:
                 # previous scheme (also when the insert readout is unavailable)
-                graph.add(
+                app.add(
                     calorimetry.HEXPLIT,
                     "HcalEndcapPInsertSubcellHits",
                     ["HcalEndcapPInsertRecHits"],
@@ -98,7 +98,7 @@ def configure(app, plugin=PLUGIN):
                     Emin_in_MIPs=0.5,
                 )
                 cell = "max(HcalEndcapPInsertCellSizeLGRight, HcalEndcapPInsertCellSizeLGLeft)"
-                graph.add(
+                app.add(
                     calorimetry.ImagingTopoCluster,
                     "HcalEndcapPInsertImagingProtoClusters",
                     ["HcalEndcapPInsertSubcellHits"],
@@ -114,7 +114,7 @@ def configure(app, plugin=PLUGIN):
                     minClusterNhits=100,
                 )
 
-        app.deferred(insert_clustering)
+        insert_clustering()
         app.add(
             calorimetry.CalorimeterClusterRecoCoG,
             "HcalEndcapPInsertTruthClustersWithoutShapes",
