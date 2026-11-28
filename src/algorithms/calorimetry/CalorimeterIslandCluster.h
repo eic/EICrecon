@@ -117,8 +117,8 @@ private:
   }
 
   // split a group of hits according to the local maxima
-  void split_group(const edm4eic::CalorimeterHitCollection& hits, std::list<std::size_t>& group,
-                   const std::vector<std::size_t>& maxima,
+  void split_group(const edm4eic::CalorimeterHitCollection& hits,
+                   const std::list<std::size_t>& group, const std::vector<std::size_t>& maxima,
                    edm4eic::ProtoClusterCollection* protoClusters) const;
 };
 

@@ -277,7 +277,7 @@ void CalorimeterIslandCluster::process(const CalorimeterIslandCluster::Input& in
     idx = indices.erase(idx); // takes role of idx++
   }
 
-  for (auto& group : groups) {
+  for (const auto& group : groups) {
     if (group.empty()) {
       continue;
     }
@@ -340,7 +340,7 @@ CalorimeterIslandCluster::find_maxima(const edm4eic::CalorimeterHitCollection& h
 // split a group of hits according to the local maxima
 //TODO: confirm protoclustering without protoclustercollection
 void CalorimeterIslandCluster::split_group(const edm4eic::CalorimeterHitCollection& hits,
-                                           std::list<std::size_t>& group,
+                                           const std::list<std::size_t>& group,
                                            const std::vector<std::size_t>& maxima,
                                            edm4eic::ProtoClusterCollection* protoClusters) const {
   // special cases
