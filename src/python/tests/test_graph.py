@@ -218,6 +218,57 @@ check(
     external[:10],
 )
 
+# --- typed config values ---------------------------------------------------------------------
+from eicrecon.factories import digi, meta, tracking  # noqa: E402
+from eicrecon.wiring import compare_wiring  # noqa: E402
+
+surface = tracking.CylinderSurfaceConfig(id="BarrelDIRC_ID", rmin="DIRC_rmin")
+check(
+    "typed config value repr",
+    repr(surface) == "CylinderSurfaceConfig(id='BarrelDIRC_ID', rmin='DIRC_rmin')",
+    repr(surface),
+)
+ok, msg = raises(lambda: tracking.CylinderSurfaceConfig(rmn="x"), TypeError, "did you mean 'rmin'")
+check("typed config value checks field names", ok, msg)
+app = Application()
+with app.plugin("T"):
+    app.add(
+        tracking.TrackPropagation,
+        "Proj",
+        ["Tracks", "States", "ActsTracks"],
+        ["Proj"],
+        target_surfaces=[surface, tracking.DiscSurfaceConfig(id="EcalEndcapN_ID")],
+    )
+    # a struct that is not a variant alternative also accepts its own "type" tag
+    app.add(
+        digi.CALOROCDigitization,
+        "Calo",
+        ["Pulses"],
+        ["CaloHits", "CaloPulses"],
+        caloroc=digi.CalorimeterCALOROCReadoutConfig(dyRangeLowGainADC=2500.0),
+    )
+    # numbers for string fields (expressions such as sampFrac) are written exactly
+    app.add(calo.CalorimeterHitReco, "Rec", ["Raw"], ["Rec"], sampFrac=0.998)
+check("typed config values are accepted", len(app.nodes) == 3)
+
+split = meta.GeometrySplit_TrackerHit([[1, 0]], "TaggerTrackerHits", ["module", "layer"])
+check(
+    "split functions describe how they were made",
+    split.exact and split.description.startswith("GeometrySplit_TrackerHit([[1, 0]]"),
+    split.description,
+)
+
+
+def wiring(description):
+    function = {"cpp_function": "F", "description": description, "exact": True}
+    return [{"plugin": "P", "tag": "T", "config": {"function": function}}]
+
+
+unverified = []
+check("equal exact functions", compare_wiring(wiring("S([1])"), wiring("S([1])"), unverified) == [])
+check("exact functions are verified", unverified == [], unverified)
+check("different exact functions", compare_wiring(wiring("S([1])"), wiring("S([2])")) != [])
+
 # --- command line ---------------------------------------------------------------------------
 o = parse_args(["-Pnthreads=4", "-Pnthreads=8", "-l", "my.config", "-d", "-L", "in.root"])
 check("first -P wins (as in eicrecon)", o.params == {"nthreads": "4"}, o.params)

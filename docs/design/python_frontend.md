@@ -609,3 +609,33 @@ if app.geometry.constant_int("EcalEndcapP_Homogeneous_ScFi") == 2:
   `Application(geometry=FakeGeometry({...}))`.
 * The config file (`-l`) and plugin paths are given to `Application()`, since the JApplication
   may be created while the graph is wired.
+
+### 6.2 Typed config values
+
+Config fields that are C++ structs (nested configs, containers of structs, variants of structs)
+took plain dicts, with a `"type"` key for variant alternatives. Now each factory module offers a
+class per struct type in the configs of its factories (`eicrecon.config`), made from the C++
+reflection of the struct and its defaults:
+
+```python
+target_surfaces=[
+    tracking.CylinderSurfaceConfig(id="BarrelDIRC_ID", rmin="DIRC_rmin", ...),
+    tracking.DiscSurfaceConfig(id="EcalEndcapN_ID", zmin="EcalEndcapN_zmin", ...),
+]
+```
+
+* Field names are checked when the value is made, with suggestions for typos; fields left out
+  keep the C++ defaults; the value carries its struct name, so variants need no `"type"` key.
+  A typed value is a dict, so the conversion to C++ is unchanged, and plain dicts still work.
+* The classes: `tracking.CylinderSurfaceConfig`, `tracking.DiscSurfaceConfig`,
+  `tracking.SurfaceCuts`, `tracking.MeasurementSelectorCuts`,
+  `digi.CalorimeterCALOROCReadoutConfig`, `pid.RadiatorConfig`, `fardetectors.MatrixConfig`
+  and `fardetectors.PolynomialMatrixConfig`.
+* Split functions say how they were made: `meta.GeometrySplit_TrackerHit(...)` and the other
+  split helpers record their call with its arguments as an exact description, which the wiring
+  capture keeps. Wiring comparisons check these functions instead of reporting them as
+  unverified; only functions computed from the geometry (track point cuts) stay unverified.
+* Numbers are accepted for string fields that hold expressions (e.g. `sampFrac=0.998`,
+  `corrMeanScale=1.0 / sampFrac`), written exactly as `repr()` (shortest round trip), which is
+  also what `std::format("{}", value)` writes.
+* Enums remain integers: their names are not available through Boost.PFR.
