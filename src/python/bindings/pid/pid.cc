@@ -7,6 +7,7 @@
 
 #include <DD4hep/DetElement.h>
 #include <DD4hep/Detector.h>
+#include <boost/pfr/core.hpp>
 #include <pybind11/pybind11.h>
 #include <functional>
 #include <gsl/pointers>
