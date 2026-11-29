@@ -96,7 +96,7 @@ void InclusiveKinematicsESigma::process(const InclusiveKinematicsESigma::Input& 
   const auto Q2_esig = Q2_e;
   const auto x_esig  = x_sig;
   const auto y_esig  = Q2_esig / (4. * ei.energy() * pi.energy() *
-                                 x_esig); //equivalent to (2*ei.energy() / sigma_tot)*y_sig
+                                  x_esig); //equivalent to (2*ei.energy() / sigma_tot)*y_sig
   const auto nu_esig = Q2_esig / (2. * pi.M() * x_esig);
   const auto W_esig  = sqrt(pi.M2() + 2 * pi.M() * nu_esig - Q2_esig);
   auto kin           = out_kinematics->create(x_esig, Q2_esig, W_esig, y_esig, nu_esig);
