@@ -1451,7 +1451,7 @@ jobs:
                 exit 1
               fi
             }
-    - name: Report and annotate perf profile
+    - name: Report perf profile
       # dwarf unwinding is done at report time, for every report
       timeout-minutes: 60
       uses: eic/run-cvmfs-osg-eic-shell@main
@@ -1464,8 +1464,6 @@ jobs:
           $P report -i perf.data --stdio --no-children --sort dso --percent-limit 0.1 -g none > ${{ env.prefix }}.dso.txt
           $P report -i perf.data --stdio --no-children --sort dso,sym --percent-limit 0.1 -g none > ${{ env.prefix }}.self.txt
           $P report -i perf.data --stdio --children --sort dso,sym --percent-limit 1 -g none > ${{ env.prefix }}.children.txt
-          # assembly interleaved with source lines, for every symbol above 0.5% self time
-          $P annotate -i perf.data --stdio --source --percent-limit 0.5 > ${{ env.prefix }}.annotate.txt
           # samples with stacks, loadable in https://profiler.firefox.com or https://www.speedscope.app
           $P script -i perf.data | gzip > ${{ env.prefix }}.perf-script.txt.gz
           # self and inclusive time per JANA factory
@@ -1480,6 +1478,18 @@ jobs:
         platform-release: "${{ env.platform }}:${{ env.release }}"
         run: |
           perf-root/perf report -i perf.data --stdio --no-children --sort srcline --percent-limit 0.1 -g none > ${{ env.prefix }}.srcline.txt
+    - name: Annotate hot symbols
+      # perf annotate has segfaulted partway through (with --source); keep it last
+      # and non-fatal so that it cannot prevent the other reports
+      continue-on-error: true
+      timeout-minutes: 30
+      uses: eic/run-cvmfs-osg-eic-shell@main
+      with:
+        organization: "${{ env.organization }}"
+        platform-release: "${{ env.platform }}:${{ env.release }}"
+        run: |
+          # disassembly with per-instruction sample percentages, for every symbol above 0.5% self time
+          perf-root/perf annotate -i perf.data --stdio --percent-limit 0.5 > ${{ env.prefix }}.annotate.txt
     - name: Post profile summary
       if: always()
       run: |
