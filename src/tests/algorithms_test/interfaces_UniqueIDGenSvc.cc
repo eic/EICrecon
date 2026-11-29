@@ -19,10 +19,10 @@ TEST_CASE("UniqueIDGenSvc: string hash matches libstdc++ std::hash", "[UniqueIDG
     std::uint64_t hash;
   };
   constexpr Case cases[] = {
-      {"", 0x553e93901e462a6eULL},
-      {"a", 0x454ddee488c1ed6bULL},
-      {"abcdefgh", 0x783db3e38db898bbULL},
-      {"SiliconTrackerDigi", 0x1fac395f9b56b709ULL},
+      {.str = "", .hash = 0x553e93901e462a6eULL},
+      {.str = "a", .hash = 0x454ddee488c1ed6bULL},
+      {.str = "abcdefgh", .hash = 0x783db3e38db898bbULL},
+      {.str = "SiliconTrackerDigi", .hash = 0x1fac395f9b56b709ULL},
   };
   for (const auto& [str, hash] : cases) {
     CHECK(algorithms::detail::hash_string(str) == hash);
@@ -46,10 +46,13 @@ TEST_CASE("UniqueIDGenSvc: IDs are identical on all platforms", "[UniqueIDGenSvc
       std::uint64_t id;
     };
     constexpr Case cases[] = {
-        {0ULL, 0U, "test", 0x4245a9a76782e9bdULL},
-        {1ULL, 0U, "test", 0xe9de2577f2c7d5e2ULL},
-        {42ULL, 7U, "SiliconTrackerDigi", 0xaea710c2a77830eeULL},
-        {123456789ULL, 4321U, "EcalBarrelScFiRawHits", 0xc8bd9884b8142f74ULL},
+        {.evt = 0ULL, .run = 0U, .name = "test", .id = 0x4245a9a76782e9bdULL},
+        {.evt = 1ULL, .run = 0U, .name = "test", .id = 0xe9de2577f2c7d5e2ULL},
+        {.evt = 42ULL, .run = 7U, .name = "SiliconTrackerDigi", .id = 0xaea710c2a77830eeULL},
+        {.evt  = 123456789ULL,
+         .run  = 4321U,
+         .name = "EcalBarrelScFiRawHits",
+         .id   = 0xc8bd9884b8142f74ULL},
     };
     for (const auto& [evt, run, name, id] : cases) {
       CHECK(svc.getUniqueID(evt, run, name) == id);
