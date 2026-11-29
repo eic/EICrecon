@@ -1384,6 +1384,8 @@ jobs:
       run: |
         sudo sysctl -w kernel.perf_event_paranoid=1
         sudo sysctl -w kernel.kptr_restrict=0
+        # larger per-CPU ring buffer for dwarf stack dumps (unprivileged limit is 516 kB)
+        sudo sysctl -w kernel.perf_event_mlock_kb=65536
     - uses: cvmfs-contrib/github-action-cvmfs@v5
     - name: Fetch perf into workspace
       uses: eic/run-cvmfs-osg-eic-shell@main
@@ -1425,7 +1427,11 @@ jobs:
           rm -f perf.ctl perf.ack
           mkfifo perf.ctl perf.ack
           # cpu-clock: hosted runners do not expose hardware PMU counters
-          perf-root/perf record -e cpu-clock -F 999 --call-graph=fp -o perf.data \
+          # dwarf: ROOT, Acts, DD4hep, IRT, fastjet and libc lack frame pointers, so
+          # fp unwinding reached a factory Process() frame for only ~16% of samples.
+          # Each sample copies 32 kB of user stack (deep nested factory calls), so the
+          # rate is lowered to keep perf.data at a few hundred MB.
+          perf-root/perf record -e cpu-clock -F 199 --call-graph=dwarf,32768 -m 16M -o perf.data \
             --delay=-1 --control=fifo:perf.ctl,perf.ack -- \
             stdbuf -oL -eL $PWD/install/bin/eicrecon ${{ env.JANA_OPTIONS }} \
               -Ppodio:output_file=${{ env.prefix }}.edm4eic.root \
@@ -1446,6 +1452,8 @@ jobs:
               fi
             }
     - name: Report and annotate perf profile
+      # dwarf unwinding is done at report time, for every report
+      timeout-minutes: 60
       uses: eic/run-cvmfs-osg-eic-shell@main
       with:
         organization: "${{ env.organization }}"
