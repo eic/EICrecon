@@ -1455,11 +1455,12 @@ jobs:
     - uses: actions/github-script@v6
       id: truncate_pipeline_name
       with:
+        result-encoding: string
         script: |
           const name = process.env.PIPELINE_NAME;
           return name ? name.substring(0, 255) : ''
-        env:
-          PIPELINE_NAME: '${{ github.repository }}: ${{ github.event.pull_request.title || github.ref_name }}'
+      env:
+        PIPELINE_NAME: '${{ github.repository }}: ${{ github.event.pull_request.title || github.ref_name }}'
     - uses: eic/trigger-gitlab-ci@v3
       id: trigger
       with:
