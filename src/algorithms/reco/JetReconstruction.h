@@ -8,6 +8,7 @@
 #include <edm4hep/EventHeaderCollection.h>
 #include <fastjet/AreaDefinition.hh>
 #include <fastjet/JetDefinition.hh>
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <string>
@@ -53,6 +54,11 @@ private:
   std::unique_ptr<fastjet::JetDefinition> m_jet_def;
   std::unique_ptr<fastjet::AreaDefinition> m_area_def;
   std::unique_ptr<fastjet::JetDefinition::Plugin> m_jet_plugin;
+
+  // explicit ghosts in Centauro's etabar plane (areaType "centauro_active_area")
+  bool m_centauro_area{false};
+  std::size_t m_centauro_n_ghosts{0};
+  double m_centauro_ghost_area{0.0};
 
   // maps of user input onto fastjet options
   std::map<std::string, fastjet::JetAlgorithm> m_mapJetAlgo = {
