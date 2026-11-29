@@ -9,7 +9,6 @@
 #include <DD4hep/Readout.h>
 #include <DD4hep/Segmentations.h>
 #include <DD4hep/Shapes.h>
-#include <DD4hep/VolumeManager.h>
 #include <DD4hep/Volumes.h>
 #include <DD4hep/detail/DetectorInterna.h>
 #include <DD4hep/detail/SegmentationsInterna.h>
@@ -243,11 +242,10 @@ public:
 
     detector->endDocument();
 
-    // NONE flag avoids auto-scanning; addSubdetector passes the correct Readout.
-    dd4hep::VolumeManager vm(*detector, "tracking", detector->world(), dd4hep::Readout(),
-                             dd4hep::VolumeManager::NONE);
-    vm.addSubdetector(det, readoutMPGD);
-    vm.addSubdetector(caloroc_det, readoutCALOROC);
+    // No standalone dd4hep::VolumeManager is created here: a VolumeManager handle does not
+    // own its object and is not registered with the Detector, so it would only leak.
+    // Detector::volumeManager() is populated by the DD4hepVolumeManager plugin when GeoSvc
+    // constructs its CellIDPositionConverter (VolumeManager::getVolumeManager).
 
     m_detector = std::move(detector);
 
