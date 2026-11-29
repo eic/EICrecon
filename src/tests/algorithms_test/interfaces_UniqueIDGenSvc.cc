@@ -5,10 +5,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <set>
 #include <string_view>
 #include <type_traits>
+#include <version>
 
 using algorithms::UniqueIDGenSvc;
 
