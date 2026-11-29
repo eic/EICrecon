@@ -242,10 +242,10 @@ public:
 
     detector->endDocument();
 
-    // No standalone dd4hep::VolumeManager is created here: a VolumeManager handle does not
-    // own its object and is not registered with the Detector, so it would only leak.
-    // Detector::volumeManager() is populated by the DD4hepVolumeManager plugin when GeoSvc
-    // constructs its CellIDPositionConverter (VolumeManager::getVolumeManager).
+    // Do not create a standalone dd4hep::VolumeManager in this test.
+    // A VolumeManager handle does not own its underlying object; if it is not registered
+    // with the Detector it can leak. Rely on the Detector-owned volumeManager() that is
+    // set up during geometry/service initialization instead.
 
     m_detector = std::move(detector);
 
