@@ -60,18 +60,17 @@ void InclusiveKinematicsElectron::process(const InclusiveKinematicsElectron::Inp
   }
 
   // DIS kinematics calculations
-  static const auto m_proton = m_particleSvc.particle(2212).mass;
-  const auto ef              = electrons.front();
-  const auto q               = ei - ef;
-  const auto q_dot_pi        = q.Dot(pi);
-  const auto Q2              = -q.Dot(q);
-  const auto y               = q_dot_pi / ei.Dot(pi);
+  const auto ef       = electrons.front();
+  const auto q        = ei - ef;
+  const auto q_dot_pi = q.Dot(pi);
+  const auto Q2       = -q.Dot(q);
+  const auto y        = q_dot_pi / ei.Dot(pi);
   if (y <= 0 || y >= 1) {
     // Unphysical y (e.g. from scattered electron energy resolution at low y)
     debug("Event with y = {} outside (0,1) skipped", y);
     return;
   }
-  const auto nu = q_dot_pi / m_proton;
+  const auto nu = q_dot_pi / pi.M();
   const auto x  = Q2 / (2. * q_dot_pi);
   if (x <= 0 || x >= 1) {
     // Unphysical x, would result in W^2 < M^2 (or W^2 < 0)

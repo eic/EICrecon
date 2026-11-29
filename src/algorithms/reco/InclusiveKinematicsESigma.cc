@@ -93,14 +93,13 @@ void InclusiveKinematicsESigma::process(const InclusiveKinematicsESigma::Input& 
     return;
   }
 
-  static const auto m_proton = m_particleSvc.particle(2212).mass;
-  const auto Q2_esig         = Q2_e;
-  const auto x_esig          = x_sig;
-  const auto y_esig          = Q2_esig / (4. * ei.energy() * pi.energy() *
-                                          x_esig); //equivalent to (2*ei.energy() / sigma_tot)*y_sig
-  const auto nu_esig         = Q2_esig / (2. * m_proton * x_esig);
-  const auto W_esig          = sqrt(pi.M2() + 2 * m_proton * nu_esig - Q2_esig);
-  auto kin                   = out_kinematics->create(x_esig, Q2_esig, W_esig, y_esig, nu_esig);
+  const auto Q2_esig = Q2_e;
+  const auto x_esig  = x_sig;
+  const auto y_esig  = Q2_esig / (4. * ei.energy() * pi.energy() *
+                                 x_esig); //equivalent to (2*ei.energy() / sigma_tot)*y_sig
+  const auto nu_esig = Q2_esig / (2. * pi.M() * x_esig);
+  const auto W_esig  = sqrt(pi.M2() + 2 * pi.M() * nu_esig - Q2_esig);
+  auto kin           = out_kinematics->create(x_esig, Q2_esig, W_esig, y_esig, nu_esig);
   kin.setScat(kf);
 
   // Debugging output
