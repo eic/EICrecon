@@ -1417,11 +1417,34 @@ jobs:
           export DETECTOR_CONFIG=${DETECTOR}_${{ matrix.detector_config }}
           export LD_LIBRARY_PATH=$PWD/install/lib:$LD_LIBRARY_PATH
           export JANA_PLUGIN_PATH=$PWD/install/lib/EICrecon/plugins:/usr/local/plugins
+          set -euo pipefail
+          # Recording starts disabled (--delay=-1) and is enabled through the
+          # control fifo when JANA reports the start of event processing, so
+          # that plugin loading, geometry and Acts initialization are excluded.
+          # Factory initialization is lazy and still falls in the first event.
+          rm -f perf.ctl perf.ack
+          mkfifo perf.ctl perf.ack
           # cpu-clock: hosted runners do not expose hardware PMU counters
-          perf-root/perf record -e cpu-clock -F 999 --call-graph=fp -o perf.data -- \
-            $PWD/install/bin/eicrecon ${{ env.JANA_OPTIONS }} \
+          perf-root/perf record -e cpu-clock -F 999 --call-graph=fp -o perf.data \
+            --delay=-1 --control=fifo:perf.ctl,perf.ack -- \
+            stdbuf -oL -eL $PWD/install/bin/eicrecon ${{ env.JANA_OPTIONS }} \
               -Ppodio:output_file=${{ env.prefix }}.edm4eic.root \
-              sim_dis_${{ matrix.beam }}_minQ2=${{ matrix.minq2 }}_${{ matrix.detector_config }}.edm4hep.rnt.root
+              sim_dis_${{ matrix.beam }}_minQ2=${{ matrix.minq2 }}_${{ matrix.detector_config }}.edm4hep.rnt.root \
+            2>&1 | {
+              enabled=0
+              while IFS= read -r line ; do
+                printf '%s\n' "${line}"
+                if [[ ${enabled} == 0 && ${line} == *"Starting processing with"* ]] ; then
+                  echo enable > perf.ctl
+                  read -r -t 10 ack < perf.ack && echo "perf: recording enabled (${ack})"
+                  enabled=1
+                fi
+              done
+              if [[ ${enabled} == 0 ]] ; then
+                echo "::error::Start of event processing not found in eicrecon output, perf recording never enabled"
+                exit 1
+              fi
+            }
     - name: Report and annotate perf profile
       uses: eic/run-cvmfs-osg-eic-shell@main
       with:
@@ -1430,13 +1453,15 @@ jobs:
         run: |
           set -euo pipefail
           P=perf-root/perf
-          $P report -i perf.data --stdio --no-children --sort dso --percent-limit 0.1 > ${{ env.prefix }}.dso.txt
+          $P report -i perf.data --stdio --no-children --sort dso --percent-limit 0.1 -g none > ${{ env.prefix }}.dso.txt
           $P report -i perf.data --stdio --no-children --sort dso,sym --percent-limit 0.1 -g none > ${{ env.prefix }}.self.txt
           $P report -i perf.data --stdio --children --sort dso,sym --percent-limit 1 -g none > ${{ env.prefix }}.children.txt
           # assembly interleaved with source lines, for every symbol above 0.5% self time
           $P annotate -i perf.data --stdio --source --percent-limit 0.5 > ${{ env.prefix }}.annotate.txt
           # samples with stacks, loadable in https://profiler.firefox.com or https://www.speedscope.app
           $P script -i perf.data | gzip > ${{ env.prefix }}.perf-script.txt.gz
+          # self and inclusive time per JANA factory
+          python3 .github/perf-factory-report.py ${{ env.prefix }}.perf-script.txt.gz > ${{ env.prefix }}.factory.txt
     - name: Report hot source lines
       # addr2line over large debug-info libraries can be slow, keep this separate
       continue-on-error: true
@@ -1452,12 +1477,17 @@ jobs:
       run: |
         {
           echo "### perf profile: ${{ env.prefix }}"
-          for f in dso self srcline ; do
+          for f in factory dso self srcline ; do
             [ -s ${{ env.prefix }}.${f}.txt ] || continue
             echo "<details><summary>${f}</summary>"
             echo
             echo '```'
-            grep -v -e '^#' -e '^$' ${{ env.prefix }}.${f}.txt | head -n 40
+            # keep the factory report header (attributed fraction), drop perf's comment headers
+            if [ ${f} == factory ] ; then
+              head -n 46 ${{ env.prefix }}.${f}.txt
+            else
+              grep -v -e '^#' -e '^$' ${{ env.prefix }}.${f}.txt | head -n 40 || true
+            fi
             echo '```'
             echo "</details>"
           done
