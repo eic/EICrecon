@@ -1452,7 +1452,7 @@ jobs:
     outputs:
       json: ${{ steps.trigger.outputs.json }}
     steps:
-    - uses: actions/github-script@v6
+    - uses: actions/github-script@v9
       id: truncate_pipeline_name
       with:
         result-encoding: string
