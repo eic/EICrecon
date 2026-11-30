@@ -19,8 +19,6 @@
 #include <format>
 #include <cstdint>
 #include <memory>
-#include <numbers>
-#include <random>
 #include <stdexcept>
 #include <tuple>
 #include <vector>
@@ -66,10 +64,9 @@ template <typename InputT> void JetReconstruction<InputT>::init() {
                   m_cfg.ghostArea);
       throw std::runtime_error("ghostMaxEtaBar and ghostArea must be positive!");
     }
-    m_centauro_n_ghosts   = centauro_ghosts::n_ghosts(m_cfg.ghostMaxEtaBar, m_cfg.ghostArea);
-    m_centauro_ghost_area = centauro_ghosts::ghost_area(m_cfg.ghostMaxEtaBar, m_centauro_n_ghosts);
     this->debug("Centauro etabar-plane ghosts: {} ghosts in etabar < {}, area per ghost {}",
-                m_centauro_n_ghosts, m_cfg.ghostMaxEtaBar, m_centauro_ghost_area);
+                centauro_ghosts::n_ghosts(m_cfg.ghostMaxEtaBar, m_cfg.ghostArea),
+                m_cfg.ghostMaxEtaBar, m_cfg.ghostArea);
   } else {
     try {
       m_mapAreaType.at(m_cfg.areaType);
@@ -166,18 +163,11 @@ void JetReconstruction<InputT>::process(
 
   std::unique_ptr<fastjet::ClusterSequence> clus_seq;
   if (m_centauro_area) {
-    // Fixed Vogel spiral in the etabar plane, randomly rotated about the photon
-    // axis and randomly mirrored per event, so that azimuthal rotation and
-    // reflection symmetry hold on average (a single fixed spiral breaks both).
-    // Bit manipulation instead of std::*_distribution keeps the result
-    // identical across standard library implementations.
-    std::mt19937_64 rng(seed);
-    const double phi_offset = 2.0 * std::numbers::pi * static_cast<double>(rng() >> 11) * 0x1.0p-53;
-    const bool mirror       = (rng() >> 63) != 0U;
-    auto ghosts =
-        centauro_ghosts::make_ghosts(m_cfg.ghostMaxEtaBar, m_centauro_n_ghosts, phi_offset, mirror);
-    clus_seq = std::make_unique<fastjet::ClusterSequenceActiveAreaExplicitGhosts>(
-        particles, *m_jet_def, ghosts, m_centauro_ghost_area);
+    // Square grid of ghosts in Centauro's etabar plane, randomly rotated about
+    // the photon axis and slightly displaced, all from the per-event seed.
+    auto ghosts = centauro_ghosts::make_ghosts(m_cfg.ghostMaxEtaBar, m_cfg.ghostArea, seed);
+    clus_seq    = std::make_unique<fastjet::ClusterSequenceActiveAreaExplicitGhosts>(
+        particles, *m_jet_def, ghosts, m_cfg.ghostArea);
   } else {
     std::vector<int> seed_vector = {static_cast<int>(seed & 0xFFFFFFFF),
                                     static_cast<int>((seed >> 32) & 0xFFFFFFFF)};

@@ -54,17 +54,28 @@ JetReconstructionConfig centauro_config() {
 
 TEST_CASE("Centauro etabar-plane ghosts tile the disc", "[JetReconstruction][Centauro]") {
   const double ebmax     = 2.8;
-  const std::size_t n    = cg::n_ghosts(ebmax, 0.04);
-  const double area      = cg::ghost_area(ebmax, n);
-  const auto ghosts      = cg::make_ghosts(ebmax, n, 0.3, true);
+  const double area      = 0.04;
+  const std::size_t n    = cg::n_ghosts(ebmax, area);
   const double disc_area = std::numbers::pi * ebmax * ebmax;
 
+  // the grid covers the disc up to the cells cut by its edge
+  REQUIRE_THAT(static_cast<double>(n) * area, Catch::Matchers::WithinRel(disc_area, 0.02));
+
+  const auto ghosts = cg::make_ghosts(ebmax, area, 12345);
   REQUIRE(ghosts.size() == n);
-  REQUIRE_THAT(static_cast<double>(n) * area, Catch::Matchers::WithinRel(disc_area, 1e-12));
   for (const auto& g : ghosts) {
     REQUIRE(g.user_index() == -1);
-    REQUIRE(cg::etabar(g) < ebmax);
+    REQUIRE(cg::etabar(g) < ebmax + 1e-3);
   }
+
+  // deterministic for a given seed, rotated differently for another seed
+  const auto same  = cg::make_ghosts(ebmax, area, 12345);
+  const auto other = cg::make_ghosts(ebmax, area, 54321);
+  REQUIRE(other.size() == n);
+  REQUIRE(same[0].px() == ghosts[0].px());
+  REQUIRE(same[0].py() == ghosts[0].py());
+  REQUIRE(other[0].px() != ghosts[0].px());
+
   // round trip etabar -> four-vector -> etabar
   REQUIRE_THAT(cg::etabar(cg::from_etabar(1.7, 0.2, 5.0)), Catch::Matchers::WithinRel(1.7, 1e-12));
 }
