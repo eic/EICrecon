@@ -291,7 +291,8 @@ void InitPlugin(JApplication* app) {
           .attenuationReferencePositionNamePos = "EcalBarrel_LightGuide_PositivePosZ",
           .attenuationReferencePositionNameNeg = "EcalBarrel_LightGuide_NegativePosZ",
           .attenuationParameters               = EcalBarrelScFi_attPars,
-          .lightSpeedParameters                = {83.3221, -417.8},
+          .lightSpeedParameters                = {-417.8 * edm4eic::unit::mm,
+                                                  83.3221 * edm4eic::unit::mm / edm4eic::unit::ns},
       },
       app));
 

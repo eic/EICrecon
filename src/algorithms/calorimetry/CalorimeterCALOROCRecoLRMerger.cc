@@ -25,6 +25,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <memory>
+#include <stdexcept>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -47,7 +48,16 @@ void CalorimeterCALOROCRecoLRMerger::init() {
 
   if (m_cfg.attenuationReferencePositionNamePos.empty() ||
       m_cfg.attenuationReferencePositionNameNeg.empty()) {
-    error("You MUST provide the name of reference positions for attenuation correction");
+    throw std::runtime_error("Both attenuation reference position names must be configured");
+  }
+  if (m_cfg.readout.empty()) {
+    throw std::runtime_error("A readout name is required to decode cell IDs");
+  }
+  if (m_cfg.attenuationParameters.size() != 3) {
+    throw std::runtime_error("attenuationParameters requires three coefficients");
+  }
+  if (!m_cfg.useNpeHitPos && m_cfg.lightSpeedParameters.size() != 2) {
+    throw std::runtime_error("lightSpeedParameters requires an offset and a slope");
   }
 
   m_reference_z_p = m_detector->constant<double>(m_cfg.attenuationReferencePositionNamePos) *
@@ -55,16 +65,13 @@ void CalorimeterCALOROCRecoLRMerger::init() {
   m_reference_z_n = m_detector->constant<double>(m_cfg.attenuationReferencePositionNameNeg) *
                     edm4eic::unit::mm / dd4hep::mm;
 
-  if (m_cfg.readout.empty()) {
-    error("You MUST provide the name of the readout to decode CellID.");
-  }
-
   // local detector name has higher priority
   if (!m_cfg.localDetElement.empty()) {
     try {
       m_local = m_detector->detector(m_cfg.localDetElement);
     } catch (...) {
-      error("failed to load local coordinate system from DetElement {}", m_cfg.localDetElement);
+      throw std::runtime_error("Failed to load local coordinate system from DetElement " +
+                               m_cfg.localDetElement);
     }
   } else {
     auto id_spec = m_detector->readout(m_cfg.readout).idSpec();
@@ -127,8 +134,9 @@ void CalorimeterCALOROCRecoLRMerger::process(
     // get position of the hit
     double zpos = m_cfg.useNpeHitPos
                       ? static_cast<double>(npeHitP.getPosition().z)
-                      : (tN - tP) * m_cfg.lightSpeedParameters[0] + m_cfg.lightSpeedParameters[1];
-    // bound zpos by sipm location
+                      : m_cfg.lightSpeedParameters[0] + (tN - tP) * m_cfg.lightSpeedParameters[1];
+
+    // Bound z by the readout end positions.
     zpos = std::max(m_reference_z_n, std::min(m_reference_z_p, zpos));
 
     const double time = 0.5 * (tP + tN);

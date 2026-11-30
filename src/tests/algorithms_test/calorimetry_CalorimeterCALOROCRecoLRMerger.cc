@@ -11,6 +11,7 @@
 #include <edm4eic/CalorimeterHitCollection.h>
 #include <edm4eic/MCRecoCalorimeterHitAssociationCollection.h>
 #include <edm4eic/MCRecoCalorimeterHitLinkCollection.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/CaloHitContributionCollection.h>
 #include <edm4hep/MCParticle.h>
 #include <edm4hep/MCParticleCollection.h>
@@ -27,6 +28,7 @@
 #include <initializer_list>
 #include <memory>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -96,10 +98,6 @@ eicrecon::CalorimeterCALOROCRecoLRMergerConfig make_cfg() {
   cfg.attenuationReferencePositionNamePos =
       "MockCALOROC_RefPosP"; // "1000.0" in dd4hep units = 10000 mm
   cfg.attenuationReferencePositionNameNeg = "MockCALOROC_RefPosN"; // -10000 mm
-  // Identity-like attenuation: factor ≈ 1 for all reasonable z
-  cfg.attenuationParameters = {1.0, 1.0e9, 1.0e9};
-  // z = dt * 1.0 + 0.0
-  cfg.lightSpeedParameters = {1.0, 0.0};
   return cfg;
 }
 
@@ -134,12 +132,19 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position from timing difference",
           "[CalorimeterCALOROCRecoLRMerger][ZPosition]") {
 
   eicrecon::CalorimeterCALOROCRecoLRMerger algo("CALOROCCombinerZPos");
-  algo.applyConfig(make_cfg());
+  auto cfg = make_cfg();
+  double expectedZ = 25.0 * edm4eic::unit::mm;
+  SECTION("Default offset and slope") {}
+  SECTION("Configured coefficients are in ascending power order") {
+    cfg.lightSpeedParameters = {-5.0 * edm4eic::unit::mm, 2.0 * edm4eic::unit::mm / edm4eic::unit::ns};
+    expectedZ = 45.0 * edm4eic::unit::mm;
+  }
+  algo.applyConfig(cfg);
   algo.init();
 
   const uint64_t cellID = make_cell_id();
 
-  // tP = -12.5, tN = 12.5 -> dt = 25 -> z = 25
+  // tP = -12.5 ns, tN = 12.5 ns -> dt = 25 ns
   Event ev;
   make_side_hit(ev.recP, ev.rawP, cellID, 10.F, -12.5F, 100);
   make_side_hit(ev.recN, ev.rawN, cellID, 10.F, 12.5F, 200);
@@ -149,7 +154,8 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position from timing difference",
 
   REQUIRE(ev.recohits->size() == 1);
   const auto hit = (*ev.recohits)[0];
-  REQUIRE_THAT(hit.getPosition().z, Catch::Matchers::WithinAbs(25.0, 1e-4));
+  REQUIRE_THAT(hit.getPosition().z, Catch::Matchers::WithinAbs(expectedZ, 1e-4 * edm4eic::unit::mm));
+  REQUIRE(hit.getEnergy() == 10.F * edm4eic::unit::GeV);
   // x, y, dimension, sector and layer are inherited from the single-sided hit
   REQUIRE_THAT(hit.getPosition().x, Catch::Matchers::WithinAbs(1.0, 1e-4));
   REQUIRE_THAT(hit.getPosition().y, Catch::Matchers::WithinAbs(2.0, 1e-4));
@@ -158,7 +164,7 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position from timing difference",
   REQUIRE(hit.getLayer() == 7);
 }
 
-TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position is bounded by the SiPM positions",
+TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position is bounded by the readout end positions",
           "[CalorimeterCALOROCRecoLRMerger][ZPosition]") {
 
   eicrecon::CalorimeterCALOROCRecoLRMerger algo("CALOROCCombinerZBound");
@@ -177,6 +183,19 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position is bounded by the SiPM pos
 
   REQUIRE(ev.recohits->size() == 1);
   REQUIRE_THAT((*ev.recohits)[0].getPosition().z, Catch::Matchers::WithinAbs(10000.0, 1e-4));
+}
+
+TEST_CASE("CalorimeterCALOROCRecoLRMerger: invalid configuration fails initialization",
+          "[CalorimeterCALOROCRecoLRMerger][Config]") {
+  auto cfg = make_cfg();
+  SECTION("Missing readout") { cfg.readout.clear(); }
+  SECTION("Missing reference position") { cfg.attenuationReferencePositionNamePos.clear(); }
+  SECTION("Missing attenuation coefficients") { cfg.attenuationParameters.clear(); }
+  SECTION("Missing timing coefficients") { cfg.lightSpeedParameters.clear(); }
+
+  eicrecon::CalorimeterCALOROCRecoLRMerger algo("CALOROCCombinerConfig");
+  algo.applyConfig(cfg);
+  REQUIRE_THROWS_AS(algo.init(), std::runtime_error);
 }
 
 TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position read from NpeHit position",
