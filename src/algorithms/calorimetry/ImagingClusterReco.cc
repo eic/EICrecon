@@ -9,13 +9,13 @@
  */
 
 #include <Evaluator/DD4hepUnits.h>
+#include <algorithms/logger.h>
 #include <edm4hep/CaloHitContribution.h>
 #include <edm4hep/MCParticle.h>
 #include <edm4hep/RawCalorimeterHit.h>
 #include <edm4hep/SimCalorimeterHit.h>
 #include <edm4hep/Vector3f.h>
 #include <edm4hep/utils/vector_utils.h>
-#include <gsl/pointers>
 #include <podio/LinkNavigator.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
@@ -25,6 +25,7 @@
 #include <Eigen/SVD>
 #include <algorithm>
 #include <cmath>
+#include <gsl/pointers>
 #include <map>
 #include <new>
 #include <tuple>

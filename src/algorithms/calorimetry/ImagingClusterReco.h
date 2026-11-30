@@ -18,6 +18,7 @@
 #include <edm4eic/MCRecoClusterParticleAssociationCollection.h>
 #include <edm4eic/MCRecoClusterParticleLinkCollection.h>
 #include <edm4eic/ProtoClusterCollection.h>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
