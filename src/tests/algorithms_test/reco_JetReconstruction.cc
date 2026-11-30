@@ -55,23 +55,31 @@ JetReconstructionConfig centauro_config() {
 TEST_CASE("Centauro etabar-plane ghosts tile the disc", "[JetReconstruction][Centauro]") {
   const double ebmax     = 2.8;
   const double area      = 0.04;
-  const std::size_t n    = cg::n_ghosts(ebmax, area);
   const double disc_area = std::numbers::pi * ebmax * ebmax;
+  REQUIRE_THAT(cg::expected_n_ghosts(ebmax, area) * area,
+               Catch::Matchers::WithinRel(disc_area, 1e-12));
 
-  // the grid covers the disc up to the cells cut by its edge
-  REQUIRE_THAT(static_cast<double>(n) * area, Catch::Matchers::WithinRel(disc_area, 0.02));
-
-  const auto ghosts = cg::make_ghosts(ebmax, area, 12345);
-  REQUIRE(ghosts.size() == n);
-  for (const auto& g : ghosts) {
-    REQUIRE(g.user_index() == -1);
-    REQUIRE(cg::etabar(g) < ebmax + 1e-3);
+  // the number of ghosts fluctuates with the random lattice offset, but the
+  // average over offsets is the disc area
+  double sum_area   = 0.;
+  const int n_seeds = 200;
+  for (int seed = 1; seed <= n_seeds; ++seed) {
+    const auto ghosts = cg::make_ghosts(ebmax, area, seed);
+    REQUIRE_THAT(static_cast<double>(ghosts.size()) * area,
+                 Catch::Matchers::WithinRel(disc_area, 0.03));
+    for (const auto& g : ghosts) {
+      REQUIRE(g.user_index() == -1);
+      REQUIRE(cg::etabar(g) < ebmax);
+    }
+    sum_area += static_cast<double>(ghosts.size()) * area;
   }
+  REQUIRE_THAT(sum_area / n_seeds, Catch::Matchers::WithinRel(disc_area, 0.003));
 
-  // deterministic for a given seed, rotated differently for another seed
-  const auto same  = cg::make_ghosts(ebmax, area, 12345);
-  const auto other = cg::make_ghosts(ebmax, area, 54321);
-  REQUIRE(other.size() == n);
+  // deterministic for a given seed, different for another seed
+  const auto ghosts = cg::make_ghosts(ebmax, area, 12345);
+  const auto same   = cg::make_ghosts(ebmax, area, 12345);
+  const auto other  = cg::make_ghosts(ebmax, area, 54321);
+  REQUIRE(same.size() == ghosts.size());
   REQUIRE(same[0].px() == ghosts[0].px());
   REQUIRE(same[0].py() == ghosts[0].py());
   REQUIRE(other[0].px() != ghosts[0].px());
