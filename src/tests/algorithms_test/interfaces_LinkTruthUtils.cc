@@ -6,9 +6,8 @@
 #include <edm4hep/MCParticle.h>
 #include <edm4hep/MCParticleCollection.h>
 #include <podio/ObjectID.h>
-#include <podio/RelationRange.h>
-#include <algorithm>
 #include <cstdlib>
+#include <ranges>
 #include <vector>
 
 #include "algorithms/interfaces/LinkTruthUtils.h"
