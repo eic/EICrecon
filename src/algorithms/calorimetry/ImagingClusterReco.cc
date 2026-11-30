@@ -45,6 +45,8 @@ void ImagingClusterReco::process(const Input& input, const Output& output) const
 
   // Check if truth associations are possible
   const truth::EventLinkNavigator<edm4eic::MCRecoCalorimeterHitLinkCollection> link_nav(mchitlinks);
+  // Per-event (process()-local) cache of contributing MCParticle -> primary lookups
+  truth::PrimaryParticleCache primary_cache(m_cfg.promptDecayPDGs);
   const bool do_assoc = link_nav.enabled();
   if (!do_assoc) {
     debug("Provided MCRecoCalorimeterHitLink collection is empty. No truth associations "
@@ -75,7 +77,7 @@ void ImagingClusterReco::process(const Input& input, const Output& output) const
 
     // If sim hits are available, associate cluster with MCParticle
     if (do_assoc) {
-      associate_mc_particles(cl, mchitassociations, link_nav, links, associations);
+      associate_mc_particles(cl, mchitassociations, link_nav, links, associations, primary_cache);
     }
   }
 
@@ -239,7 +241,8 @@ void ImagingClusterReco::associate_mc_particles(
     [[maybe_unused]] const edm4eic::MCRecoCalorimeterHitAssociationCollection* mchitassociations,
     const truth::EventLinkNavigator<edm4eic::MCRecoCalorimeterHitLinkCollection>& link_nav,
     edm4eic::MCRecoClusterParticleLinkCollection* links,
-    edm4eic::MCRecoClusterParticleAssociationCollection* assocs) const {
+    edm4eic::MCRecoClusterParticleAssociationCollection* assocs,
+    truth::PrimaryParticleCache& primary_cache) const {
   // --------------------------------------------------------------------------
   // Association Logic
   // --------------------------------------------------------------------------
@@ -279,12 +282,14 @@ void ImagingClusterReco::associate_mc_particles(
         // --------------------------------------------------------------------
         // grab primary responsible for contribution & increment relevant sum
         // --------------------------------------------------------------------
-        edm4hep::MCParticle primary = truth::primaryFrom(contrib, m_cfg.promptDecayPDGs);
-        mapMCParToContrib[primary] += contrib.getEnergy();
+        const edm4hep::MCParticle primary = primary_cache.primaryFrom(contrib);
+        auto& contributed                 = mapMCParToContrib[primary];
+        contributed += contrib.getEnergy();
 
-        trace("Identified primary: id = {}, pid = {}, total energy = {}, contributed = {}",
-              primary.getObjectID().index, primary.getPDG(), primary.getEnergy(),
-              mapMCParToContrib[primary]);
+        if (level() <= algorithms::LogLevel::kTrace) {
+          trace("Identified primary: id = {}, pid = {}, total energy = {}, contributed = {}",
+                primary.getObjectID().index, primary.getPDG(), primary.getEnergy(), contributed);
+        }
       }
     }
   }
