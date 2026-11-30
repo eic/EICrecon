@@ -46,9 +46,12 @@ namespace eicrecon::centauro_ghosts {
  * position would pull ghost clusters towards the photon axis.
  * Centauro distances and E-scheme recombination are invariant under
  * the same transformations, so the distribution of a jet's area does not
- * depend on where the jet lies in the plane, as long as the ghosts it can
- * collect lie inside the disc (jet axis etabar < etabar_max - R). The expected
- * number of ghosts is exactly pi etabar_max^2 / ghost_area.
+ * depend on where the jet lies in the plane, as long as the disc edge is far
+ * enough away not to affect the clustering of the nearby ghosts. Numerically,
+ * jet axes need etabar < etabar_max - 2R (the pure-ghost clusters next to a
+ * jet have a size of order R); e.g. etabar_max = 2 + 2R covers the current
+ * hemisphere. The expected number of ghosts is exactly
+ * pi etabar_max^2 / ghost_area.
  *
  * A lattice is used rather than a quasi-random or spiral layout because the
  * active area of a C/A-like algorithm depends on the local arrangement of the
