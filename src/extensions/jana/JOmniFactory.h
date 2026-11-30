@@ -71,6 +71,8 @@ public:
         if constexpr (!IsOptional) {
           throw JException("JOmniFactory: Failed to get collection %s: %s",
                            this->collection_names[0].c_str(), e.what());
+        } else {
+          m_data = nullptr;
         }
       }
     }
@@ -99,6 +101,8 @@ public:
         if constexpr (!IsOptional) {
           throw JException("JOmniFactory: Failed to get collection %s: %s",
                            this->collection_names[0].c_str(), e.what());
+        } else {
+          m_data = nullptr;
         }
       }
     }
@@ -327,12 +331,7 @@ public:
       auto it = fields.find(this->m_name);
       if (it != fields.end()) {
         const auto& value_str = it->second;
-        if constexpr (10000 * JVersion::major + 100 * JVersion::minor + 1 * JVersion::patch <
-                      20102) {
-          m_data = JParameterManager::Parse<T>(value_str);
-        } else {
-          JParameterManager::Parse(value_str, m_data);
-        }
+        JParameterManager::Parse(value_str, m_data);
       }
     }
   };

@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <initializer_list>
 #include <limits>
+#include <optional>
 #include <ranges>
 #include <tuple>
 #include <vector>
@@ -21,6 +22,25 @@
 #include "algorithms/interfaces/LinkTruthUtils.h"
 
 namespace eicrecon {
+
+namespace {
+
+  // Find the first MC link for a cluster; a missing collection is treated as empty.
+  std::optional<edm4eic::MCRecoClusterParticleLink>
+  find_link(const edm4eic::MCRecoClusterParticleLinkCollection* links,
+            const edm4eic::Cluster& cluster) {
+    if (links == nullptr) {
+      return std::nullopt;
+    }
+    const auto it = std::ranges::find_if(
+        *links, [&cluster](const auto& link) { return link.getFrom() == cluster; });
+    if (it == links->end()) {
+      return std::nullopt;
+    }
+    return *it;
+  }
+
+} // namespace
 
 void EnergyPositionClusterMerger::process(const Input& input, const Output& output) const {
 
@@ -109,14 +129,10 @@ void EnergyPositionClusterMerger::process(const Input& input, const Output& outp
             new_clus.getEnergy());
 
       // find the first MC link from the energy cluster
-      const auto ea = std::ranges::find_if(
-          *energy_links, [&ec](const auto& link) { return link.getFrom() == ec; });
-      const bool has_ea = ea != energy_links->end();
+      const auto ea = find_link(energy_links, ec);
       // find the first MC link from the position cluster
-      const auto pa = std::ranges::find_if(
-          *pos_links, [&pc](const auto& link) { return link.getFrom() == pc; });
-      const bool has_pa = pa != pos_links->end();
-      if (has_ea && has_pa) {
+      const auto pa = find_link(pos_links, pc);
+      if (ea && pa) {
         if ((*pa).getTo() == (*ea).getTo()) {
           // both links agree on the MCParticles entry
           truth::addWeightedRelation(new_clus, (*ea).getTo(), 1.0F, merged_links, merged_assoc);
@@ -127,12 +143,12 @@ void EnergyPositionClusterMerger::process(const Input& input, const Output& outp
           truth::addWeightedRelation(new_clus, (*ea).getTo(), 0.5F, merged_links, merged_assoc);
           truth::addWeightedRelation(new_clus, (*pa).getTo(), 0.5F, merged_links, merged_assoc);
         }
-      } else if (has_ea) {
+      } else if (ea) {
         // no position link
         debug("   --> Only added energy cluster association to {}",
               (*ea).getTo().getObjectID().index);
         truth::addWeightedRelation(new_clus, (*ea).getTo(), 1.0F, merged_links, merged_assoc);
-      } else if (has_pa) {
+      } else if (pa) {
         // no energy link
         debug("   --> Only added position cluster association to {}",
               (*pa).getTo().getObjectID().index);
