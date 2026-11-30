@@ -132,11 +132,15 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "DRICHTruthSeededParticleIDs",
       "DRICHParticleIDs",
       "DRICHTracks",
+      "DRICHIrtRadiatorInfo",
+      "DRICHIrtParticles",
 
       // PFRICH
       "RICHEndcapNTruthSeededParticleIDs",
       "RICHEndcapNParticleIDs",
       "PFRICHTracks",
+      "PFRICHIrtRadiatorInfo",
+      "PFRICHIrtParticles",
 
       // MPGD
       "MPGDBarrelRecHits",
@@ -242,10 +246,8 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "MCNonScatteredElectronAssociations",       // Remove if/when used internally
       "ReconstructedBreitFrameParticles",
 
-  // Truthiness (reconstructed <-> truth comparisons)
-#if __has_include(<edm4eic/Truthiness.h>)
+      // Truthiness (reconstructed <-> truth comparisons)
       "Truthiness",
-#endif
 
       "ReconstructedNeutralParticles",
       "ReconstructedNeutralParticleLinks",
@@ -475,6 +477,8 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "ReconstructedLFHCALNeutrals",
       "ReconstructedLambdaCandidates",
       "ReconstructedLambdaCandidateDecayProductsCM",
+      "ReconstructedChargedLambdas",
+      "ReconstructedTruthSeededChargedLambdas",
 
       // DIRC
       "DIRCRawHits",
