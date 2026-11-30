@@ -17,10 +17,9 @@
 namespace eicrecon {
 
 using EnergyPositionClusterMergerAlgorithm = algorithms::Algorithm<
-    algorithms::Input<edm4eic::ClusterCollection,
-                      std::optional<edm4eic::MCRecoClusterParticleLinkCollection>,
-                      edm4eic::ClusterCollection,
-                      std::optional<edm4eic::MCRecoClusterParticleLinkCollection>>,
+    algorithms::Input<
+        edm4eic::ClusterCollection, std::optional<edm4eic::MCRecoClusterParticleLinkCollection>,
+        edm4eic::ClusterCollection, std::optional<edm4eic::MCRecoClusterParticleLinkCollection>>,
     algorithms::Output<edm4eic::ClusterCollection, edm4eic::MCRecoClusterParticleLinkCollection,
                        edm4eic::MCRecoClusterParticleAssociationCollection>>;
 
