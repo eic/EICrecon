@@ -64,8 +64,8 @@ template <typename InputT> void JetReconstruction<InputT>::init() {
                   m_cfg.ghostArea);
       throw std::runtime_error("ghostMaxEtaBar and ghostArea must be positive!");
     }
-    this->debug("Centauro etabar-plane ghosts: {} ghosts in etabar < {}, area per ghost {}",
-                centauro_ghosts::n_ghosts(m_cfg.ghostMaxEtaBar, m_cfg.ghostArea),
+    this->debug("Centauro etabar-plane ghosts: ~{:.0f} ghosts in etabar < {}, area per ghost {}",
+                centauro_ghosts::expected_n_ghosts(m_cfg.ghostMaxEtaBar, m_cfg.ghostArea),
                 m_cfg.ghostMaxEtaBar, m_cfg.ghostArea);
   } else {
     try {
@@ -163,8 +163,8 @@ void JetReconstruction<InputT>::process(
 
   std::unique_ptr<fastjet::ClusterSequence> clus_seq;
   if (m_centauro_area) {
-    // Square grid of ghosts in Centauro's etabar plane, randomly rotated about
-    // the photon axis and slightly displaced, all from the per-event seed.
+    // Square lattice of ghosts in Centauro's etabar plane, randomly offset and
+    // rotated (from the per-event seed, so independent of the thread count).
     auto ghosts = centauro_ghosts::make_ghosts(m_cfg.ghostMaxEtaBar, m_cfg.ghostArea, seed);
     clus_seq    = std::make_unique<fastjet::ClusterSequenceActiveAreaExplicitGhosts>(
         particles, *m_jet_def, ghosts, m_cfg.ghostArea);
