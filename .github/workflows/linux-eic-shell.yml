@@ -1750,6 +1750,7 @@ jobs:
           name: docs
           workflow: ".github/workflows/linux-eic-shell.yml"
           workflow_conclusion: "completed"
+          search_artifacts: true
           if_no_artifact_found: fail
       - name: Download docs artifact (on main)
         uses: actions/download-artifact@v8
