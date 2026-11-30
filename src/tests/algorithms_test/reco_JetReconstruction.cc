@@ -46,14 +46,14 @@ JetReconstructionConfig centauro_config() {
   cfg.jetContribAlgo = "Centauro";
   cfg.areaType       = "centauro_active_area";
   cfg.ghostArea      = 0.04;
-  cfg.ghostMaxEtaBar = 2.8;
+  cfg.ghostMaxEtaBar = 3.6;
   return cfg;
 }
 
 } // namespace
 
 TEST_CASE("Centauro etabar-plane ghosts tile the disc", "[JetReconstruction][Centauro]") {
-  const double ebmax     = 2.8;
+  const double ebmax     = 3.6;
   const double area      = 0.04;
   const double disc_area = std::numbers::pi * ebmax * ebmax;
   REQUIRE_THAT(cg::expected_n_ghosts(ebmax, area) * area,
