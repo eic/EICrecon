@@ -6,6 +6,7 @@
 #include <edm4hep/utils/vector_utils.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
+#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <podio/detail/LinkCollectionIterator.h>
 #include <cmath>
