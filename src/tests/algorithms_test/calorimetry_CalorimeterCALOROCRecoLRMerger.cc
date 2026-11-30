@@ -132,12 +132,13 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position from timing difference",
           "[CalorimeterCALOROCRecoLRMerger][ZPosition]") {
 
   eicrecon::CalorimeterCALOROCRecoLRMerger algo("CALOROCCombinerZPos");
-  auto cfg = make_cfg();
+  auto cfg         = make_cfg();
   double expectedZ = 25.0 * edm4eic::unit::mm;
   SECTION("Default offset and slope") {}
   SECTION("Configured coefficients are in ascending power order") {
-    cfg.lightSpeedParameters = {-5.0 * edm4eic::unit::mm, 2.0 * edm4eic::unit::mm / edm4eic::unit::ns};
-    expectedZ = 45.0 * edm4eic::unit::mm;
+    cfg.lightSpeedParameters = {-5.0 * edm4eic::unit::mm,
+                                2.0 * edm4eic::unit::mm / edm4eic::unit::ns};
+    expectedZ                = 45.0 * edm4eic::unit::mm;
   }
   algo.applyConfig(cfg);
   algo.init();
@@ -154,7 +155,8 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position from timing difference",
 
   REQUIRE(ev.recohits->size() == 1);
   const auto hit = (*ev.recohits)[0];
-  REQUIRE_THAT(hit.getPosition().z, Catch::Matchers::WithinAbs(expectedZ, 1e-4 * edm4eic::unit::mm));
+  REQUIRE_THAT(hit.getPosition().z,
+               Catch::Matchers::WithinAbs(expectedZ, 1e-4 * edm4eic::unit::mm));
   REQUIRE(hit.getEnergy() == 10.F * edm4eic::unit::GeV);
   // x, y, dimension, sector and layer are inherited from the single-sided hit
   REQUIRE_THAT(hit.getPosition().x, Catch::Matchers::WithinAbs(1.0, 1e-4));
