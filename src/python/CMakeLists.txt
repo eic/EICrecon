@@ -38,8 +38,16 @@ target_compile_definitions(
           "JANA_VERSION_MINOR=${JANA_VERSION_MINOR}"
           "JANA_VERSION_PATCH=${JANA_VERSION_PATCH}")
 target_link_libraries(
-  eicrecon_python_core PRIVATE ${JANA_LIB} ROOT::Core Boost::headers
-                               DD4hep::DDCore EDM4EIC::edm4eic podio::podio)
+  eicrecon_python_core
+  PRIVATE ${JANA_LIB}
+          ROOT::Core
+          Boost::headers
+          DD4hep::DDCore
+          EDM4EIC::edm4eic
+          podio::podio
+          dd4hep_library
+          log_library
+          Microsoft.GSL::GSL)
 
 foreach(_target eicrecon_python_core)
   # pybind11_add_module defaults to -fvisibility=hidden. That gives each
@@ -58,7 +66,17 @@ foreach(_target eicrecon_python_core)
 endforeach()
 
 # One extension module per factory domain (plugin_add_python_factories)
-foreach(_domain calorimetry)
+foreach(
+  _domain
+  calorimetry
+  digi
+  fardetectors
+  meta
+  particle_flow
+  pid
+  pid_lut
+  reco
+  tracking)
   add_subdirectory(bindings/${_domain})
 endforeach()
 
