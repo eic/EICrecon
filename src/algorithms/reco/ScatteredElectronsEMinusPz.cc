@@ -136,7 +136,7 @@ void ScatteredElectronsEMinusPz::process(const ScatteredElectronsEMinusPz::Input
 
     // Cut on isolation
     double isolation = calc_isolation(e, *rcparts, m_cfg.isolationR);
-    if (isolation < m_cfg.minIsolation) {
+    if (isolation < m_cfg.minIsolationEnergyFraction) {
       continue;
     }
 
