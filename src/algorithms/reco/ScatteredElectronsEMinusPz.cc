@@ -10,8 +10,8 @@
 #include <podio/ObjectID.h>
 #include <cmath>
 #include <functional>
-#include <gsl/pointers>
 #include <map>
+#include <tuple>
 #include <utility>
 
 #include "algorithms/reco/ScatteredElectronsEMinusPz.h"

@@ -13,7 +13,7 @@
 #include <Eigen/LU> // IWYU pragma: keep
 #include <any>
 #include <memory>
-#include <stdexcept>
+#include <tuple>
 #include <utility>
 #include <vector>
 
