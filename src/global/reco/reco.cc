@@ -9,9 +9,13 @@
 #include <edm4eic/InclusiveKinematics.h>
 #include <edm4eic/MCRecoClusterParticleAssociation.h>
 #include <edm4eic/MCRecoParticleAssociation.h>
+#include <edm4eic/MCRecoParticleLinkCollection.h>
 #include <edm4eic/ReconstructedParticle.h>
 #include <edm4hep/MCParticle.h>
-#include <fmt/core.h>
+#include <edm4hep/Vector3f.h>
+#include <podio/detail/Link.h>
+#include <cmath>
+#include <deque>
 #include <map>
 #include <memory>
 #include <string>
@@ -26,24 +30,34 @@
 #include "extensions/jana/JOmniFactoryGeneratorT.h"
 #include "factories/meta/CollectionCollector_factory.h"
 #include "factories/meta/FilterMatching_factory.h"
-#include "factories/reco/FarForwardLambdaReconstruction_factory.h"
-#include "factories/reco/FarForwardNeutralsReconstruction_factory.h"
-#include "factories/reco/InclusiveKinematicsML_factory.h"
+#include "factories/meta/SortSubsetCollection_factory.h"
+#include "factories/reco/ChargedLambdaReconstruction_factory.h"
 #include "factories/reco/ChargedReconstructedParticleSelector_factory.h"
+#include "factories/reco/ClustersToParticles_factory.h"
+#include "factories/reco/FarForwardNeutralsReconstruction_factory.h"
 #include "factories/reco/HadronicFinalState_factory.h"
+#include "factories/reco/InclusiveKinematicsML_factory.h"
 #include "factories/reco/InclusiveKinematicsReconstructed_factory.h"
-#include "factories/reco/InclusiveKinematicsTruth_factory.h"
+#include "factories/reco/InclusiveKinematicsTruthBare_factory.h"
+#include "factories/reco/InclusiveKinematicsTruthBorn_factory.h"
+#include "factories/reco/InclusiveKinematicsTruthDressed_factory.h"
 #include "factories/reco/JetReconstruction_factory.h"
+#include "factories/reco/LambdaReconstruction_factory.h"
 #include "factories/reco/MC2ReconstructedParticle_factory.h"
 #include "factories/reco/MatchClusters_factory.h"
 #include "factories/reco/PrimaryVertices_factory.h"
-#include "factories/reco/SecondaryVerticesHelix_factory.h"
 #include "factories/reco/ReconstructedElectrons_factory.h"
 #include "factories/reco/ScatteredElectronsEMinusPz_factory.h"
 #include "factories/reco/ScatteredElectronsTruth_factory.h"
+#include "factories/reco/SecondaryVerticesHelix_factory.h"
 #include "factories/reco/TrackClusterMatch_factory.h"
 #include "factories/reco/TransformBreitFrame_factory.h"
+#include "factories/reco/Truthiness_factory.h"
 #include "factories/reco/UndoAfterBurnerMCParticles_factory.h"
+
+double reco_particle_pt(const edm4eic::ReconstructedParticle& particle) {
+  return std::hypot(particle.getMomentum().x, particle.getMomentum().y);
+}
 
 extern "C" {
 void InitPlugin(JApplication* app) {
@@ -51,7 +65,12 @@ void InitPlugin(JApplication* app) {
 
   using namespace eicrecon;
 
-  // Finds associations matched to initial scattered electrons
+  // Finds links/associations matched to initial scattered electrons
+  app->Add(new JOmniFactoryGeneratorT<FilterMatching_factory<
+               edm4eic::MCRecoParticleLink, [](auto* obj) { return obj->getTo().getObjectID(); },
+               edm4hep::MCParticle, [](auto* obj) { return obj->getObjectID(); }>>(
+      "MCScatteredElectronLinks", {"ReconstructedChargedParticleLinks", "MCScatteredElectrons"},
+      {"MCScatteredElectronLinks", "MCNonScatteredElectronLinks"}, app));
   app->Add(
       new JOmniFactoryGeneratorT<FilterMatching_factory<
           edm4eic::MCRecoParticleAssociation, [](auto* obj) { return obj->getSim().getObjectID(); },
@@ -64,13 +83,13 @@ void InitPlugin(JApplication* app) {
       "GeneratedParticles", {"MCParticles"}, {"GeneratedParticles"}, app));
 
   app->Add(new JOmniFactoryGeneratorT<CollectionCollector_factory<edm4eic::Cluster, true>>(
-      "EcalClusters", {"EcalEndcapNClusters", "EcalBarrelScFiClusters", "EcalEndcapPClusters"},
+      "EcalClusters", {"EcalEndcapNClusters", "EcalBarrelClusters", "EcalEndcapPClusters"},
       {"EcalClusters"}, app));
 
   app->Add(new JOmniFactoryGeneratorT<
            CollectionCollector_factory<edm4eic::MCRecoClusterParticleAssociation, true>>(
       "EcalClusterAssociations",
-      {"EcalEndcapNClusterAssociations", "EcalBarrelScFiClusterAssociations",
+      {"EcalEndcapNClusterAssociations", "EcalBarrelClusterAssociations",
        "EcalEndcapPClusterAssociations"},
       {"EcalClusterAssociations"}, app));
 
@@ -85,32 +104,57 @@ void InitPlugin(JApplication* app) {
       },
       {
           "ReconstructedParticles",           // edm4eic::ReconstructedParticle
+          "ReconstructedParticleLinks",       // edm4eic::MCRecoParticleLink
           "ReconstructedParticleAssociations" // edm4eic::MCRecoParticleAssociation
       },
       app));
 
-  app->Add(new JOmniFactoryGeneratorT<InclusiveKinematicsTruth_factory>(
-      "InclusiveKinematicsTruth", {"MCParticles"}, {"InclusiveKinematicsTruth"}, app));
+  // Lepton-side kinematics with the bare scattered lepton, q = k - k'
+  app->Add(new JOmniFactoryGeneratorT<InclusiveKinematicsTruthBare_factory>(
+      "InclusiveKinematicsTruthBare", {"MCParticles"}, {"InclusiveKinematicsTruthBare"}, app));
+
+  // InclusiveKinematicsTruth is deprecated and will be removed, use InclusiveKinematicsTruthBare
+  // (or InclusiveKinematicsTruthDressed, InclusiveKinematicsTruthBorn) instead
+  app->Add(new JOmniFactoryGeneratorT<CollectionCollector_factory<edm4eic::InclusiveKinematics>>(
+      "InclusiveKinematicsTruth", {"InclusiveKinematicsTruthBare"}, {"InclusiveKinematicsTruth"},
+      app));
+
+  // Born-level kinematics at the hadronic vertex, q = k - k_ISR - k' - k_FSR
+  app->Add(new JOmniFactoryGeneratorT<InclusiveKinematicsTruthBorn_factory>(
+      "InclusiveKinematicsTruthBorn", {"MCParticles"}, {"InclusiveKinematicsTruthBorn"}, app));
+
+  // Lepton-side kinematics with a dressed scattered lepton, q = k - (k' + k_FSR)
+  app->Add(new JOmniFactoryGeneratorT<InclusiveKinematicsTruthDressed_factory>(
+      "InclusiveKinematicsTruthDressed", {"MCParticles"},
+      {"InclusiveKinematicsTruthDressed", "ScatteredElectronTruthDressed",
+       "ScatteredElectronTruthDressedConstituents"},
+      {
+          .coneDeltaR = 0.1,
+      },
+      app));
 
   app->Add(new JOmniFactoryGeneratorT<
            InclusiveKinematicsReconstructed_factory<InclusiveKinematicsElectron>>(
       "InclusiveKinematicsElectron",
-      {"MCParticles", "ScatteredElectronsTruth", "HadronicFinalState"},
+      {"MCBeamElectrons", "MCBeamHadrons", "ScatteredElectronsTruth", "HadronicFinalState"},
       {"InclusiveKinematicsElectron"}, app));
 
   app->Add(
       new JOmniFactoryGeneratorT<InclusiveKinematicsReconstructed_factory<InclusiveKinematicsJB>>(
-          "InclusiveKinematicsJB", {"MCParticles", "ScatteredElectronsTruth", "HadronicFinalState"},
+          "InclusiveKinematicsJB",
+          {"MCBeamElectrons", "MCBeamHadrons", "ScatteredElectronsTruth", "HadronicFinalState"},
           {"InclusiveKinematicsJB"}, app));
 
   app->Add(
       new JOmniFactoryGeneratorT<InclusiveKinematicsReconstructed_factory<InclusiveKinematicsDA>>(
-          "InclusiveKinematicsDA", {"MCParticles", "ScatteredElectronsTruth", "HadronicFinalState"},
+          "InclusiveKinematicsDA",
+          {"MCBeamElectrons", "MCBeamHadrons", "ScatteredElectronsTruth", "HadronicFinalState"},
           {"InclusiveKinematicsDA"}, app));
 
   app->Add(new JOmniFactoryGeneratorT<
            InclusiveKinematicsReconstructed_factory<InclusiveKinematicsESigma>>(
-      "InclusiveKinematicsESigma", {"MCParticles", "ScatteredElectronsTruth", "HadronicFinalState"},
+      "InclusiveKinematicsESigma",
+      {"MCBeamElectrons", "MCBeamHadrons", "ScatteredElectronsTruth", "HadronicFinalState"},
       {"InclusiveKinematicsESigma"}, app));
 
   // InclusiveKinematicseSigma is deprecated and will be removed, use InclusiveKinematicsESigma instead
@@ -120,7 +164,8 @@ void InitPlugin(JApplication* app) {
 
   app->Add(new JOmniFactoryGeneratorT<
            InclusiveKinematicsReconstructed_factory<InclusiveKinematicsSigma>>(
-      "InclusiveKinematicsSigma", {"MCParticles", "ScatteredElectronsTruth", "HadronicFinalState"},
+      "InclusiveKinematicsSigma",
+      {"MCBeamElectrons", "MCBeamHadrons", "ScatteredElectronsTruth", "HadronicFinalState"},
       {"InclusiveKinematicsSigma"}, app));
 
   app->Add(new JOmniFactoryGeneratorT<InclusiveKinematicsML_factory>(
@@ -132,27 +177,35 @@ void InitPlugin(JApplication* app) {
 
   app->Add(new JOmniFactoryGeneratorT<ReconstructedElectrons_factory>(
       "ReconstructedElectronsForDIS", {"ReconstructedParticles"}, {"ReconstructedElectronsForDIS"},
-      {
-          .min_energy_over_momentum = 0.7, // GeV
-          .max_energy_over_momentum = 1.3  // GeV
-      },
+      {.min_energy_over_momentum = 0.9, .max_energy_over_momentum = 1.2}, app));
+
+  app->Add(new JOmniFactoryGeneratorT<JetReconstruction_factory<edm4eic::ReconstructedParticle>>(
+      "GeneratedJets", {"EventHeader", "GeneratedParticles"}, {"GeneratedJets"}, {}, app));
+
+  app->Add(new JOmniFactoryGeneratorT<JetReconstruction_factory<edm4eic::ReconstructedParticle>>(
+      "ReconstructedJets", {"EventHeader", "ReconstructedParticles"}, {"ReconstructedJets"}, {},
       app));
-
-  app->Add(new JOmniFactoryGeneratorT<JetReconstruction_factory<edm4eic::ReconstructedParticle>>(
-      "GeneratedJets", {"GeneratedParticles"}, {"GeneratedJets"}, {}, app));
-
-  app->Add(new JOmniFactoryGeneratorT<JetReconstruction_factory<edm4eic::ReconstructedParticle>>(
-      "ReconstructedJets", {"ReconstructedParticles"}, {"ReconstructedJets"}, {}, app));
 
   app->Add(new JOmniFactoryGeneratorT<ChargedReconstructedParticleSelector_factory>(
       "GeneratedChargedParticles", {"GeneratedParticles"}, {"GeneratedChargedParticles"}, app));
 
-  app->Add(new JOmniFactoryGeneratorT<JetReconstruction_factory<edm4eic::ReconstructedParticle>>(
-      "GeneratedChargedJets", {"GeneratedChargedParticles"}, {"GeneratedChargedJets"}, {}, app));
+  app->Add(new JOmniFactoryGeneratorT<ClustersToParticles_factory>(
+      "ReconstructedNeutralParticles", {"EcalClusters", "EcalClusterAssociations"},
+      {"ReconstructedNeutralParticles", "ReconstructedNeutralParticleLinks",
+       "ReconstructedNeutralParticleAssociations"},
+      app));
 
   app->Add(new JOmniFactoryGeneratorT<JetReconstruction_factory<edm4eic::ReconstructedParticle>>(
-      "ReconstructedChargedJets", {"ReconstructedChargedParticles"}, {"ReconstructedChargedJets"},
-      {}, app));
+      "GeneratedChargedJets", {"EventHeader", "GeneratedChargedParticles"},
+      {"GeneratedChargedJets"}, {}, app));
+
+  app->Add(new JOmniFactoryGeneratorT<JetReconstruction_factory<edm4eic::ReconstructedParticle>>(
+      "ReconstructedChargedJets", {"EventHeader", "ReconstructedChargedParticles"},
+      {"ReconstructedChargedJets"}, {}, app));
+
+  app->Add(new JOmniFactoryGeneratorT<JetReconstruction_factory<edm4eic::ReconstructedParticle>>(
+      "ReconstructedNeutralJets", {"EventHeader", "ReconstructedNeutralParticles"},
+      {"ReconstructedNeutralJets"}, {}, app));
 
   app->Add(new JOmniFactoryGeneratorT<ScatteredElectronsTruth_factory>(
       "ScatteredElectronsTruth",
@@ -167,6 +220,11 @@ void InitPlugin(JApplication* app) {
           .maxEMinusPz = 10000000.0 // GeV
       },
       app));
+
+  app->Add(new JOmniFactoryGeneratorT<
+           SortSubsetCollection_factory<edm4eic::ReconstructedParticle, reco_particle_pt>>(
+      "ScatteredElectronsEMinusPzByPt", {"ScatteredElectronsEMinusPz"},
+      {"ScatteredElectronsEMinusPzByPt"}, app));
 
   // Forward
   app->Add(new JOmniFactoryGeneratorT<TrackClusterMatch_factory>(
@@ -206,34 +264,57 @@ void InitPlugin(JApplication* app) {
       {"ReconstructedBreitFrameParticles"}, {}, app));
 
   app->Add(new JOmniFactoryGeneratorT<FarForwardNeutralsReconstruction_factory>(
-      "ReconstructedFarForwardZDCNeutrons",
-      {"HcalFarForwardZDCClusters"},          // edm4eic::ClusterCollection
-      {"ReconstructedFarForwardZDCNeutrals"}, // edm4eic::ReconstrutedParticleCollection,
-      {.offsetPositionName        = "HcalFarForwardZDC_SiPMonTile_r_pos",
-       .neutronScaleCorrCoeffHcal = {-0.11, -1.5, 0},
-       .gammaScaleCorrCoeffHcal   = {0, -.13, 0},
-       .globalToProtonRotation    = -0.025,
-       .gammaZMaxOffset           = 300 * dd4hep::mm,
-       .gammaMaxLength            = 100 * dd4hep::mm,
-       .gammaMaxWidth             = 12 * dd4hep::mm},
-      app // TODO: Remove me once fixed
-      ));
+      "ReconstructedFarForwardNeutrals",
+      {"HcalFarForwardZDCClusters", "B0ECalClusters", "EcalEndcapPClusters", "LFHCALClusters"},
+      {"ReconstructedHcalFarForwardZDCNeutrals", "ReconstructedB0EcalNeutrals",
+       "ReconstructedEcalEndcapPNeutrals", "ReconstructedLFHCALNeutrals"},
+      {.offsetPositionName               = "HcalFarForwardZDC_SiPMonTile_r_pos",
+       .neutronScaleCorrCoeffHcalZDC     = {2.4, 0.89},
+       .gammaScaleCorrCoeffHcalZDC       = {1.1, 0.98},
+       .neutronScaleCorrCoeffLFHCAL      = {2.55, 0.95},
+       .gammaScaleCorrCoeffLFHCAL        = {0., 0.},
+       .neutronScaleCorrCoeffB0Ecal      = {0., 0.},
+       .gammaScaleCorrCoeffB0Ecal        = {0.99, 1.14},
+       .neutronScaleCorrCoeffEcalEndcapP = {0., 0.},
+       .gammaScaleCorrCoeffEcalEndcapP   = {1.05, 1.01},
+       .clusterEminHcalZDC               = 0.0,
+       .clusterEminB0Ecal                = 1.0,
+       .clusterEminEcalEndcapP           = 1.0,
+       .clusterEminLFHCAL                = 7.0,
+       .globalToProtonRotation           = -0.025,
+       .gammaZMaxOffset                  = 400,
+       .gammaMaxLength                   = 110,
+       .gammaMaxWidth                    = 22},
+      app));
 
-  app->Add(new JOmniFactoryGeneratorT<FarForwardLambdaReconstruction_factory>(
-      "ReconstructedFarForwardZDCLambdas",
-      {"ReconstructedFarForwardZDCNeutrals"}, // edm4eic::ReconstrutedParticleCollection,
-      {"ReconstructedFarForwardZDCLambdas", "ReconstructedFarForwardZDCLambdaDecayProductsC"
-                                            "M"}, // edm4eic::ReconstrutedParticleCollection,
+  app->Add(new JOmniFactoryGeneratorT<LambdaReconstruction_factory>(
+      "ReconstructedLambdaCandidates",
+      {"ReconstructedHcalFarForwardZDCNeutrals", "ReconstructedB0EcalNeutrals",
+       "ReconstructedEcalEndcapPNeutrals", "ReconstructedLFHCALNeutrals"},
+      {"ReconstructedLambdaCandidates", "ReconstructedLambdaCandidateDecayProductsCM"},
       {.offsetPositionName     = "HcalFarForwardZDC_SiPMonTile_r_pos",
        .globalToProtonRotation = -0.025,
-       .lambdaMaxMassDev       = 0.030 * dd4hep::GeV,
+       .lambdaMassWindow       = 0.1,
+       .pi0Window              = 0.1,
        .iterations             = 10},
-      app // TODO: Remove me once fixed
-      ));
+      app));
+
+  app->Add(new JOmniFactoryGeneratorT<ChargedLambdaReconstruction_factory>(
+      "ReconstructedChargedLambdas",
+      {"ReconstructedChargedParticles", "ForwardRomanPotRecLabFrameParticles",
+       "ForwardOffMRecLabFrameParticles"},
+      {"ReconstructedChargedLambdas"}, {}, app));
+
+  app->Add(new JOmniFactoryGeneratorT<ChargedLambdaReconstruction_factory>(
+      "ReconstructedTruthSeededChargedLambdas",
+      {"ReconstructedTruthSeededChargedParticles", "ForwardRomanPotRecLabFrameParticles",
+       "ForwardOffMRecLabFrameParticles"},
+      {"ReconstructedTruthSeededChargedLambdas"}, {}, app));
 
   app->Add(new JOmniFactoryGeneratorT<HadronicFinalState_factory<HadronicFinalState>>(
       "HadronicFinalState",
-      {"MCParticles", "ReconstructedParticles", "ReconstructedParticleAssociations"},
+      {"MCBeamElectrons", "MCBeamHadrons", "MCParticles", "ReconstructedParticles",
+       "ReconstructedParticleAssociations"},
       {"HadronicFinalState"}, app));
 
   app->Add(new JOmniFactoryGeneratorT<TransformBreitFrame_factory>(
@@ -242,11 +323,12 @@ void InitPlugin(JApplication* app) {
       {"GeneratedBreitFrameParticles"}, {}, app));
 
   app->Add(new JOmniFactoryGeneratorT<JetReconstruction_factory<edm4eic::ReconstructedParticle>>(
-      "GeneratedCentauroJets", {"GeneratedBreitFrameParticles"}, {"GeneratedCentauroJets"},
+      "GeneratedCentauroJets", {"EventHeader", "GeneratedBreitFrameParticles"},
+      {"GeneratedCentauroJets"},
       {.rJet = 0.8, .jetAlgo = "plugin_algorithm", .jetContribAlgo = "Centauro"}, app));
 
   app->Add(new JOmniFactoryGeneratorT<JetReconstruction_factory<edm4eic::ReconstructedParticle>>(
-      "ReconstructedCentauroJets", {"ReconstructedBreitFrameParticles"},
+      "ReconstructedCentauroJets", {"EventHeader", "ReconstructedBreitFrameParticles"},
       {"ReconstructedCentauroJets"},
       {.rJet = 0.8, .jetAlgo = "plugin_algorithm", .jetContribAlgo = "Centauro"}, app));
 
@@ -268,5 +350,10 @@ void InitPlugin(JApplication* app) {
   app->Add(new JOmniFactoryGeneratorT<SecondaryVerticesHelix_factory>(
       "SecondaryVerticesHelix", {"PrimaryVertices", "ReconstructedParticles"},
       {"SecondaryVerticesHelix"}, {}, app));
+
+  // Truthiness metric for event quality assessment
+  app->Add(new JOmniFactoryGeneratorT<Truthiness_factory>(
+      "Truthiness", {"MCParticles", "ReconstructedParticles", "ReconstructedParticleAssociations"},
+      {"Truthiness"}, {}, app));
 }
 } // extern "C"

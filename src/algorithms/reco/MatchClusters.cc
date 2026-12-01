@@ -14,10 +14,13 @@
 #include <edm4hep/Vector3f.h>
 #include <edm4hep/utils/vector_utils.h>
 #include <podio/ObjectID.h>
+#include <podio/detail/Link.h>
+#include <podio/detail/LinkCollectionImpl.h>
 #include <cmath>
-#include <gsl/pointers>
 #include <iterator>
 #include <map>
+#include <memory>
+#include <tuple>
 #include <utility>
 
 #include "MatchClusters.h"
@@ -28,14 +31,23 @@ void MatchClusters::process(const MatchClusters::Input& input,
                             const MatchClusters::Output& output) const {
 
   const auto [mcparticles, inparts, inpartsassoc, clusters, clustersassoc] = input;
-  auto [outparts, outpartsassoc]                                           = output;
+  auto [outparts, outlinks, outpartsassoc]                                 = output;
 
   debug("Processing cluster info for new event");
 
   debug("Step 0/2: Getting indexed list of clusters...");
 
+  // matching is based on MC truth; without truth inputs, charged particles are passed through
+  // unchanged and no neutrals are created from unmatched clusters
+  const bool has_truth =
+      (mcparticles != nullptr) && (inpartsassoc != nullptr) && (clustersassoc != nullptr);
+  if (!has_truth) {
+    debug("MC truth inputs not available, cluster matching will not be performed");
+  }
+
   // get an indexed map of all clusters
-  auto clusterMap = indexedClusters(clusters, clustersassoc);
+  auto clusterMap =
+      has_truth ? indexedClusters(clusters, clustersassoc) : std::map<int, edm4eic::Cluster>{};
 
   // 1. Loop over all tracks and link matched clusters where applicable
   // (removing matched clusters from the cluster maps)
@@ -48,36 +60,49 @@ void MatchClusters::process(const MatchClusters::Input& input,
     auto outpart = inpart.clone();
     outparts->push_back(outpart);
 
-    int mcID = -1;
+    // find the best associated MC particle (largest weight) for cluster matching
+    int bestMcID      = -1;
+    double bestWeight = -1.;
 
-    // find associated particle
-    for (const auto& assoc : *inpartsassoc) {
-      if (assoc.getRec().getObjectID() == inpart.getObjectID()) {
-        mcID = assoc.getSim().getObjectID().index;
-        break;
+    if (inpartsassoc != nullptr) {
+      for (const auto& assoc : *inpartsassoc) {
+        if (assoc.getRec().getObjectID() == inpart.getObjectID()) {
+          const double w = assoc.getWeight();
+          if (w > bestWeight) {
+            bestWeight = w;
+            bestMcID   = assoc.getSim().getObjectID().index;
+          }
+        }
       }
     }
 
-    trace("    --> Found particle with mcID {}", mcID);
+    trace("    --> Found particle with best mcID {} weight {}", bestMcID, bestWeight);
 
-    if (mcID < 0) {
+    if (bestMcID < 0) {
       debug("    --> cannot match track without associated mcID");
-      continue;
-    }
-
-    if (clusterMap.contains(mcID)) {
-      const auto& clus = clusterMap[mcID];
+    } else if (clusterMap.contains(bestMcID)) {
+      const auto& clus = clusterMap[bestMcID];
       debug("    --> found matching cluster with energy: {}", clus.getEnergy());
       debug("    --> adding cluster to reconstructed particle");
       outpart.addToClusters(clus);
-      clusterMap.erase(mcID);
+      clusterMap.erase(bestMcID);
     }
 
-    // create truth associations
-    auto assoc = outpartsassoc->create();
-    assoc.setWeight(1.0);
-    assoc.setRec(outpart);
-    assoc.setSim((*mcparticles)[mcID]);
+    // propagate all original associations, remapped to the cloned output particle
+    if (inpartsassoc != nullptr) {
+      for (const auto& assoc : *inpartsassoc) {
+        if (assoc.getRec().getObjectID() == inpart.getObjectID()) {
+          auto link = outlinks->create();
+          link.setWeight(assoc.getWeight());
+          link.setFrom(outpart);
+          link.setTo(assoc.getSim());
+          auto outassoc = outpartsassoc->create();
+          outassoc.setWeight(assoc.getWeight());
+          outassoc.setRec(outpart);
+          outassoc.setSim(assoc.getSim());
+        }
+      }
+    }
   }
 
   // 2. Now loop over all remaining clusters and add neutrals. Also add in Hcal energy
@@ -108,6 +133,10 @@ void MatchClusters::process(const MatchClusters::Input& input,
     outparts->push_back(outpart);
 
     // Create truth associations
+    auto link = outlinks->create();
+    link.setWeight(1.0);
+    link.setFrom(outpart);
+    link.setTo((*mcparticles)[mcID]);
     auto assoc = outpartsassoc->create();
     assoc.setWeight(1.0);
     assoc.setRec(outpart);

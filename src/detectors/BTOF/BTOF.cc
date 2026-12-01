@@ -36,23 +36,6 @@ void InitPlugin(JApplication* app) {
 
   using namespace eicrecon;
 
-  // Digitization
-  app->Add(new JOmniFactoryGeneratorT<SiliconTrackerDigi_factory>(
-      "TOFBarrelRawHits", {"EventHeader", "TOFBarrelHits"},
-      {"TOFBarrelRawHits", "TOFBarrelRawHitAssociations"},
-      {
-          .threshold      = 6.0 * dd4hep::keV,
-          .timeResolution = 0.025, // [ns]
-      },
-      app));
-
-  // Convert raw digitized hits into hits with geometry info (ready for tracking)
-  app->Add(new JOmniFactoryGeneratorT<TrackerHitReconstruction_factory>(
-      "TOFBarrelRecHits", {"TOFBarrelRawHits"}, // Input data collection tags
-      {"TOFBarrelRecHits"},                     // Output data tag
-      {},
-      app)); // Hit reco default config for factories
-
   // Convert raw digitized hits into calibrated hits
   // time walk correction is still TBD
   app->Add(new JOmniFactoryGeneratorT<LGADHitCalibration_factory>(
@@ -65,18 +48,45 @@ void InitPlugin(JApplication* app) {
   // Currently it's just a simple weighted average
   // More sophisticated algorithm TBD
   app->Add(new JOmniFactoryGeneratorT<LGADHitClustering_factory>(
-      "TOFBarrelClusterHits", {"TOFBarrelCalibratedHits"}, // Input data collection tags
-      {"TOFBarrelClusterHits"},                            // Output data tag
-      {}, app));
+      "TOFBarrelClusterHits", {"TOFBarrelSharedRecHits"}, // Input data collection tags
+      {"TOFBarrelClusterHits"},                           // Output data tag
+      {
+          .readout = "TOFBarrelHits",
+          .useAve  = true,
+      },
+      app));
 
   app->Add(new JOmniFactoryGeneratorT<SiliconChargeSharing_factory>(
       "TOFBarrelSharedHits", {"TOFBarrelHits"}, {"TOFBarrelSharedHits"},
       {
           .sigma_mode     = SiliconChargeSharingConfig::ESigmaMode::rel,
-          .sigma_sharingx = 1,
+          .sigma_sharingx = 0.5,
           .sigma_sharingy = 0.5,
-          .min_edep       = 0.0 * edm4eic::unit::GeV,
+          .min_edep       = 6.0 * edm4eic::unit::keV,
           .readout        = "TOFBarrelHits",
+      },
+      app));
+
+  // Hit time resolution, shared by the digitization smearing and TrackerHit::timeError
+  const double timeResolution = 25 * edm4eic::unit::ps;
+
+  // temporary steps to bypass pulse digitization and jump right from ChargeSharing to clusters
+  // Avoid efficiency loss until we can simulate hardware accurately
+  app->Add(new JOmniFactoryGeneratorT<SiliconTrackerDigi_factory>(
+      "TOFBarrelSharedRawHits", {"EventHeader", "TOFBarrelSharedHits"},
+      {"TOFBarrelSharedRawHits", "TOFBarrelSharedRawHitLinks", "TOFBarrelSharedRawHitAssociations"},
+      {
+          .threshold      = 0.0,
+          .timeResolution = timeResolution,
+      },
+      app));
+
+  // Convert raw digitized hits into hits with geometry info (ready for tracking)
+  app->Add(new JOmniFactoryGeneratorT<TrackerHitReconstruction_factory>(
+      "TOFBarrelSharedRecHits", {"TOFBarrelSharedRawHits"}, // Input data collection tags
+      {"TOFBarrelSharedRecHits"},                           // Output data tag
+      {
+          .timeResolution = timeResolution,
       },
       app));
 

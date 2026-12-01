@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <edm4eic/EDM4eicVersion.h>
 #include "algorithms/calorimetry/CalorimeterHitDigi.h"
 #include "services/algorithms_init/AlgorithmsInit_service.h"
 #include "extensions/jana/JOmniFactory.h"
@@ -21,6 +22,7 @@ private:
   PodioInput<edm4hep::EventHeader> m_event_headers_input{this};
   PodioInput<edm4hep::SimCalorimeterHit> m_hits_input{this};
   PodioOutput<edm4hep::RawCalorimeterHit> m_hits_output{this};
+  PodioOutput<edm4eic::MCRecoCalorimeterHitLink> m_links_output{this};
   PodioOutput<edm4eic::MCRecoCalorimeterHitAssociation> m_hit_assocs_output{this};
 
   ParameterRef<std::vector<double>> m_energyResolutions{this, "energyResolutions", config().eRes};
@@ -30,6 +32,7 @@ private:
   ParameterRef<unsigned int> m_pedMeanADC{this, "pedestalMean", config().pedMeanADC};
   ParameterRef<double> m_pedSigmaADC{this, "pedestalSigma", config().pedSigmaADC};
   ParameterRef<double> m_resolutionTDC{this, "resolutionTDC", config().resolutionTDC};
+  ParameterRef<double> m_integrationWindow{this, "integrationWindow", config().integrationWindow};
   ParameterRef<std::string> m_corrMeanScale{this, "scaleResponse", config().corrMeanScale};
   ParameterRef<std::vector<std::string>> m_fields{this, "signalSumFields", config().fields};
   ParameterRef<std::string> m_readout{this, "readoutClass", config().readout};
@@ -52,7 +55,7 @@ public:
 
   void Process(int32_t /* run_number */, uint64_t /* event_number */) {
     m_algo->process({m_event_headers_input(), m_hits_input()},
-                    {m_hits_output().get(), m_hit_assocs_output().get()});
+                    {m_hits_output().get(), m_links_output().get(), m_hit_assocs_output().get()});
   }
 };
 

@@ -28,36 +28,44 @@ private:
 
   PodioInput<edm4eic::TrackSeed> m_seeds_input{this};
   PodioInput<edm4eic::Measurement2D> m_measurements_input{this};
-  Output<ActsExamples::ConstTrackContainer> m_acts_tracks_output{this};
+  Output<Acts::ConstVectorMultiTrajectory> m_acts_trajectories_output{this};
+  Output<Acts::ConstVectorTrackContainer> m_acts_tracks_output{this};
 
-  ParameterRef<std::vector<double>> m_etaBins{this, "EtaBins", config().etaBins,
+  ParameterRef<std::vector<double>> m_etaBins{this, "EtaBins", config().defaultCuts.etaBins,
                                               "Eta Bins for ACTS CKF tracking reco"};
-  ParameterRef<std::vector<double>> m_chi2CutOff{this, "Chi2CutOff", config().chi2CutOff,
-                                                 "Chi2 Cut Off for ACTS CKF tracking"};
+  ParameterRef<std::vector<double>> m_chi2CutOff{
+      this, "Chi2CutOff", config().defaultCuts.chi2CutOff, "Chi2 Cut Off for ACTS CKF tracking"};
+  ParameterRef<bool> m_chi2CutPerDimension{
+      this, "Chi2CutPerDimension", config().defaultCuts.chi2CutPerDimension,
+      "Treat Chi2CutOff as the cut for 1D measurements and apply the cut with the same p-value to "
+      "higher-dimensional measurements (requires Acts >= 48.5)"};
   ParameterRef<std::vector<std::size_t>> m_numMeasurementsCutOff{
-      this, "NumMeasurementsCutOff", config().numMeasurementsCutOff,
+      this, "NumMeasurementsCutOff", config().defaultCuts.numMeasurementsCutOff,
       "Number of measurements Cut Off for ACTS CKF tracking"};
   ParameterRef<std::size_t> m_numMeasurementsMin{
       this, "NumMeasurementsMin", config().numMeasurementsMin,
       "Minimum number of measurements for ACTS CKF tracking"};
+  ParameterRef<double> m_maxQOverPVariance{
+      this, "MaxQOverPVariance", config().maxQOverPVariance,
+      "Drop a CKF branch once its filtered variance of q/p exceeds this"};
+  ParameterRef<std::vector<std::string>> m_timeReadouts{
+      this, "TimeReadouts", config().timeReadouts,
+      "Readouts whose measurements include time in the ACTS CKF measurement calibration"};
 
   Service<ACTSGeo_service> m_ACTSGeoSvc{this};
 
 public:
   void Configure() {
-    m_algo = std::make_unique<AlgoT>();
-    // TODO: convert CKFTracking to inherit from algorithm::Algorithm
-    // m_algo->level(static_cast<algorithms::LogLevel>(logger()->level()));
+    m_algo = std::make_unique<AlgoT>(this->GetPrefix());
+    m_algo->level(static_cast<algorithms::LogLevel>(logger()->level()));
     m_algo->applyConfig(config());
-    m_algo->init(m_ACTSGeoSvc().actsGeoProvider(), logger());
+    m_algo->init();
   }
 
   void Process(int32_t /* run_number */, uint64_t /* event_number */) {
-    // FIXME clear tracks output since it may not have been initialized or reset
-    // See https://github.com/eic/EICrecon/issues/1961
-    m_acts_tracks_output().clear();
-
-    m_acts_tracks_output() = m_algo->process(*m_seeds_input(), *m_measurements_input());
+    m_algo->process(AlgoT::Input{m_seeds_input(), m_measurements_input()},
+                    AlgoT::Output{&m_acts_trajectories_output().emplace_back(),
+                                  &m_acts_tracks_output().emplace_back()});
   }
 };
 

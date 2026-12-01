@@ -2,22 +2,26 @@
 // Copyright (C) 2022, 2023 Wenqing Fan, Barak Schmookler, Whitney Armstrong, Sylvester Joosten, Dmitry Romanov, Christopher Dilks, Wouter Deconinck
 
 #include <Acts/Definitions/Algebra.hpp>
-#include <Acts/Definitions/Common.hpp>
 #include <Acts/Definitions/Direction.hpp>
 #include <Acts/Definitions/TrackParametrization.hpp>
 #include <Acts/Definitions/Units.hpp>
+#include <Acts/Geometry/GeometryContext.hpp>
+#include <Acts/Utilities/MathHelpers.hpp>
+#if Acts_VERSION_MAJOR >= 46
+#include <Acts/EventData/BoundTrackParameters.hpp>
+#else
 #include <Acts/EventData/GenericBoundTrackParameters.hpp>
+#endif
 #include <Acts/EventData/MultiTrajectoryHelpers.hpp>
+#include <Acts/EventData/TransformationHelpers.hpp>
 #include <Acts/EventData/VectorMultiTrajectory.hpp>
 #include <Acts/Geometry/GeometryIdentifier.hpp>
 #include <Acts/Geometry/TrackingGeometry.hpp>
 #include <Acts/MagneticField/MagneticFieldProvider.hpp>
 #include <Acts/Material/MaterialInteraction.hpp>
-#if Acts_VERSION_MAJOR >= 37
 #include <Acts/Propagator/ActorList.hpp>
-#else
-#include <Acts/Propagator/AbortList.hpp>
-#include <Acts/Propagator/ActionList.hpp>
+#if __has_include(<Acts/Propagator/DefaultActor.hpp>)
+#include <Acts/Propagator/DefaultActor.hpp>
 #endif
 #include <Acts/Propagator/EigenStepper.hpp>
 #include <Acts/Propagator/MaterialInteractor.hpp>
@@ -35,9 +39,11 @@
 #include <edm4eic/Cov3f.h>
 #include <edm4hep/Vector3f.h>
 #include <edm4hep/utils/vector_utils.h>
+#include <spdlog/common.h>
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 #include <algorithm>
+#include <any>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -51,6 +57,7 @@
 #include <utility>
 #include <variant>
 
+#include "algorithms/interfaces/detail/multilambda.h"
 #include "algorithms/tracking/ActsGeometryProvider.h"
 #include "algorithms/tracking/TrackPropagation.h"
 #include "algorithms/tracking/TrackPropagationConfig.h"
@@ -58,16 +65,8 @@
 
 namespace eicrecon {
 
-template <typename... L> struct multilambda : L... {
-  using L::operator()...;
-  constexpr multilambda(L... lambda) : L(std::move(lambda))... {}
-};
-
-void TrackPropagation::init(const dd4hep::Detector* detector,
-                            std::shared_ptr<const ActsGeometryProvider> geo_svc,
-                            std::shared_ptr<spdlog::logger> logger) {
-  m_geoSvc = geo_svc;
-  m_log    = logger;
+void TrackPropagation::init() {
+  const auto* detector = m_detector;
 
   std::map<uint32_t, std::size_t> system_id_layers;
 
@@ -93,13 +92,8 @@ void TrackPropagation::init(const dd4hep::Detector* detector,
       auto t                   = Acts::Translation3(Acts::Vector3(0, 0, (zmax + zmin) / 2));
       auto tf                  = Acts::Transform3(t);
       auto acts_surface        = Acts::Surface::makeShared<Acts::CylinderSurface>(tf, bounds);
-#if Acts_VERSION_MAJOR >= 40
       acts_surface->assignGeometryId(
           Acts::GeometryIdentifier().withExtra(system_id).withLayer(++system_id_layers[system_id]));
-#else
-      acts_surface->assignGeometryId(
-          Acts::GeometryIdentifier().setExtra(system_id).setLayer(++system_id_layers[system_id]));
-#endif
       return acts_surface;
     }
     if (std::holds_alternative<DiscSurfaceConfig>(surface_variant)) {
@@ -115,13 +109,8 @@ void TrackPropagation::init(const dd4hep::Detector* detector,
       auto t                   = Acts::Translation3(Acts::Vector3(0, 0, zmin));
       auto tf                  = Acts::Transform3(t);
       auto acts_surface        = Acts::Surface::makeShared<Acts::DiscSurface>(tf, bounds);
-#if Acts_VERSION_MAJOR >= 40
       acts_surface->assignGeometryId(
           Acts::GeometryIdentifier().withExtra(system_id).withLayer(++system_id_layers[system_id]));
-#else
-      acts_surface->assignGeometryId(
-          Acts::GeometryIdentifier().setExtra(system_id).setLayer(++system_id_layers[system_id]));
-#endif
       return acts_surface;
     }
     throw std::domain_error("Unknown surface type");
@@ -131,27 +120,21 @@ void TrackPropagation::init(const dd4hep::Detector* detector,
   m_filter_surfaces.resize(m_cfg.filter_surfaces.size());
   std::ranges::transform(m_cfg.filter_surfaces, m_filter_surfaces.begin(), _toActsSurface);
 
-  m_log->trace("Initialized");
+  trace("Initialized");
 }
 
-void TrackPropagation::propagateToSurfaceList(
-    const std::tuple<const edm4eic::TrackCollection&,
-                     const std::vector<const ActsExamples::ConstTrackContainer*>>
-        input,
-    const std::tuple<edm4eic::TrackSegmentCollection*> output) const {
-  const auto [tracks, acts_tracks] = input;
-  auto [track_segments]            = output;
+void TrackPropagation::propagateToSurfaceList(const Input& input, const Output& output) const {
+  const auto [tracks, track_states, tracks_acts] = input;
+  auto [track_segments]                          = output;
 
   // logging
-  m_log->trace("Propagate tracks: --------------------");
-  m_log->trace("number of tracks: {}", tracks.size());
-  m_log->trace("number of acts_tracks: {}", acts_tracks.size());
+  trace("Propagate tracks: --------------------");
+  trace("number of tracks: {}", tracks->size());
 
-  if (acts_tracks.empty()) {
-    return;
-  }
-
-  const auto& constTracks = *acts_tracks.front();
+  // Construct ConstTrackContainer from underlying containers
+  auto trackStateContainer = std::make_shared<Acts::ConstVectorMultiTrajectory>(*track_states);
+  auto trackContainer      = std::make_shared<Acts::ConstVectorTrackContainer>(*tracks_acts);
+  ActsExamples::ConstTrackContainer constTracks(trackContainer, trackStateContainer);
 
   // loop over input tracks
   std::size_t i = 0;
@@ -175,9 +158,9 @@ void TrackPropagation::propagateToSurfaceList(
     auto track_segment = track_segments->create();
 
     // corresponding track
-    if (tracks.size() == constTracks.size()) {
-      m_log->trace("track segment connected to track {}", i);
-      track_segment.setTrack(tracks[i]);
+    if (tracks->size() == constTracks.size()) {
+      trace("track segment connected to track {}", i);
+      track_segment.setTrack((*tracks)[i]);
       ++i;
     }
 
@@ -191,19 +174,19 @@ void TrackPropagation::propagateToSurfaceList(
       // project the track to this surface
       auto point = propagate(edm4eic::Track{}, track, constTracks, target_surface);
       if (!point) {
-        m_log->trace("<> Failed to propagate track to this plane");
+        trace("<> Failed to propagate track to this plane");
         continue;
       }
 
       // logging
-      m_log->trace("<> track: x=( {:>10.2f} {:>10.2f} {:>10.2f} )", point->position.x,
-                   point->position.y, point->position.z);
-      m_log->trace("               p=( {:>10.2f} {:>10.2f} {:>10.2f} )", point->momentum.x,
-                   point->momentum.y, point->momentum.z);
+      trace("<> track: x=( {:>10.2f} {:>10.2f} {:>10.2f} )", point->position.x, point->position.y,
+            point->position.z);
+      trace("               p=( {:>10.2f} {:>10.2f} {:>10.2f} )", point->momentum.x,
+            point->momentum.y, point->momentum.z);
 
       // track point cut
       if (!m_cfg.track_point_cut(*point)) {
-        m_log->trace("                 => REJECTED by trackPointCut");
+        trace("                 => REJECTED by trackPointCut");
         if (m_cfg.skip_track_on_track_point_cut_failure) {
           break;
         }
@@ -217,7 +200,7 @@ void TrackPropagation::propagateToSurfaceList(
         auto pos1 = std::prev(track_segment.points_end())->position;
         auto dist = edm4hep::utils::magnitude(pos0 - pos1);
         length += dist;
-        m_log->trace("               dist to previous point: {}", dist);
+        trace("               dist to previous point: {}", dist);
       }
 
       // add the `TrackPoint` to the `TrackSegment`
@@ -240,7 +223,7 @@ TrackPropagation::propagate(const edm4eic::Track& /* track */,
 
   auto tipIndex = acts_track.tipIndex();
 
-  m_log->trace("  Propagating track with tip index {}", tipIndex);
+  trace("  Propagating track with tip index {}", tipIndex);
 
   // Collect the trajectory summary info
   auto trajState =
@@ -248,51 +231,106 @@ TrackPropagation::propagate(const edm4eic::Track& /* track */,
   int m_nMeasurements = trajState.nMeasurements;
   int m_nStates       = trajState.nStates;
 
-  m_log->trace("  Num measurement in trajectory: {}", m_nMeasurements);
-  m_log->trace("  Num states in trajectory     : {}", m_nStates);
+  trace("  Num measurement in trajectory: {}", m_nMeasurements);
+  trace("  Num states in trajectory     : {}", m_nStates);
 
-  // Get track state at last measurement surface
-  // For last measurement surface, filtered and smoothed results are equivalent
-  auto trackState        = trackContainer.trackStateContainer().getTrackState(tipIndex);
-  auto initSurface       = trackState.referenceSurface().getSharedPtr();
-  const auto& initParams = trackState.filtered();
-  const auto& initCov    = trackState.filteredCovariance();
+  // Get run-scoped geometry context from service
+  const auto& gctx = m_geoSvc->getActsGeometryContext();
 
-  Acts::BoundTrackParameters initBoundParams(initSurface, initParams, initCov,
-                                             acts_track.particleHypothesis());
+  // Returns whether the target surface lies ahead of a track state, using a straight-line
+  // intersection along the track direction at that state
+  auto targetIsAhead = [&gctx, &targetSurf](const Acts::BoundTrackParameters& params) {
+    auto position     = params.position(gctx);
+    auto direction    = params.direction();
+    auto intersection = targetSurf->intersect(gctx, position, direction).closestForward();
+    return intersection.isValid() && (intersection.position() - position).dot(direction) > 0;
+  };
 
-  // Get pathlength of last track state with respect to perigee surface
+  // Start from the outermost measurement state that lies before the target surface, using its
+  // smoothed parameters: these include all measurements, also those beyond the target surface,
+  // with the material in between accounted for by the fit. Starting instead from the last
+  // measurement and propagating backwards would carry the direction after any scattering in
+  // the material between the target surface and the last measurement. If the target surface
+  // lies beyond the last measurement, this is the last measurement, where filtered and smoothed
+  // parameters are equivalent. The straight-line check ignores the surface bounds, so a target
+  // surface that encloses the track always qualifies. If no measurement state has the target
+  // surface ahead, the target lies behind the track and no projection is made.
+  auto trackState = trackContainer.trackStateContainer().getTrackState(tipIndex);
+  std::optional<Acts::BoundTrackParameters> initBoundParamsOpt;
+  for (const auto& state : acts_track.trackStatesReversed()) {
+#if Acts_VERSION_MAJOR >= 45
+    const bool isMeasurement = state.typeFlags().isMeasurement();
+#else
+    const bool isMeasurement = state.typeFlags().test(Acts::TrackStateFlag::MeasurementFlag) &&
+                               !state.typeFlags().test(Acts::TrackStateFlag::OutlierFlag);
+#endif
+    if (!isMeasurement || !state.hasFiltered()) {
+      continue;
+    }
+    const bool useSmoothed = state.hasSmoothed();
+    Acts::BoundTrackParameters params(
+        state.referenceSurface().getSharedPtr(), useSmoothed ? state.smoothed() : state.filtered(),
+        useSmoothed ? state.smoothedCovariance() : state.filteredCovariance(),
+        acts_track.particleHypothesis());
+    if (targetIsAhead(params)) {
+      trackState = trackContainer.trackStateContainer().getTrackState(state.index());
+      initBoundParamsOpt.emplace(std::move(params));
+      break;
+    }
+  }
+  if (!initBoundParamsOpt) {
+    debug("    No measurement state has target surface {} ahead; no projection",
+          targetSurf->geometryId().value());
+    return nullptr;
+  }
+  const Acts::BoundTrackParameters& initBoundParams = *initBoundParamsOpt;
+  auto initSurface                                  = trackState.referenceSurface().getSharedPtr();
+  trace("    Starting propagation from track state {} on surface {}", trackState.index(),
+        initSurface->geometryId().value());
+
+  // Get pathlength of the starting track state with respect to perigee surface
   const auto initPathLength = trackState.pathLength();
 
-  m_log->trace("    TrackPropagation. Propagating to surface # {}",
-               typeid(targetSurf->type()).name());
+  trace("    TrackPropagation. Propagating to surface # {}", typeid(targetSurf->type()).name());
 
   std::shared_ptr<const Acts::TrackingGeometry> trackingGeometry   = m_geoSvc->trackingGeometry();
   std::shared_ptr<const Acts::MagneticFieldProvider> magneticField = m_geoSvc->getFieldProvider();
 
-  ACTS_LOCAL_LOGGER(eicrecon::getSpdlogLogger("PROP", m_log));
+  // Convert algorithm log level to Acts log level
+  const auto spdlog_level = static_cast<spdlog::level::level_enum>(this->level());
+  const auto acts_level   = eicrecon::SpdlogToActsLevel(spdlog_level);
+  ACTS_LOCAL_LOGGER(Acts::getDefaultLogger("PROP", acts_level));
 
   using Propagator = Acts::Propagator<Acts::EigenStepper<>, Acts::Navigator>;
-#if Acts_VERSION_MAJOR >= 37
-  using PropagatorOptions = Propagator::template Options<Acts::ActorList<Acts::MaterialInteractor>>;
-#else
+#if __has_include(<Acts/Propagator/DefaultActor.hpp>)
+  // Acts >= PR #6410: a single actor per propagation; DefaultActor provides
+  // the target surface and path limit abort conditions previously injected
   using PropagatorOptions =
-      Propagator::template Options<Acts::ActionList<Acts::MaterialInteractor>>;
+      Propagator::template Options<Acts::ActorList<Acts::DefaultActor, Acts::MaterialInteractor>>;
+#else
+  using PropagatorOptions = Propagator::template Options<Acts::ActorList<Acts::MaterialInteractor>>;
 #endif
   Propagator propagator(Acts::EigenStepper<>(magneticField),
                         Acts::Navigator({.trackingGeometry = m_geoSvc->trackingGeometry()},
                                         logger().cloneWithSuffix("Navigator")),
                         logger().cloneWithSuffix("Propagator"));
-  PropagatorOptions propagationOptions(m_geoContext, m_fieldContext);
+
+  // Get run-scoped magnetic field context from service
+  const auto& mctx = m_geoSvc->getActsMagneticFieldContext();
+
+  PropagatorOptions propagationOptions(gctx, mctx);
+
+  // The target surface lies ahead of the starting state: propagate forwards
+  propagationOptions.direction = Acts::Direction::Forward();
 
   auto result = propagator.propagate(initBoundParams, *targetSurf, propagationOptions);
 
   // check propagation result
   if (!result.ok()) {
-    m_log->trace("    propagation failed (!result.ok())");
+    trace("    propagation failed (!result.ok())");
     return nullptr;
   }
-  m_log->trace("    propagation result is OK");
+  trace("    propagation result is OK");
 
   // Pulling results to convenient variables
   auto trackStateParams  = *((*result).endParameters);
@@ -302,60 +340,89 @@ TrackPropagation::propagate(const edm4eic::Track& /* track */,
   // Path length
   const float pathLength      = initPathLength + (*result).pathLength;
   const float pathLengthError = 0;
-  m_log->trace("    path len = {}", pathLength);
+  trace("    path len = {}", pathLength);
 
   // Position:
-  auto projectionPos = trackStateParams.position(m_geoContext);
+  auto projectionPos = trackStateParams.position(gctx);
   const decltype(edm4eic::TrackPoint::position) position{static_cast<float>(projectionPos(0)),
                                                          static_cast<float>(projectionPos(1)),
                                                          static_cast<float>(projectionPos(2))};
-  const decltype(edm4eic::TrackPoint::positionError) positionError{0, 0, 0};
-  m_log->trace("    pos x = {}", position.x);
-  m_log->trace("    pos y = {}", position.y);
-  m_log->trace("    pos z = {}", position.z);
+  // Position covariance: transform the bound covariance on the target surface to free parameters
+  auto freeParams = Acts::transformBoundToFreeParameters(*targetSurf, gctx, parameter);
+  auto jacobian =
+      targetSurf->boundToFreeJacobian(gctx, freeParams.template segment<3>(Acts::eFreePos0),
+                                      freeParams.template segment<3>(Acts::eFreeDir0));
+  auto freeCov         = jacobian * covariance * jacobian.transpose();
+  constexpr double mm2 = Acts::UnitConstants::mm * Acts::UnitConstants::mm;
+  const decltype(edm4eic::TrackPoint::positionError) positionError{
+      static_cast<float>(freeCov(Acts::eFreePos0, Acts::eFreePos0) / mm2),
+      static_cast<float>(freeCov(Acts::eFreePos1, Acts::eFreePos1) / mm2),
+      static_cast<float>(freeCov(Acts::eFreePos2, Acts::eFreePos2) / mm2),
+      static_cast<float>(freeCov(Acts::eFreePos0, Acts::eFreePos1) / mm2),
+      static_cast<float>(freeCov(Acts::eFreePos0, Acts::eFreePos2) / mm2),
+      static_cast<float>(freeCov(Acts::eFreePos1, Acts::eFreePos2) / mm2)};
+  trace("    pos x = {}", position.x);
+  trace("    pos y = {}", position.y);
+  trace("    pos z = {}", position.z);
 
   // Momentum
   const decltype(edm4eic::TrackPoint::momentum) momentum = edm4hep::utils::sphericalToVector(
-      static_cast<float>(1.0 / std::abs(parameter[Acts::eBoundQOverP])),
-      static_cast<float>(parameter[Acts::eBoundTheta]),
-      static_cast<float>(parameter[Acts::eBoundPhi]));
+      static_cast<float>(1.0 / std::abs(parameter[Acts::eBoundQOverP] * Acts::UnitConstants::GeV)),
+      static_cast<float>(parameter[Acts::eBoundTheta] / Acts::UnitConstants::rad),
+      static_cast<float>(parameter[Acts::eBoundPhi] / Acts::UnitConstants::rad));
   const decltype(edm4eic::TrackPoint::momentumError) momentumError{
-      static_cast<float>(covariance(Acts::eBoundTheta, Acts::eBoundTheta)),
-      static_cast<float>(covariance(Acts::eBoundPhi, Acts::eBoundPhi)),
-      static_cast<float>(covariance(Acts::eBoundQOverP, Acts::eBoundQOverP)),
-      static_cast<float>(covariance(Acts::eBoundTheta, Acts::eBoundPhi)),
-      static_cast<float>(covariance(Acts::eBoundTheta, Acts::eBoundQOverP)),
-      static_cast<float>(covariance(Acts::eBoundPhi, Acts::eBoundQOverP))};
+      static_cast<float>(covariance(Acts::eBoundTheta, Acts::eBoundTheta) /
+                         Acts::UnitConstants::rad / Acts::UnitConstants::rad),
+      static_cast<float>(covariance(Acts::eBoundPhi, Acts::eBoundPhi) / Acts::UnitConstants::rad /
+                         Acts::UnitConstants::rad),
+      static_cast<float>(covariance(Acts::eBoundQOverP, Acts::eBoundQOverP) *
+                         Acts::UnitConstants::GeV * Acts::UnitConstants::GeV),
+      static_cast<float>(covariance(Acts::eBoundTheta, Acts::eBoundPhi) / Acts::UnitConstants::rad /
+                         Acts::UnitConstants::rad),
+      static_cast<float>(covariance(Acts::eBoundTheta, Acts::eBoundQOverP) /
+                         Acts::UnitConstants::rad * Acts::UnitConstants::GeV),
+      static_cast<float>(covariance(Acts::eBoundPhi, Acts::eBoundQOverP) /
+                         Acts::UnitConstants::rad * Acts::UnitConstants::GeV)};
 
   // time
-  const float time{static_cast<float>(parameter(Acts::eBoundTime))};
-  const float timeError{static_cast<float>(sqrt(covariance(Acts::eBoundTime, Acts::eBoundTime)))};
+  const float time{static_cast<float>(parameter(Acts::eBoundTime) / Acts::UnitConstants::ns)};
+  const float timeError{static_cast<float>(sqrt(covariance(Acts::eBoundTime, Acts::eBoundTime)) /
+                                           Acts::UnitConstants::ns)};
 
   // Direction
   const float theta(parameter[Acts::eBoundTheta]);
   const float phi(parameter[Acts::eBoundPhi]);
   const decltype(edm4eic::TrackPoint::directionError) directionError{
-      static_cast<float>(covariance(Acts::eBoundTheta, Acts::eBoundTheta)),
-      static_cast<float>(covariance(Acts::eBoundPhi, Acts::eBoundPhi)),
-      static_cast<float>(covariance(Acts::eBoundTheta, Acts::eBoundPhi))};
+      static_cast<float>(covariance(Acts::eBoundTheta, Acts::eBoundTheta) /
+                         Acts::UnitConstants::rad / Acts::UnitConstants::rad),
+      static_cast<float>(covariance(Acts::eBoundPhi, Acts::eBoundPhi) / Acts::UnitConstants::rad /
+                         Acts::UnitConstants::rad),
+      static_cast<float>(covariance(Acts::eBoundTheta, Acts::eBoundPhi) / Acts::UnitConstants::rad /
+                         Acts::UnitConstants::rad)};
 
   // >oO debug print
-  m_log->trace("    loc 0   = {:.4f}", parameter[Acts::eBoundLoc0]);
-  m_log->trace("    loc 1   = {:.4f}", parameter[Acts::eBoundLoc1]);
-  m_log->trace("    phi     = {:.4f}", parameter[Acts::eBoundPhi]);
-  m_log->trace("    theta   = {:.4f}", parameter[Acts::eBoundTheta]);
-  m_log->trace("    q/p     = {:.4f}", parameter[Acts::eBoundQOverP]);
-  m_log->trace("    p       = {:.4f}", 1.0 / parameter[Acts::eBoundQOverP]);
-  m_log->trace("    err phi = {:.4f}", sqrt(covariance(Acts::eBoundPhi, Acts::eBoundPhi)));
-  m_log->trace("    err th  = {:.4f}", sqrt(covariance(Acts::eBoundTheta, Acts::eBoundTheta)));
-  m_log->trace("    err q/p = {:.4f}", sqrt(covariance(Acts::eBoundQOverP, Acts::eBoundQOverP)));
-  m_log->trace("    chi2    = {:.4f}", trajState.chi2Sum);
-  m_log->trace("    loc err = {:.4f}",
-               static_cast<float>(covariance(Acts::eBoundLoc0, Acts::eBoundLoc0)));
-  m_log->trace("    loc err = {:.4f}",
-               static_cast<float>(covariance(Acts::eBoundLoc1, Acts::eBoundLoc1)));
-  m_log->trace("    loc err = {:.4f}",
-               static_cast<float>(covariance(Acts::eBoundLoc0, Acts::eBoundLoc1)));
+  trace("    loc 0   = {:.4f} mm", parameter[Acts::eBoundLoc0] / Acts::UnitConstants::mm);
+  trace("    loc 1   = {:.4f} mm", parameter[Acts::eBoundLoc1] / Acts::UnitConstants::mm);
+  trace("    phi     = {:.4f} rad", parameter[Acts::eBoundPhi] / Acts::UnitConstants::rad);
+  trace("    theta   = {:.4f} rad", parameter[Acts::eBoundTheta] / Acts::UnitConstants::rad);
+  trace("    q/p     = {:.4f} / GeV", parameter[Acts::eBoundQOverP] * Acts::UnitConstants::GeV);
+  trace("    p       = {:.4f} GeV", 1.0 / parameter[Acts::eBoundQOverP] / Acts::UnitConstants::GeV);
+  trace("    err phi = {:.4f} rad", sqrt(covariance(Acts::eBoundPhi, Acts::eBoundPhi) /
+                                         Acts::UnitConstants::rad / Acts::UnitConstants::rad));
+  trace("    err th  = {:.4f} rad", sqrt(covariance(Acts::eBoundTheta, Acts::eBoundTheta) /
+                                         Acts::UnitConstants::rad / Acts::UnitConstants::rad));
+  trace("    err q/p = {:.4f} / GeV", sqrt(covariance(Acts::eBoundQOverP, Acts::eBoundQOverP) *
+                                           Acts::UnitConstants::GeV * Acts::UnitConstants::GeV));
+  trace("    chi2    = {:.4f}", trajState.chi2Sum);
+  trace("    loc err = {:.4f} mm^2",
+        static_cast<float>(covariance(Acts::eBoundLoc0, Acts::eBoundLoc0) /
+                           Acts::UnitConstants::mm / Acts::UnitConstants::mm));
+  trace("    loc err = {:.4f} mm^2",
+        static_cast<float>(covariance(Acts::eBoundLoc1, Acts::eBoundLoc1) /
+                           Acts::UnitConstants::mm / Acts::UnitConstants::mm));
+  trace("    loc err = {:.4f} mm^2",
+        static_cast<float>(covariance(Acts::eBoundLoc0, Acts::eBoundLoc1) /
+                           Acts::UnitConstants::mm / Acts::UnitConstants::mm));
 
   uint64_t surface = targetSurf->geometryId().value();
   uint32_t system  = 0; // default value...will be set in TrackPropagation factory

@@ -2,14 +2,15 @@
 // Copyright (C) 2022 - 2025 wfan, Whitney Armstrong, Sylvester Joosten, Dmitry Kalinkin
 
 #include <Acts/Definitions/TrackParametrization.hpp>
+#include <Acts/Definitions/Units.hpp>
 #include <Acts/EventData/MultiTrajectoryHelpers.hpp>
-#include <Acts/EventData/TrackContainer.hpp>
 #include <Acts/EventData/TrackProxy.hpp>
 #include <Acts/EventData/TransformationHelpers.hpp>
 #include <Acts/EventData/VectorMultiTrajectory.hpp>
 #include <Acts/Geometry/GeometryIdentifier.hpp>
 #include <Acts/Surfaces/Surface.hpp>
 #include <Acts/Utilities/UnitVectors.hpp>
+#include <ActsExamples/EventData/Track.hpp>
 #include <algorithms/service.h>
 #include <edm4eic/Cov2f.h>
 #include <edm4eic/Cov3f.h>
@@ -26,15 +27,13 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <gsl/pointers>
+#include <tuple>
 
 #include "TrackProjector.h"
 #include "algorithms/interfaces/ActsSvc.h"
 #include "extensions/spdlog/SpdlogFormatters.h" // IWYU pragma: keep
 
-#if FMT_VERSION >= 90000
 template <> struct fmt::formatter<Acts::GeometryIdentifier> : fmt::ostream_formatter {};
-#endif // FMT_VERSION >= 90000
 
 namespace eicrecon {
 
@@ -44,21 +43,26 @@ void TrackProjector::init() {
 }
 
 void TrackProjector::process(const Input& input, const Output& output) const {
-  const auto [acts_tracks, tracks] = input;
-  auto [track_segments]            = output;
+  const auto [track_states, tracks_container, tracks] = input;
+  auto [track_segments]                               = output;
 
-  debug("Track projector event process. Num of input tracks: {}", acts_tracks->size());
+  // Construct ConstTrackContainer from underlying containers
+  auto trackStateContainer = std::make_shared<Acts::ConstVectorMultiTrajectory>(*track_states);
+  auto trackContainer      = std::make_shared<Acts::ConstVectorTrackContainer>(*tracks_container);
+  ActsExamples::ConstTrackContainer acts_tracks(trackContainer, trackStateContainer);
+
+  debug("Track projector event process. Num of input tracks: {}", acts_tracks.size());
 
   // Loop over the tracks
   std::size_t i = 0;
-  for (const auto& track : *acts_tracks) {
+  for (const auto& track : acts_tracks) {
     auto tipIndex = track.tipIndex();
     debug("------ Track ------");
     debug("  Tip index {}", tipIndex);
 
     // Collect the trajectory summary info
     auto trajState =
-        Acts::MultiTrajectoryHelpers::trajectoryState(acts_tracks->trackStateContainer(), tipIndex);
+        Acts::MultiTrajectoryHelpers::trajectoryState(acts_tracks.trackStateContainer(), tipIndex);
     int m_nMeasurements = trajState.nMeasurements;
     int m_nStates       = trajState.nStates;
     int m_nCalibrated   = 0;
@@ -68,7 +72,7 @@ void TrackProjector::process(const Input& input, const Output& output) const {
     auto track_segment = track_segments->create();
 
     // corresponding track
-    if (tracks->size() == acts_tracks->size()) {
+    if (tracks->size() == acts_tracks.size()) {
       trace("track segment connected to track {}", i);
       track_segment.setTrack((*tracks)[i]);
       ++i;
@@ -137,8 +141,9 @@ void TrackProjector::process(const Input& input, const Output& output) const {
           static_cast<float>(boundCov(Acts::eBoundTheta, Acts::eBoundPhi)),
           static_cast<float>(boundCov(Acts::eBoundTheta, Acts::eBoundQOverP)),
           static_cast<float>(boundCov(Acts::eBoundPhi, Acts::eBoundQOverP))};
-      const float time{static_cast<float>(boundParams(Acts::eBoundTime))};
-      const float timeError{static_cast<float>(sqrt(boundCov(Acts::eBoundTime, Acts::eBoundTime)))};
+      const float time{static_cast<float>(boundParams(Acts::eBoundTime) / Acts::UnitConstants::ns)};
+      const float timeError{static_cast<float>(sqrt(boundCov(Acts::eBoundTime, Acts::eBoundTime)) /
+                                               Acts::UnitConstants::ns)};
       const float theta(boundParams[Acts::eBoundTheta]);
       const float phi(boundParams[Acts::eBoundPhi]);
       const decltype(edm4eic::TrackPoint::directionError) directionError{

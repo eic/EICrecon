@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2024 - 2025 Whitney Armstrong, Wouter Deconinck, Dmitry Romanov, Shujie Li, Dmitry Kalinkin
 
+#include <Acts/Definitions/Algebra.hpp>
 #include <Acts/Definitions/TrackParametrization.hpp>
+#include <Acts/Definitions/Units.hpp>
 #include <Acts/EventData/MultiTrajectoryHelpers.hpp>
 #include <Acts/EventData/ParticleHypothesis.hpp>
 #include <Acts/EventData/ProxyAccessor.hpp>
 #include <Acts/EventData/SourceLink.hpp>
-#include <Acts/EventData/TrackContainer.hpp>
 #include <Acts/EventData/TrackProxy.hpp>
-#include <Acts/EventData/TrackStateType.hpp>
 #include <Acts/EventData/VectorMultiTrajectory.hpp>
+#include <Acts/Geometry/GeometryContext.hpp>
 #include <Acts/Geometry/GeometryIdentifier.hpp>
 #include <Acts/Surfaces/Surface.hpp>
+#include <Acts/Utilities/UnitVectors.hpp>
 #include <ActsExamples/EventData/IndexSourceLink.hpp>
+#include <ActsExamples/EventData/Track.hpp>
+#include <Eigen/Core>
 #include <edm4eic/Cov6f.h>
 #include <edm4eic/RawTrackerHit.h>
 #include <edm4eic/TrackerHit.h>
@@ -20,16 +24,20 @@
 #include <edm4hep/SimTrackerHit.h>
 #include <edm4hep/Vector2f.h>
 #include <edm4hep/Vector3f.h>
+#include <edm4hep/utils/vector_utils.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
-#include <Eigen/Core>
+#include <podio/detail/Link.h>
+#include <podio/detail/LinkCollectionImpl.h>
 #include <any>
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <gsl/pointers>
 #include <map>
+#include <memory>
 #include <numeric>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "ActsToTracks.h"
@@ -51,22 +59,57 @@ namespace {
       return id_a.index < id_b.index;
     }
   };
+
+  // Bound covariance -> [x,y,z,px,py,pz], via the surface's bound-to-free Jacobian (rank 5)
+  // Note: this covariance is a linear approximation (J C J^T) with rank 5 (perigee condition);
+  // use a pseudo-inverse to invert it. For forward tracks (|eta| > 2.5) it is non-linear in the
+  // momentum part (see EICrecon#3024 and tracking/vertexing WG meeting 11/05/2026); for fits, prefer the perigee TrackParameters.
+  edm4eic::Cov6f cartesianCovariance(const Acts::BoundVector& par, const Acts::BoundMatrix& cov,
+                                     const Acts::BoundToFreeMatrix& boundToFree) {
+    const Acts::Vector3 direction =
+        Acts::makeDirectionFromPhiTheta(par[Acts::eBoundPhi], par[Acts::eBoundTheta]);
+    const double qOverP = par[Acts::eBoundQOverP];
+    const double p      = std::abs(1.0 / qOverP);
+    Eigen::Matrix<double, 6, Acts::eFreeSize> freeToCart =
+        Eigen::Matrix<double, 6, Acts::eFreeSize>::Zero();
+    freeToCart.block<3, 3>(0, Acts::eFreePos0)         = Eigen::Matrix3d::Identity();
+    freeToCart.block<3, 3>(3, Acts::eFreeDir0)         = p * Eigen::Matrix3d::Identity();
+    freeToCart.block<3, 1>(3, Acts::eFreeQOverP)       = -p / qOverP * direction;
+    const Eigen::Matrix<double, 6, Acts::eBoundSize> J = freeToCart * boundToFree;
+    const Eigen::Matrix<double, 6, 6> C                = J * cov * J.transpose();
+
+    const std::array<double, 6> unit{Acts::UnitConstants::mm,  Acts::UnitConstants::mm,
+                                     Acts::UnitConstants::mm,  Acts::UnitConstants::GeV,
+                                     Acts::UnitConstants::GeV, Acts::UnitConstants::GeV};
+    edm4eic::Cov6f out;
+    for (unsigned int i = 0; i < 6; ++i) {
+      for (unsigned int j = i; j < 6; ++j) {
+        out(i, j) = static_cast<float>(C(i, j) / unit.at(i) / unit.at(j));
+      }
+    }
+    return out;
+  }
 } // namespace
 
 void ActsToTracks::init() {}
 
 void ActsToTracks::process(const Input& input, const Output& output) const {
-  const auto [meas2Ds, track_seeds, acts_tracks, raw_hit_assocs] = input;
-  auto [trajectories, track_parameters, tracks, tracks_assoc]    = output;
+  const auto [meas2Ds, track_seeds, acts_track_states, acts_tracks, raw_hit_assocs] = input;
+  auto [trajectories, track_parameters, tracks, tracks_links, tracks_assoc]         = output;
 
   // Create accessor for seed number dynamic column
   Acts::ConstProxyAccessor<unsigned int> seedNumber("seed");
 
+  // Construct ActsExamples::ConstTrackContainer from underlying containers
+  auto trackStateContainer = std::make_shared<Acts::ConstVectorMultiTrajectory>(*acts_track_states);
+  auto trackContainer      = std::make_shared<Acts::ConstVectorTrackContainer>(*acts_tracks);
+  ActsExamples::ConstTrackContainer acts_track_container(trackContainer, trackStateContainer);
+
   // Loop over tracks
-  for (const auto& track : *acts_tracks) {
+  for (const auto& track : acts_track_container) {
     // Collect the trajectory summary info
     auto trajectoryState = Acts::MultiTrajectoryHelpers::trajectoryState(
-        acts_tracks->trackStateContainer(), track.tipIndex());
+        acts_track_container.trackStateContainer(), track.tipIndex());
 
     // Create trajectory
     auto trajectory = trajectories->create();
@@ -103,12 +146,12 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
 
     auto pars = track_parameters->create();
     pars.setType(0); // type: track head --> 0
-    pars.setLoc({static_cast<float>(parameter[Acts::eBoundLoc0]),
-                 static_cast<float>(parameter[Acts::eBoundLoc1])});
-    pars.setTheta(static_cast<float>(parameter[Acts::eBoundTheta]));
-    pars.setPhi(static_cast<float>(parameter[Acts::eBoundPhi]));
-    pars.setQOverP(static_cast<float>(parameter[Acts::eBoundQOverP]));
-    pars.setTime(static_cast<float>(parameter[Acts::eBoundTime]));
+    pars.setLoc({static_cast<float>(parameter[Acts::eBoundLoc0] / Acts::UnitConstants::mm),
+                 static_cast<float>(parameter[Acts::eBoundLoc1] / Acts::UnitConstants::mm)});
+    pars.setTheta(static_cast<float>(parameter[Acts::eBoundTheta] / Acts::UnitConstants::rad));
+    pars.setPhi(static_cast<float>(parameter[Acts::eBoundPhi] / Acts::UnitConstants::rad));
+    pars.setQOverP(static_cast<float>(parameter[Acts::eBoundQOverP] * Acts::UnitConstants::GeV));
+    pars.setTime(static_cast<float>(parameter[Acts::eBoundTime] / Acts::UnitConstants::ns));
     edm4eic::Cov6f cov;
     for (std::size_t i = 0; const auto& [a, x] : edm4eic_indexed_units) {
       for (std::size_t j = 0; const auto& [b, y] : edm4eic_indexed_units) {
@@ -126,18 +169,48 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
     auto track_out = tracks->create();
     track_out.setType( // Flag that defines the type of track
         pars.getType());
-    track_out.setPosition( // Track 3-position at the vertex
-        edm4hep::Vector3f());
-    track_out.setMomentum( // Track 3-momentum at the vertex [GeV]
-        edm4hep::Vector3f());
-    track_out.setPositionMomentumCovariance( // Covariance matrix in basis [x,y,z,px,py,pz]
-        edm4eic::Cov6f());
-    track_out.setTime( // Track time at the vertex [ns]
-        static_cast<float>(parameter[Acts::eBoundTime]));
-    track_out.setTimeError( // Error on the track vertex time
-        sqrt(static_cast<float>(covariance(Acts::eBoundTime, Acts::eBoundTime))));
-    track_out.setCharge( // Particle charge
-        std::copysign(1., parameter[Acts::eBoundQOverP]));
+
+    // Compute 3D position from perigee local coordinates via localToGlobal.
+    // A default GeometryContext is sufficient here: the perigee surface is
+    // defined purely by its center point and carries no alignment data.
+    const auto gctx = Acts::GeometryContext::dangerouslyDefaultConstruct();
+    const Acts::Vector2 localPos{parameter[Acts::eBoundLoc0], parameter[Acts::eBoundLoc1]};
+    const Acts::Vector3 direction =
+        Acts::makeDirectionFromPhiTheta(parameter[Acts::eBoundPhi], parameter[Acts::eBoundTheta]);
+    const Acts::Vector3 globalPos =
+        track.referenceSurface().localToGlobal(gctx, localPos, direction);
+    track_out.setPosition( // Track 3-position at the perigee [mm]
+        edm4hep::Vector3f{static_cast<float>(globalPos.x()), static_cast<float>(globalPos.y()),
+                          static_cast<float>(globalPos.z())});
+
+    // Compute Cartesian momentum from spherical parameters.
+    const double qOverP = parameter[Acts::eBoundQOverP];
+    double p_abs        = 0.0;
+    if (std::isfinite(qOverP) && qOverP != 0.0) {
+      p_abs = std::abs(1.0 / qOverP);
+    } else {
+      warning("ActsToTracks: track has qOverP={}, which yields non-finite momentum; setting "
+              "momentum to zero",
+              qOverP);
+    }
+    const double p = p_abs;
+    track_out.setMomentum( // Track 3-momentum at the perigee [GeV]
+        edm4hep::utils::sphericalToVector(p, parameter[Acts::eBoundTheta],
+                                          parameter[Acts::eBoundPhi]));
+
+    if (p_abs > 0.0) { // Covariance matrix in basis [x,y,z,px,py,pz]
+      track_out.setPositionMomentumCovariance(cartesianCovariance(
+          parameter, covariance,
+          track.referenceSurface().boundToFreeJacobian(gctx, globalPos, direction)));
+    }
+    track_out.setTime( // Track time at the perigee [ns]
+        static_cast<float>(parameter[Acts::eBoundTime] / Acts::UnitConstants::ns));
+    track_out.setTimeError( // Error on the track perigee time
+        static_cast<float>(sqrt(covariance(Acts::eBoundTime, Acts::eBoundTime))) /
+        Acts::UnitConstants::ns);
+    const double charge = // Particle charge (0 if qOverP is invalid or zero)
+        (std::isfinite(qOverP) && qOverP != 0.0) ? std::copysign(1.0, qOverP) : 0.0;
+    track_out.setCharge(charge);
     track_out.setChi2(trajectoryState.chi2Sum); // Total chi2
     track_out.setNdf(trajectoryState.NDF);      // Number of degrees of freedom
     track_out.setPdg(                           // PDG particle ID hypothesis
@@ -162,35 +235,34 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
             state.getUncalibratedSourceLink().template get<ActsExamples::IndexSourceLink>().index();
 
         // no hit on this state/surface, skip
-        if (typeFlags.test(Acts::TrackStateFlag::HoleFlag)) {
+        if (typeFlags.isHole()) {
           debug("No hit found on geo id={}", geoID);
 
         } else {
           auto meas2D = (*meas2Ds)[srclink_index];
-          if (typeFlags.test(Acts::TrackStateFlag::OutlierFlag)) {
+          if (typeFlags.isOutlier()) {
             trajectory.addToOutliers_deprecated(meas2D);
             debug("Outlier on geo id={}, index={}, loc={},{}", geoID, srclink_index,
                   meas2D.getLoc().a, meas2D.getLoc().b);
-          } else if (typeFlags.test(Acts::TrackStateFlag::MeasurementFlag)) {
+          } else if (typeFlags.isMeasurement()) {
             track_out.addToMeasurements(meas2D);
             trajectory.addToMeasurements_deprecated(meas2D);
             debug("Measurement on geo id={}, index={}, loc={},{}", geoID, srclink_index,
                   meas2D.getLoc().a, meas2D.getLoc().b);
 
             // Determine track associations if hit associations provided
-            // FIXME: not able to check whether optional inputs were provided
-            //if (raw_hit_assocs->has_value()) {
-            for (const auto& hit : meas2D.getHits()) {
-              auto raw_hit = hit.getRawHit();
-              for (const auto raw_hit_assoc : *raw_hit_assocs) {
-                if (raw_hit_assoc.getRawHit() == raw_hit) {
-                  auto sim_hit     = raw_hit_assoc.getSimHit();
-                  auto mc_particle = sim_hit.getParticle();
-                  mcparticle_weight_by_hit_count[mc_particle]++;
+            if (raw_hit_assocs != nullptr) {
+              for (const auto& hit : meas2D.getHits()) {
+                auto raw_hit = hit.getRawHit();
+                for (const auto raw_hit_assoc : *raw_hit_assocs) {
+                  if (raw_hit_assoc.getRawHit() == raw_hit) {
+                    auto sim_hit     = raw_hit_assoc.getSimHit();
+                    auto mc_particle = sim_hit.getParticle();
+                    mcparticle_weight_by_hit_count[mc_particle]++;
+                  }
                 }
               }
             }
-            //}
           }
         }
       }
@@ -203,10 +275,14 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
         mcparticle_weight_by_hit_count.begin(), mcparticle_weight_by_hit_count.end(), 0,
         [](const double sum, const auto& i) { return sum + i.second; });
     for (const auto& [mcparticle, weight] : mcparticle_weight_by_hit_count) {
+      double normalized_weight = weight / total_weight;
+      auto track_link          = tracks_links->create();
+      track_link.setFrom(track_out);
+      track_link.setTo(mcparticle);
+      track_link.setWeight(normalized_weight);
       auto track_assoc = tracks_assoc->create();
       track_assoc.setRec(track_out);
       track_assoc.setSim(mcparticle);
-      double normalized_weight = weight / total_weight;
       track_assoc.setWeight(normalized_weight);
       debug("track {}: mcparticle {} weight {}", track_out.id().index, mcparticle.id().index,
             normalized_weight);

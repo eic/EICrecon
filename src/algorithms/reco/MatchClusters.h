@@ -11,10 +11,12 @@
 #include <edm4eic/ClusterCollection.h>
 #include <edm4eic/MCRecoClusterParticleAssociationCollection.h>
 #include <edm4eic/MCRecoParticleAssociationCollection.h>
+#include <edm4eic/MCRecoParticleLinkCollection.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4hep/MCParticleCollection.h>
 #include <stdint.h>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -23,10 +25,12 @@
 namespace eicrecon {
 
 using MatchClustersAlgorithm = algorithms::Algorithm<
-    algorithms::Input<edm4hep::MCParticleCollection, edm4eic::ReconstructedParticleCollection,
-                      edm4eic::MCRecoParticleAssociationCollection, edm4eic::ClusterCollection,
-                      edm4eic::MCRecoClusterParticleAssociationCollection>,
+    algorithms::Input<
+        std::optional<edm4hep::MCParticleCollection>, edm4eic::ReconstructedParticleCollection,
+        std::optional<edm4eic::MCRecoParticleAssociationCollection>, edm4eic::ClusterCollection,
+        std::optional<edm4eic::MCRecoClusterParticleAssociationCollection>>,
     algorithms::Output<edm4eic::ReconstructedParticleCollection,
+                       edm4eic::MCRecoParticleLinkCollection,
                        edm4eic::MCRecoParticleAssociationCollection>>;
 
 class MatchClusters : public MatchClustersAlgorithm, public WithPodConfig<NoConfig> {
@@ -36,7 +40,8 @@ public:
       : MatchClustersAlgorithm{name,
                                {"MCParticles", "CentralTracks", "CentralTrackAssociations",
                                 "EcalClusters", "EcalClusterAssociations"},
-                               {"ReconstructedParticles", "ReconstructedParticleAssociations"},
+                               {"ReconstructedParticles", "ReconstructedParticleLinks",
+                                "ReconstructedParticleAssociations"},
                                "Match tracks with clusters, and assign associations."} {}
 
   void init() final {};

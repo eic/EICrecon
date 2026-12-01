@@ -6,6 +6,8 @@
 #include <algorithms/algorithm.h>
 #include <edm4eic/ClusterCollection.h>
 #include <edm4eic/MCRecoClusterParticleAssociationCollection.h>
+#include <edm4eic/MCRecoClusterParticleLinkCollection.h>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -15,10 +17,11 @@
 namespace eicrecon {
 
 using EnergyPositionClusterMergerAlgorithm = algorithms::Algorithm<
-    algorithms::Input<
-        edm4eic::ClusterCollection, edm4eic::MCRecoClusterParticleAssociationCollection,
-        edm4eic::ClusterCollection, edm4eic::MCRecoClusterParticleAssociationCollection>,
-    algorithms::Output<edm4eic::ClusterCollection,
+    algorithms::Input<edm4eic::ClusterCollection,
+                      std::optional<edm4eic::MCRecoClusterParticleAssociationCollection>,
+                      edm4eic::ClusterCollection,
+                      std::optional<edm4eic::MCRecoClusterParticleAssociationCollection>>,
+    algorithms::Output<edm4eic::ClusterCollection, edm4eic::MCRecoClusterParticleLinkCollection,
                        edm4eic::MCRecoClusterParticleAssociationCollection>>;
 
 /** Simple algorithm to merge the energy measurement from cluster1 with the position
@@ -42,7 +45,7 @@ public:
             name,
             {"energyClusterCollection", "energyClusterAssociations", "positionClusterCollection",
              "positionClusterAssociations"},
-            {"outputClusterCollection", "outputClusterAssociations"},
+            {"outputClusterCollection", "outputClusterLinks", "outputClusterAssociations"},
             "Merge energy and position clusters if matching."} {}
 
 public:
