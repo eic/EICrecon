@@ -54,6 +54,8 @@ namespace {
     double lead_eta      = edm4hep::utils::eta(lead_pos);
     double lead_phi      = edm4hep::utils::angleAzimuthal(lead_pos);
 
+    const double cone_R2 = cone_R * cone_R;
+
     // Sum energy within cone centred on lead cluster
     double isolation_energy = 0.0;
 
@@ -77,10 +79,8 @@ namespace {
           d_phi += 2 * M_PI;
         }
 
-        double dR = std::sqrt(std::pow(d_eta, 2) + std::pow(d_phi, 2));
-
         // Check if the cluster is within the isolation cone
-        if (dR < cone_R) {
+        if (d_eta * d_eta + d_phi * d_phi < cone_R2) {
           isolation_energy += other_cluster.getEnergy();
         }
       }
