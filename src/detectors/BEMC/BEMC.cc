@@ -22,12 +22,13 @@
 #include "algorithms/digi/PulseCombinerConfig.h"
 #include "algorithms/digi/PulseGenerationConfig.h"
 #include "algorithms/digi/PulseNoiseConfig.h"
+#include "algorithms/calorimetry/CalorimeterCALOROCReadoutConfig.h"
 #include "extensions/jana/JOmniFactoryGeneratorT.h"
 #include "factories/calorimetry/CalorimeterClusterRecoCoG_factory.h"
 #include "factories/calorimetry/CalorimeterClusterShape_factory.h"
 #include "factories/calorimetry/CalorimeterHitDigi_factory.h"
 #include "factories/calorimetry/CalorimeterHitReco_factory.h"
-#include "factories/calorimetry/CalorimeterCALOROCReco_factory.h"
+#include "factories/calorimetry/CalorimeterCALOROCRecoLegacy_factory.h"
 #include "factories/calorimetry/CalorimeterIslandCluster_factory.h"
 #include "factories/calorimetry/EnergyPositionClusterMerger_factory.h"
 #include "factories/calorimetry/ImagingClusterReco_factory.h"
@@ -86,10 +87,12 @@ void InitPlugin(JApplication* app) {
                                                                              edm4eic::unit::ns};
   decltype(CALOROCDigitizationConfig::toa_thres) EcalBarrelScFi_toa_thres = {13.1};
   decltype(CALOROCDigitizationConfig::tot_thres) EcalBarrelScFi_tot_thres = {200};
-  decltype(CALOROCDigitizationConfig::dyRangeSingleGainADC) EcalBarrelScFi_dyRangeSingleGainADC = {
-      250};
-  decltype(CALOROCDigitizationConfig::dyRangeHighGainADC) EcalBarrelScFi_dyRangeHighGainADC = {250};
-  decltype(CALOROCDigitizationConfig::dyRangeLowGainADC) EcalBarrelScFi_dyRangeLowGainADC = {2500};
+  decltype(CalorimeterCALOROCReadoutConfig::dyRangeSingleGainADC)
+      EcalBarrelScFi_dyRangeSingleGainADC = {250};
+  decltype(CalorimeterCALOROCReadoutConfig::dyRangeHighGainADC) EcalBarrelScFi_dyRangeHighGainADC =
+      {250};
+  decltype(CalorimeterCALOROCReadoutConfig::dyRangeLowGainADC) EcalBarrelScFi_dyRangeLowGainADC = {
+      2500};
 
   app->Add(new JOmniFactoryGeneratorT<SimCalorimeterHitProcessor_factory>(
       "EcalBarrelScFiPAttenuatedHits", {"EcalBarrelScFiHits"},
@@ -207,32 +210,38 @@ void InitPlugin(JApplication* app) {
       ));
   app->Add(new JOmniFactoryGeneratorT<CALOROCDigitization_factory>(
       "EcalBarrelScFiPCALOROCHits", {"EcalBarrelScFiPCombinedPulsesWithNoise"},
-      {"EcalBarrelScFiPCALOROCHits"},
+      {"EcalBarrelScFiPCALOROCHits", "EcalBarrelScFiPCALOROCPulses"},
       {
-          .adc_phase            = EcalBarrelScFi_adc_phase,
-          .toa_thres            = EcalBarrelScFi_toa_thres,
-          .tot_thres            = EcalBarrelScFi_tot_thres,
-          .dyRangeSingleGainADC = EcalBarrelScFi_dyRangeSingleGainADC,
-          .dyRangeHighGainADC   = EcalBarrelScFi_dyRangeHighGainADC,
-          .dyRangeLowGainADC    = EcalBarrelScFi_dyRangeLowGainADC,
+          .adc_phase = EcalBarrelScFi_adc_phase,
+          .toa_thres = EcalBarrelScFi_toa_thres,
+          .tot_thres = EcalBarrelScFi_tot_thres,
+          .caloroc =
+              {
+                  .dyRangeSingleGainADC = EcalBarrelScFi_dyRangeSingleGainADC,
+                  .dyRangeHighGainADC   = EcalBarrelScFi_dyRangeHighGainADC,
+                  .dyRangeLowGainADC    = EcalBarrelScFi_dyRangeLowGainADC,
+              },
       },
       app // TODO: Remove me once fixed
       ));
   app->Add(new JOmniFactoryGeneratorT<CALOROCDigitization_factory>(
       "EcalBarrelScFiNCALOROCHits", {"EcalBarrelScFiNCombinedPulsesWithNoise"},
-      {"EcalBarrelScFiNCALOROCHits"},
+      {"EcalBarrelScFiNCALOROCHits", "EcalBarrelScFiNCALOROCPulses"},
       {
-          .adc_phase            = EcalBarrelScFi_adc_phase,
-          .toa_thres            = EcalBarrelScFi_toa_thres,
-          .tot_thres            = EcalBarrelScFi_tot_thres,
-          .dyRangeSingleGainADC = EcalBarrelScFi_dyRangeSingleGainADC,
-          .dyRangeHighGainADC   = EcalBarrelScFi_dyRangeHighGainADC,
-          .dyRangeLowGainADC    = EcalBarrelScFi_dyRangeLowGainADC,
+          .adc_phase = EcalBarrelScFi_adc_phase,
+          .toa_thres = EcalBarrelScFi_toa_thres,
+          .tot_thres = EcalBarrelScFi_tot_thres,
+          .caloroc =
+              {
+                  .dyRangeSingleGainADC = EcalBarrelScFi_dyRangeSingleGainADC,
+                  .dyRangeHighGainADC   = EcalBarrelScFi_dyRangeHighGainADC,
+                  .dyRangeLowGainADC    = EcalBarrelScFi_dyRangeLowGainADC,
+              },
       },
       app // TODO: Remove me once fixed
       ));
 
-  app->Add(new JOmniFactoryGeneratorT<CalorimeterCALOROCReco_factory>(
+  app->Add(new JOmniFactoryGeneratorT<CalorimeterCALOROCRecoLegacy_factory>(
       "EcalBarrelScFiCalibration",
       {"EcalBarrelScFiPNpeHits", "EcalBarrelScFiPCALOROCHits", "EcalBarrelScFiNNpeHits",
        "EcalBarrelScFiNCALOROCHits"},
@@ -270,7 +279,7 @@ void InitPlugin(JApplication* app) {
           .adjacencyMatrix{},
           .peakNeighbourhoodMatrix{},
           .readout{},
-          .sectorDist = 50. * dd4hep::mm,
+          .sectorDist = 80. * dd4hep::mm, // across sectors: same reach as localDistXZ
           .localDistXY{},
           .localDistXZ = {80 * dd4hep::mm, 80 * dd4hep::mm},
           .localDistYZ{},
