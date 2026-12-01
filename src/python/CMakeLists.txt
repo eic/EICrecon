@@ -1,29 +1,12 @@
 # Python frontend (see docs/design/python_frontend.md).
 #
-# Installs the eicrecon Python package to <prefix>/python/eicrecon: pure-Python
-# graph definitions and CLI, the _core extension module (JApplication handle,
-# units) and one extension module _<domain> per factory domain
-# (bindings/<domain>/, factory types for eicrecon.factories.<domain>). The
-# eicrecon-py launcher goes to <prefix>/bin.
-
-find_package(Python 3.9 COMPONENTS Interpreter Development.Module)
-# Only look for pybind11 if Python was found: pybind11's own Python discovery
-# would otherwise retry with REQUIRED and abort the configuration
-if(Python_FOUND)
-  find_package(pybind11 CONFIG QUIET)
-  find_package(Boost 1.84 QUIET) # Boost.PFR with field names (header-only)
-endif()
-if(NOT Python_FOUND
-   OR NOT pybind11_FOUND
-   OR NOT Boost_FOUND)
-  message(
-    WARNING
-      "Python frontend (eicrecon-py) not built: needs Python development files "
-      "(found: ${Python_FOUND}), pybind11 (found: ${pybind11_FOUND}) and Boost >= 1.84 "
-      "(found: ${Boost_FOUND}). Set -DEICRECON_PYTHON=OFF to silence this warning."
-  )
-  return()
-endif()
+# Installs the eicrecon Python package to <prefix>/python/eicrecon: graph
+# definitions (eicrecon/plugins/*.py), command line and application, the _core
+# extension module (JApplication handle, wiring capture, units) and one
+# extension module _<domain> per factory domain (bindings/<domain>/, factory
+# types for eicrecon.factories.<domain>). The eicrecon launcher goes to
+# <prefix>/bin. Python, pybind11 and Boost are found in the top-level
+# CMakeLists.txt.
 
 pybind11_add_module(eicrecon_python_core MODULE bindings/core.cc)
 set_target_properties(eicrecon_python_core PROPERTIES OUTPUT_NAME "_core")
@@ -55,12 +38,10 @@ foreach(_target eicrecon_python_core)
   # algorithms::GeoSvc::instance(), used in algorithm default member
   # initializers), which are then never initialized by the algorithms_init
   # plugin. Use default visibility, like the JANA plugins.
-  set_target_properties(
-    ${_target}
-    PROPERTIES CXX_VISIBILITY_PRESET default
-               VISIBILITY_INLINES_HIDDEN OFF
-               INSTALL_RPATH
-               "${CMAKE_INSTALL_PREFIX}/${PLUGIN_LIBRARY_OUTPUT_DIRECTORY}")
+  set_target_properties(${_target} PROPERTIES CXX_VISIBILITY_PRESET default
+                                              VISIBILITY_INLINES_HIDDEN OFF)
+  eicrecon_relative_install_rpath(${_target}
+                                  ${EICRECON_PYTHON_INSTALL_DIR}/eicrecon)
   install(TARGETS ${_target}
           DESTINATION ${EICRECON_PYTHON_INSTALL_DIR}/eicrecon)
 endforeach()
@@ -85,18 +66,33 @@ install(
   DESTINATION ${EICRECON_PYTHON_INSTALL_DIR}
   FILES_MATCHING
   PATTERN "*.py")
-install(PROGRAMS scripts/eicrecon-py DESTINATION ${CMAKE_INSTALL_BINDIR})
 
-# Unit test of the pure-Python graph layer and the command line (no event
-# processing). Python itself is not instrumented, so sanitizer builds preload
-# the sanitizer runtime.
-set(_py_test_env "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR}/test_package")
-set(_py_test_env_modification)
-if(USE_ASAN OR USE_UBSAN)
+# Sanitizer builds: python3 is not instrumented, so the sanitizer runtime has to
+# be preloaded before the instrumented modules are imported. The launcher does
+# that itself.
+set(EICRECON_SANITIZER_PRELOAD "")
+if(USE_ASAN
+   OR USE_UBSAN
+   OR USE_TSAN)
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    set(_sanitizer_runtime_names libclang_rt.asan-x86_64.so)
+    if(USE_TSAN)
+      set(_sanitizer_runtime_names libclang_rt.tsan-x86_64.so)
+    elseif(USE_ASAN)
+      set(_sanitizer_runtime_names libclang_rt.asan-x86_64.so)
+    else()
+      set(_sanitizer_runtime_names libclang_rt.ubsan_standalone-x86_64.so)
+    endif()
   else()
-    set(_sanitizer_runtime_names libasan.so libubsan.so)
+    set(_sanitizer_runtime_names)
+    if(USE_ASAN)
+      list(APPEND _sanitizer_runtime_names libasan.so)
+    endif()
+    if(USE_TSAN)
+      list(APPEND _sanitizer_runtime_names libtsan.so)
+    endif()
+    if(USE_UBSAN)
+      list(APPEND _sanitizer_runtime_names libubsan.so)
+    endif()
   endif()
   set(_sanitizer_runtimes)
   foreach(_name ${_sanitizer_runtime_names})
@@ -106,40 +102,52 @@ if(USE_ASAN OR USE_UBSAN)
       OUTPUT_STRIP_TRAILING_WHITESPACE)
     list(APPEND _sanitizer_runtimes ${_path})
   endforeach()
-  list(JOIN _sanitizer_runtimes ":" _sanitizer_preload)
-  list(APPEND _py_test_env "LD_PRELOAD=${_sanitizer_preload}")
-  # Extend ASAN_OPTIONS from the environment (CI suppressions and options)
-  # instead of replacing it:
-  #
-  # * prepended, so the environment can override it: report ODR violations only
-  #   for globals of different sizes (detect_odr_violation=1, as in CI). C++17
-  #   inline variables of the standard library (e.g. std::piecewise_construct)
-  #   are instrumented in each extension module and would otherwise be reported.
-  # * appended, so that they take effect: python3 is not instrumented (no link
-  #   order check) and leaks of the interpreter are not of interest here.
-  list(APPEND _py_test_env_modification
-       "ASAN_OPTIONS=string_prepend:detect_odr_violation=1:"
-       "ASAN_OPTIONS=string_append::detect_leaks=0:verify_asan_link_order=0")
+  list(JOIN _sanitizer_runtimes ":" EICRECON_SANITIZER_PRELOAD)
 endif()
+
+configure_file(scripts/eicrecon.in ${CMAKE_CURRENT_BINARY_DIR}/eicrecon @ONLY)
+install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/eicrecon
+        DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+# Unit test of the graph layer and the command line (no event processing),
+# against a package assembled in the build tree: Python sources plus all
+# extension modules
+get_property(_factory_targets GLOBAL PROPERTY EICRECON_PYTHON_FACTORY_TARGETS)
+set(_factory_files)
+foreach(_target ${_factory_targets})
+  list(APPEND _factory_files $<TARGET_FILE:${_target}>)
+endforeach()
+add_custom_target(
+  eicrecon_python_test_package ALL
+  COMMAND ${CMAKE_COMMAND} -E rm -rf ${CMAKE_CURRENT_BINARY_DIR}/test_package
+  COMMAND ${CMAKE_COMMAND} -E make_directory
+          ${CMAKE_CURRENT_BINARY_DIR}/test_package/eicrecon
+  COMMAND
+    ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/eicrecon
+    ${CMAKE_CURRENT_BINARY_DIR}/test_package/eicrecon
+  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:eicrecon_python_core>
+          ${_factory_files} ${CMAKE_CURRENT_BINARY_DIR}/test_package/eicrecon
+  DEPENDS eicrecon_python_core ${_factory_targets}
+  COMMENT "Assembling the eicrecon Python package for tests")
 if(NOT USE_TSAN)
-  # Assemble an importable package in the build tree: Python sources plus
-  # extension modules
-  get_property(_factory_targets GLOBAL PROPERTY EICRECON_PYTHON_FACTORY_TARGETS)
-  set(_factory_files)
-  foreach(_target ${_factory_targets})
-    list(APPEND _factory_files $<TARGET_FILE:${_target}>)
-  endforeach()
-  add_custom_target(
-    eicrecon_python_test_package ALL
-    COMMAND ${CMAKE_COMMAND} -E make_directory
-            ${CMAKE_CURRENT_BINARY_DIR}/test_package/eicrecon
-    COMMAND
-      ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/eicrecon
-      ${CMAKE_CURRENT_BINARY_DIR}/test_package/eicrecon
-    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:eicrecon_python_core>
-            ${_factory_files} ${CMAKE_CURRENT_BINARY_DIR}/test_package/eicrecon
-    DEPENDS eicrecon_python_core ${_factory_targets}
-    COMMENT "Assembling the eicrecon Python package for tests")
+  set(_py_test_env "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR}/test_package")
+  set(_py_test_env_modification)
+  if(EICRECON_SANITIZER_PRELOAD)
+    list(APPEND _py_test_env "LD_PRELOAD=${EICRECON_SANITIZER_PRELOAD}")
+    # Extend ASAN_OPTIONS from the environment (CI suppressions and options)
+    # instead of replacing it:
+    #
+    # * prepended, so the environment can override it: report ODR violations
+    #   only for globals of different sizes (detect_odr_violation=1, as in CI).
+    #   C++17 inline variables of the standard library (e.g.
+    #   std::piecewise_construct) are instrumented in each extension module and
+    #   would otherwise be reported.
+    # * appended, so that they take effect: python3 is not instrumented (no link
+    #   order check) and leaks of the interpreter are not of interest here.
+    list(APPEND _py_test_env_modification
+         "ASAN_OPTIONS=string_prepend:detect_odr_violation=1:"
+         "ASAN_OPTIONS=string_append::detect_leaks=0:verify_asan_link_order=0")
+  endif()
   add_test(
     NAME t_python_frontend
     COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_graph.py

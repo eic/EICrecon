@@ -30,8 +30,8 @@
 #include "services/geometry/richgeo/RichGeo.h"
 #include "services/geometry/richgeo/RichGeo_service.h"
 #if IRT2_VERSION_MAJOR > 2 || (IRT2_VERSION_MAJOR == 2 && IRT2_VERSION_MINOR >= 2)
-#include "detectors/RICH-IRT/RichIrtConfig.h"
-#include "global/pid/IrtInterface_factory.h"
+#include "RichIrtConfig.h"
+#include "factories/pid/IrtInterface_factory.h"
 #endif
 
 using namespace eicrecon;

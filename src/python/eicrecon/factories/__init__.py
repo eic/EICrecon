@@ -3,9 +3,9 @@
 """Factory types, one submodule per factory domain (src/factories/<domain>).
 
 ``eicrecon.factories.<domain>`` holds the factory types of the extension module
-``eicrecon._<domain>`` (built from src/python/bindings/<domain>/). Importing a submodule loads
-only the C++ libraries of that domain, e.g. ``eicrecon.factories.calorimetry`` loads
-libalgorithms_calorimetry.so.
+``eicrecon._<domain>`` (built from src/python/bindings/<domain>/), and the C++ helpers for
+config values that Python cannot write. Importing a submodule loads only the C++ libraries of
+that domain, e.g. ``eicrecon.factories.calorimetry`` loads libalgorithms_calorimetry.so.
 """
 
 import importlib
@@ -40,5 +40,5 @@ def _load(domain):
 
 
 def import_all():
-    """Import every domain, so that all factory types are known"""
+    """Import every domain, so that all factory types are known (for wiring capture)"""
     return [importlib.import_module(f"{__name__}.{d}") for d in DOMAINS]

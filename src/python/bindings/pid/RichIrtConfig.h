@@ -2,8 +2,8 @@
 // Copyright (C) 2024, 2025, 2026, Alexander Kiselev
 //
 // Configuration of the IRT 2 reconstruction of one RICH detector, computed from the geometry
-// and the detector's JSON configuration file. Used by the RICH-IRT plugin and by its Python
-// wiring (rich_configs in src/python/bindings/pid/pid.cc).
+// and the detector's JSON configuration file. Used by the Python wiring of the RICH-IRT plugin
+// (rich_configs in pid.cc).
 
 #pragma once
 
@@ -50,7 +50,7 @@
 #include "extensions/jana/JOmniFactoryGeneratorT.h"
 // Factories;
 #include "factories/tracking/TrackPropagation_factory.h"
-#include "global/pid/IrtInterface_factory.h"
+#include "factories/pid/IrtInterface_factory.h"
 // DD4HEP geometry services;
 #include "services/geometry/dd4hep/DD4hep_service.h"
 

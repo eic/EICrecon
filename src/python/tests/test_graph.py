@@ -149,21 +149,13 @@ check(
     app.params["plugins_to_ignore"] == "foo",
     app.params["plugins_to_ignore"],
 )
-app = Application()
-default.configure(app, use_cpp=["B0ECAL"])
-check(
-    "--use-cpp loads the C++ plugin",
-    "B0ECAL" in app.plugins and not [n for n in app.nodes if n.plugin == "B0ECAL"],
-)
-app = Application({"plugins": "B0ECAL"})
+app = Application({"plugins_to_ignore": "default", "plugins": "log,dd4hep,BEMC,janatop"})
 default.configure(app)
 check(
-    "-Pplugins loads the C++ plugin and does not wire it from Python",
-    "B0ECAL" in app.plugins and not [n for n in app.nodes if n.plugin == "B0ECAL"],
+    "-Pplugins wires Python plugins and loads JANA plugins",
+    {n.plugin for n in app.nodes} == {"BEMC"} and app.params.get("plugins") == "log,dd4hep,janatop",
+    ({n.plugin for n in app.nodes}, app.params.get("plugins")),
 )
-app = Application()
-default.configure(app, use_cpp=["all"])
-check("--use-cpp all wires nothing in Python", not app.nodes and not app.deferred_sections)
 
 # --- full default graph: every plugin wired from Python --------------------------------------
 from eicrecon.plugins import python_module  # noqa: E402
@@ -184,11 +176,10 @@ check(
     app.plugins,
 )
 check("default graph wires most factories statically", len(app.nodes) > 300, len(app.nodes))
-# RICH-IRT is optional: wired only if the C++ plugin and its factory types were built
-# (IRT2 >= 2.2)
+# RICH-IRT is optional: wired only if its factory types were built (IRT2 >= 2.2)
 from eicrecon.factories import pid  # noqa: E402
 
-rich_irt = default._plugin_available("RICH-IRT") and hasattr(pid, "IrtInterface")
+rich_irt = hasattr(pid, "IrtInterface")
 check(
     "geometry-dependent sections are deferred",
     {p for p, _ in app.deferred_sections}
@@ -211,8 +202,8 @@ check(
     (o.dump_config_file, o.sources),
 )
 check("flags", {"loadconfigs", "dumpconfigs", "list-factories"} <= o.flags, o.flags)
-o = parse_args(["--graph", "g.py", "--use-cpp=B0ECAL", "x.root"])
-check("graph options", o.graph == "g.py" and o.use_cpp == ["B0ECAL"] and o.sources == ["x.root"])
+o = parse_args(["--graph", "g.py", "--capture-wiring=w.json", "x.root"])
+check("graph options", o.graph == "g.py" and o.capture == "w.json" and o.sources == ["x.root"])
 ok, msg = raises(lambda: parse_args(["-Pnoequals"]), exc=UsageError, contains="-Pkey=value")
 check("malformed -P", ok, msg)
 ok, msg = raises(lambda: parse_args(["--bogus"]), exc=UsageError, contains="--bogus")
