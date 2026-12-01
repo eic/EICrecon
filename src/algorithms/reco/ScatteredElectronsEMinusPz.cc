@@ -46,7 +46,7 @@ namespace {
     }
 
     // If no clusters are associated with the reconstructed particle, return 0
-    if (!lead_cluster) {
+    if (lead_cluster == nullptr) {
       return 0.0;
     }
 
@@ -70,10 +70,12 @@ namespace {
         double d_phi = other_phi - lead_phi;
 
         // Adjust d_phi to be in the range (-pi, pi)
-        if (d_phi > M_PI)
+        if (d_phi > M_PI) {
           d_phi -= 2 * M_PI;
-        if (d_phi < -M_PI)
+        }
+        if (d_phi < -M_PI) {
           d_phi += 2 * M_PI;
+        }
 
         double dR = std::sqrt(std::pow(d_eta, 2) + std::pow(d_phi, 2));
 
@@ -84,12 +86,11 @@ namespace {
       }
     }
 
-    // Calculate and return the isolation value
-    if (isolation_energy > 0) {
-      return lead_cluster->getEnergy() / isolation_energy;
-    } else {
-      return 0.0; // Avoid division by zero
+    // Avoid division by zero
+    if (isolation_energy <= 0) {
+      return 0.0;
     }
+    return lead_cluster->getEnergy() / isolation_energy;
   }
 
 } // namespace
