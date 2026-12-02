@@ -23,6 +23,7 @@ add_executable(
   tracking_ActsGeometryProvider.cc
   digi_MPGDTrackerDigi.cc
   digi_SiliconTrackerDigi.cc
+  interfaces_UniqueIDGenSvc.cc
   tracking_B0TrackSeeding.cc
   tracking_TrackSeeding.cc
   pid_MergeTracks.cc
