@@ -1,0 +1,12 @@
+# Python style and static checks with ruff, run by pre-commit (.pre-commit-config.yaml).
+# Scope: the Python frontend (src/python) and its scripts.
+line-length = 100
+target-version = "py39"
+include = ["src/python/**/*.py", "src/python/scripts/*", "src/scripts/compare_collections.py"]
+# src/python/scripts/eicrecon.in is the launcher, configured by CMake
+extension = { in = "python" }
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+# Line length is left to the formatter
+ignore = ["E501"]
