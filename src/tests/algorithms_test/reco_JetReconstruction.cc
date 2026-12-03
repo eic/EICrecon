@@ -119,7 +119,8 @@ TEST_CASE("JetReconstruction with centauro_active_area", "[JetReconstruction][Ce
   for (std::size_t i = 0; i < jets.size(); ++i) {
     // ghosts must not appear as constituents and must not change the hard jets
     REQUIRE(jets[i].getConstituents().size() == jets_ref[i].getConstituents().size());
-    REQUIRE_THAT(jets[i].getEnergy(), Catch::Matchers::WithinRel(jets_ref[i].getEnergy(), 1e-6));
+    REQUIRE_THAT(static_cast<double>(jets[i].getEnergy()),
+                 Catch::Matchers::WithinRel(static_cast<double>(jets_ref[i].getEnergy()), 1e-6));
     n_constituents += jets[i].getConstituents().size();
 
     // area in the etabar plane: positive and of order pi R^2 = 2.01
