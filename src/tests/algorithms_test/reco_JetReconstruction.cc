@@ -3,14 +3,17 @@
 
 #include <algorithms/logger.h>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <edm4eic/JetCollection.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4hep/EventHeaderCollection.h>
 #include <edm4hep/Vector3f.h>
 #include <fastjet/PseudoJet.hh>
+#include <podio/RelationRange.h>
 #include <cstddef>
 #include <numbers>
+#include <string>
 #include <vector>
 
 #include "algorithms/reco/CentauroGhosts.h"
