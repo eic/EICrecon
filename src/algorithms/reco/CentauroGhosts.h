@@ -53,6 +53,11 @@ namespace eicrecon::centauro_ghosts {
  * hemisphere. The expected number of ghosts is exactly
  * pi etabar_max^2 / ghost_area.
  *
+ * Jets in the target region (axis etabar >~ etabar_max) collect few or no
+ * ghosts: their area is biased low and is exactly 0 when the jet lies outside
+ * the disc. An area of 0 therefore means "outside the ghost acceptance", not
+ * a jet of zero size.
+ *
  * A lattice is used rather than a quasi-random or spiral layout because the
  * active area of a C/A-like algorithm depends on the local arrangement of the
  * ghosts, not only on their density: the mean area of an isolated particle
