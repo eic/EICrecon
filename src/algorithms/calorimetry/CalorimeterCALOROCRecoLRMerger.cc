@@ -146,6 +146,25 @@ void CalorimeterCALOROCRecoLRMerger::process(
     const double corEN = _energyCor(m_reference_z_n, recHitN.getEnergy(), zpos);
     const double corE  = std::sqrt(corEP * corEN);
 
+    // x and y come from the single-sided hit, z from the estimate above
+    const auto& posP = recHitP.getPosition();
+    dd4hep::Position gpos(posP.x * dd4hep::mm, posP.y * dd4hep::mm, zpos * dd4hep::mm);
+
+    dd4hep::DetElement local = m_local;
+    if (m_cfg.localDetElement.empty()) {
+      auto volman = m_detector->volumeManager();
+      if (!volman.isValid()) {
+        throw std::runtime_error("CALOROC merger requires a valid volume manager");
+      }
+      try {
+        local = volman.lookupDetElement(cellID & local_mask);
+      } catch (const std::runtime_error& e) {
+        warning("Skipping CALOROC hit with cellID={:#x}: {}", cellID, e.what());
+        continue;
+      }
+    }
+    const auto lpos = local.nominal().worldToLocal(gpos);
+
     // raw hit: keep the P-side amplitude, and the combined time
     edm4hep::MutableRawCalorimeterHit rawhit;
     rawhit.setCellID(cellID);
@@ -195,23 +214,6 @@ void CalorimeterCALOROCRecoLRMerger::process(
         assoc.setWeight(assoc.getWeight() / edep);
         rawhitsAssoc->push_back(assoc);
       }
-    }
-
-    // x and y come from the single-sided hit, z from the estimate above
-    const auto& posP = recHitP.getPosition();
-    dd4hep::Position gpos(posP.x * dd4hep::mm, posP.y * dd4hep::mm, zpos * dd4hep::mm);
-
-    dd4hep::Position lpos;
-    try {
-      dd4hep::DetElement local;
-      if (m_cfg.localDetElement.empty()) {
-        local = m_detector->volumeManager().lookupDetElement(cellID & local_mask);
-      } else {
-        local = m_local;
-      }
-      lpos = local.nominal().worldToLocal(gpos);
-    } catch (...) {
-      continue;
     }
 
     const decltype(edm4eic::CalorimeterHitData::position) position(

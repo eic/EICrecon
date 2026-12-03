@@ -101,10 +101,10 @@ eicrecon::CalorimeterCALOROCRecoLRMergerConfig make_cfg() {
   return cfg;
 }
 
-uint64_t make_cell_id() {
+uint64_t make_cell_id(int system = 4) {
   auto detector = algorithms::GeoSvc::instance().detector();
   auto id_desc  = detector->readout("MockCALOROCHits").idSpec();
-  return id_desc.encode({{"system", 4}, {"layer", 0}, {"sector", 0}, {"x", 0}, {"y", 0}});
+  return id_desc.encode({{"system", system}, {"layer", 0}, {"sector", 0}, {"x", 0}, {"y", 0}});
 }
 
 // Everything a test needs for the inputs/outputs
@@ -333,4 +333,26 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: hit without the opposite side is drop
 
   REQUIRE(ev.recohits->empty());
   REQUIRE(ev.rawhits->empty());
+}
+
+TEST_CASE("CalorimeterCALOROCRecoLRMerger: unknown cell ID produces no output",
+          "[CalorimeterCALOROCRecoLRMerger][Matching]") {
+  eicrecon::CalorimeterCALOROCRecoLRMerger algo("CALOROCCombinerUnknownCell");
+  algo.applyConfig(make_cfg());
+  algo.init();
+
+  const uint64_t cellID = make_cell_id(255);
+  edm4hep::MCParticleCollection particles;
+  const auto particle = particles.create();
+  Event ev;
+  make_side_hit(ev.recP, ev.rawP, cellID, 10.F, 0.F, 100);
+  make_side_hit(ev.recN, ev.rawN, cellID, 10.F, 0.F, 200);
+  make_npe_hit(ev.npeP, ev.contribs, cellID, {0.F, 0.F, 0.F}, {60.F}, {particle});
+  make_npe_hit(ev.npeN, ev.contribs, cellID, {0.F, 0.F, 0.F}, {40.F}, {particle});
+  ev.run(algo);
+
+  REQUIRE(ev.recohits->empty());
+  REQUIRE(ev.rawhits->empty());
+  REQUIRE(ev.links.size() == 0);
+  REQUIRE(ev.assocs.size() == 0);
 }
