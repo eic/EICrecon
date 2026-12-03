@@ -353,6 +353,6 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: unknown cell ID produces no output",
 
   REQUIRE(ev.recohits->empty());
   REQUIRE(ev.rawhits->empty());
-  REQUIRE(ev.links.size() == 0);
-  REQUIRE(ev.assocs.size() == 0);
+  REQUIRE(ev.links.empty());
+  REQUIRE(ev.assocs.empty());
 }
