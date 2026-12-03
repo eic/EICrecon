@@ -367,6 +367,11 @@ Example data files: https://www.phenix.bnl.gov/~purschke/rcdaq/
 
 Any parameter can be set on the run.sh command line, e.g.
   bash run.sh file.evt 100 -P@NAME@:@NAME@Hits:packetId=1003 -P@NAME@:output_file=other.root
+
+The scripts are deliberately not executable: you run them with "bash <script>",
+so that starting one is always an explicit step (inadvertently executed user
+scripts can be disruptive).
+If you prefer, make them executable yourself (chmod +x).
 EOF
 
 echo "created $DIR - next: cd $DIR && bash build.sh"
