@@ -20,6 +20,7 @@
 #include <Evaluator/DD4hepUnits.h>
 #include <Math/GenVector/Cartesian3D.h>
 #include <Math/GenVector/DisplacementVector3D.h>
+#include <TMath.h>
 #include <edm4eic/CALOROC1BSample.h>
 #include <edm4eic/unit_system.h>
 #include <edm4hep/CaloHitContribution.h>
@@ -38,6 +39,7 @@
 #include <functional>
 #include <initializer_list>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -203,6 +205,83 @@ double CalorimeterCALOROCRecoLegacy::_sumADC(const edm4eic::RawCALOROCHit& ADC) 
   return sum;
 }
 
+double
+CalorimeterCALOROCRecoLegacy::_templateFitAmplitude(const edm4eic::RawCALOROCHit& ADC) const {
+  // Pulse template: the LandauPulse of PulseGeneration, gain * Landau(t; offset * sigma, sigma)
+  const auto& par     = m_cfg.pulseShapeParams;
+  const double gain   = par[0];
+  const double sigma  = par[1];
+  const double offset = par.size() > 2 ? par[2] : 3.5;
+  auto shape = [&](double t) { return gain * TMath::Landau(t, offset * sigma, sigma, true); };
+
+  // ADC samples -> time, pedestal-subtracted amplitude and fit weight
+  const auto& ro       = m_cfg.caloroc;
+  const double toa_lsb = ro.dyRangeTOA / ro.capTOA;
+  const double t_first = ADC.getSamplePhase() * toa_lsb + ADC.getTimeStamp() * ro.time_window;
+  double t_cross       = t_first;
+  bool has_toa         = false;
+  std::vector<double> ts, ys, ws;
+  const auto& bSamples = ADC.getBSamples();
+
+  for (std::size_t i = 0; i < bSamples.size(); ++i) {
+    const auto& s  = bSamples.at(i);
+    const double t = t_first + static_cast<double>(i) * ro.time_window;
+    if (!has_toa && s.timeOfArrival > 0) {
+      t_cross = t - s.timeOfArrival * toa_lsb;
+      has_toa = true;
+    }
+    const bool high = s.highGainADC < m_cfg.highGainDR;
+    if (!high && s.lowGainADC >= ro.capADC - 1) {
+      continue;
+    }
+    const double lsb   = (high ? ro.dyRangeHighGainADC : ro.dyRangeLowGainADC) / ro.capADC;
+    const double count = high ? s.highGainADC : s.lowGainADC;
+    ts.push_back(t);
+    ys.push_back(s.highGainADC == 0 ? 0. : count * lsb - m_cfg.pedestal);
+    ws.push_back(1. / (lsb * lsb / 12. + m_cfg.noiseSigma * m_cfg.noiseSigma));
+  }
+  if (ts.size() < 2) {
+    return std::numeric_limits<double>::quiet_NaN();
+  }
+
+  double A     = 0;
+  auto chi2_at = [&](double t0) {
+    double sff = 0, sfy = 0, syy = 0;
+    for (std::size_t k = 0; k < ts.size(); ++k) {
+      const double f = shape(ts[k] - t0);
+      sff += ws[k] * f * f;
+      sfy += ws[k] * f * ys[k];
+      syy += ws[k] * ys[k] * ys[k];
+    }
+    A = sff > 0 ? sfy / sff : 0;
+    return sff > 0 ? syy - sfy * sfy / sff : std::numeric_limits<double>::infinity();
+  };
+
+  auto refine = [&](double tc, double h) {
+    const double cm = chi2_at(tc - h), c0 = chi2_at(tc), cp = chi2_at(tc + h);
+    const double curvature = cm - 2 * c0 + cp;
+    return std::isfinite(curvature) && curvature > 0
+               ? tc + std::clamp(0.5 * h * (cm - cp) / curvature, -h, h)
+               : tc;
+  };
+
+  constexpr double step = 2.0 * edm4eic::unit::ns;
+  const double t0_hi    = t_cross + 0.5 * sigma;
+  double t0             = t_cross - (offset + 1) * sigma - (has_toa ? 0. : ro.time_window);
+  double best_t0        = t0;
+  double best_chi2      = std::numeric_limits<double>::infinity();
+  for (; t0 <= t0_hi; t0 += step) {
+    if (const double chi2 = chi2_at(t0); chi2 < best_chi2) {
+      best_chi2 = chi2;
+      best_t0   = t0;
+    }
+  }
+
+  t0 = refine(refine(best_t0, step), step / 8);
+  chi2_at(t0);
+  return A > 0 ? A : std::numeric_limits<double>::quiet_NaN();
+}
+
 double CalorimeterCALOROCRecoLegacy::_toa(const edm4eic::RawCALOROCHit& ADC) {
   // find the relative toa
   int samplePhase        = ADC.getSamplePhase();
@@ -330,12 +409,18 @@ void CalorimeterCALOROCRecoLegacy::process(
         npe = _sumADC(ADC);
         break;
       case CalorimeterCALOROCRecoLegacyConfig::ProxyType::templateFit:
+        npe = _templateFitAmplitude(ADC);
+        break;
       case CalorimeterCALOROCRecoLegacyConfig::ProxyType::simpson:
         error("Proxy type not implemented.");
         break;
       default:
         error("Proxy type not implemented.");
       }
+    }
+    if (!std::isfinite(npeP) || !std::isfinite(npeN) || npeP <= 0 || npeN <= 0) {
+      debug("Skipping cellID {}: non-positive charge (P = {}, N = {})", cellID, npeP, npeN);
+      continue;
     }
 
     // perform layer-by-layer energy correction
