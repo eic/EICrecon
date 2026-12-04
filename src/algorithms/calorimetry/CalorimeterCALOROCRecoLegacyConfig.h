@@ -55,7 +55,7 @@ struct CalorimeterCALOROCRecoLegacyConfig {
   double intercept = 0;
 
   decltype(PulseGenerationConfig::pulse_shape_params) pulseShapeParams =
-	  PulseGenerationConfig{}.pulse_shape_params;
+      PulseGenerationConfig{}.pulse_shape_params;
   double pedestal{0};
   double noiseSigma{0};
   CalorimeterCALOROCReadoutConfig caloroc{};

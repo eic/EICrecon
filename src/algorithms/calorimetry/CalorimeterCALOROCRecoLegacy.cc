@@ -205,7 +205,8 @@ double CalorimeterCALOROCRecoLegacy::_sumADC(const edm4eic::RawCALOROCHit& ADC) 
   return sum;
 }
 
-double CalorimeterCALOROCRecoLegacy::_templateFitAmplitude(const edm4eic::RawCALOROCHit& ADC) const {
+double
+CalorimeterCALOROCRecoLegacy::_templateFitAmplitude(const edm4eic::RawCALOROCHit& ADC) const {
   // Pulse template: the LandauPulse of PulseGeneration, gain * Landau(t; offset * sigma, sigma)
   const auto& par     = m_cfg.pulseShapeParams;
   const double gain   = par[0];
@@ -260,8 +261,8 @@ double CalorimeterCALOROCRecoLegacy::_templateFitAmplitude(const edm4eic::RawCAL
     const double cm = chi2_at(tc - h), c0 = chi2_at(tc), cp = chi2_at(tc + h);
     const double curvature = cm - 2 * c0 + cp;
     return std::isfinite(curvature) && curvature > 0
-	    ? tc + std::clamp(0.5 * h * (cm - cp) / curvature, -h, h)
-	    : tc;
+               ? tc + std::clamp(0.5 * h * (cm - cp) / curvature, -h, h)
+               : tc;
   };
 
   constexpr double step = 2.0 * edm4eic::unit::ns;
@@ -408,8 +409,8 @@ void CalorimeterCALOROCRecoLegacy::process(
         npe = _sumADC(ADC);
         break;
       case CalorimeterCALOROCRecoLegacyConfig::ProxyType::templateFit:
-	npe = _templateFitAmplitude(ADC);
-	break;
+        npe = _templateFitAmplitude(ADC);
+        break;
       case CalorimeterCALOROCRecoLegacyConfig::ProxyType::simpson:
         error("Proxy type not implemented.");
         break;
