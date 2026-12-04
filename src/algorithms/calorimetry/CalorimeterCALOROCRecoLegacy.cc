@@ -48,6 +48,7 @@
 #include <utility>
 #include <vector>
 
+#include "algorithms/calorimetry/CalorimeterCALOROCReadoutConfig.h"
 #include "algorithms/calorimetry/CalorimeterCALOROCRecoLegacyConfig.h"
 
 using namespace dd4hep;
