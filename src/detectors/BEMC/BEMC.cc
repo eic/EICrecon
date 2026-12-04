@@ -275,6 +275,15 @@ void InitPlugin(JApplication* app) {
           .lightSpeedParameters         = {83.3221, -417.8},
           .slope                        = 13.02,
           .intercept                    = 0,
+	  .pulseShapeParams = EcalBarrelScFi_pulse_shape_params,
+	  .pedestal         = EcalBarrelScFi_pedestal,
+	  .noiseSigma       = EcalBarrelScFi_scale * std::sqrt(EcalBarrelScFi_variance),
+	  .caloroc =
+              {
+                .dyRangeSingleGainADC = EcalBarrelScFi_dyRangeSingleGainADC,
+                .dyRangeHighGainADC   = EcalBarrelScFi_dyRangeHighGainADC,
+                .dyRangeLowGainADC    = EcalBarrelScFi_dyRangeLowGainADC,
+	      },
       },
       app));
 

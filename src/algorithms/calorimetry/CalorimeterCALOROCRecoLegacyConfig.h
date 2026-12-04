@@ -5,10 +5,14 @@
 
 #pragma once
 
+#include <edm4eic/unit_system.h>
 #include <cstdint>
 #include <iostream>
 #include <string>
 #include <vector>
+
+#include "algorithms/calorimetry/CalorimeterCALOROCReadoutConfig.h"
+#include "algorithms/digi/PulseGenerationConfig.h"
 
 namespace eicrecon {
 
@@ -49,6 +53,12 @@ struct CalorimeterCALOROCRecoLegacyConfig {
   // calibration parameters
   double slope     = 1 / 9.41e-2;
   double intercept = 0;
+
+  decltype(PulseGenerationConfig::pulse_shape_params) pulseShapeParams =
+	  PulseGenerationConfig{}.pulse_shape_params;
+  double pedestal{0};
+  double noiseSigma{0};
+  CalorimeterCALOROCReadoutConfig caloroc{};
 };
 
 inline std::istream& operator>>(std::istream& in,
