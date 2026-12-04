@@ -58,10 +58,10 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 # Minimal dependency versions
-set(Acts_VERSION_MIN 44.0.0)
+set(Acts_VERSION_MIN 45.3.0)
 set(algorithms_VERSION_MIN 1.0.0)
 set(DD4hep_VERSION_MIN 1.21)
-set(EDM4EIC_VERSION_MIN 8.7)
+set(EDM4EIC_VERSION_MIN 8.10)
 set(EDM4HEP_VERSION_MIN 0.99.4)
 set(Eigen3_VERSION_MIN 3.3)
 set(FastJet_VERSION_MIN 3)
@@ -69,7 +69,7 @@ set(FastJetContrib_VERSION_MIN 1.46)
 set(fmt_VERSION_MIN 9.0.0)
 set(IRT_VERSION_MIN 1.0.5)
 set(IRT2_VERSION_MIN 2.2.0)
-set(JANA_VERSION_MIN 2.4.3)
+set(JANA_VERSION_MIN 2026.02.0)
 set(onnxruntime_MIN_VERSION 1.17)
 set(podio_VERSION_MIN 1.3)
 set(ROOT_VERSION_MIN 6.28)
@@ -199,8 +199,14 @@ message(STATUS "${CMAKE_PROJECT_NAME}: JANA2 CMake   : ${JANA_DIR}")
 message(STATUS "${CMAKE_PROJECT_NAME}: JANA2 includes: ${JANA_INCLUDE_DIR}")
 message(STATUS "${CMAKE_PROJECT_NAME}: JANA2 library : ${JANA_LIBRARY}")
 
-# Algorithms
-find_package(algorithms ${algorithms_VERSION_MIN} REQUIRED Core)
+# Algorithms (bypass SameMajorVersion)
+find_package(algorithms REQUIRED Core)
+if(algorithms_VERSION VERSION_LESS algorithms_VERSION_MIN)
+  message(
+    FATAL_ERROR
+      "algorithms ${algorithms_VERSION} is less than minimum ${algorithms_VERSION_MIN}"
+  )
+endif()
 
 # PODIO, EDM4HEP, EDM4EIC event models
 find_package(Eigen3 ${Eigen3_VERSION_MIN} REQUIRED)
@@ -343,7 +349,6 @@ endif()
 
 add_subdirectory(src/services)
 add_subdirectory(src/algorithms)
-add_subdirectory(src/benchmarks)
 add_subdirectory(src/detectors)
 add_subdirectory(src/extensions)
 add_subdirectory(src/factories)

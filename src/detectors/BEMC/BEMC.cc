@@ -5,40 +5,46 @@
 #include <JANA/JApplication.h>
 #include <JANA/JApplicationFwd.h>
 #include <JANA/Utils/JTypeInfo.h>
+#include <edm4eic/CalorimeterHitCollection.h>
 #include <edm4eic/unit_system.h>
 #include <edm4hep/SimCalorimeterHit.h>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
 #include <variant>
 #include <vector>
 
+#include "algorithms/calorimetry/CalorimeterCALOROCReadoutConfig.h"
 #include "algorithms/calorimetry/CalorimeterHitDigiConfig.h"
+#include "algorithms/calorimetry/EdepToNpeConversionConfig.h"
 #include "algorithms/calorimetry/ImagingTopoClusterConfig.h"
 #include "algorithms/calorimetry/SimCalorimeterHitProcessorConfig.h"
-#include "algorithms/calorimetry/EdepToNpeConversionConfig.h"
 #include "algorithms/digi/CALOROCDigitizationConfig.h"
 #include "algorithms/digi/PulseCombinerConfig.h"
 #include "algorithms/digi/PulseGenerationConfig.h"
 #include "algorithms/digi/PulseNoiseConfig.h"
+#include "algorithms/meta/SubDivideFunctors.h"
 #include "extensions/jana/JOmniFactoryGeneratorT.h"
+#include "factories/calorimetry/CalorimeterCALOROCRecoLegacy_factory.h"
 #include "factories/calorimetry/CalorimeterClusterRecoCoG_factory.h"
 #include "factories/calorimetry/CalorimeterClusterShape_factory.h"
 #include "factories/calorimetry/CalorimeterHitDigi_factory.h"
 #include "factories/calorimetry/CalorimeterHitReco_factory.h"
-#include "factories/calorimetry/CalorimeterCALOROCReco_factory.h"
+#include "factories/calorimetry/CalorimeterHitToTrackerHit_factory.h"
 #include "factories/calorimetry/CalorimeterIslandCluster_factory.h"
+#include "factories/calorimetry/EdepToNpeConversion_factory.h"
 #include "factories/calorimetry/EnergyPositionClusterMerger_factory.h"
 #include "factories/calorimetry/ImagingClusterReco_factory.h"
 #include "factories/calorimetry/ImagingTopoCluster_factory.h"
 #include "factories/calorimetry/SimCalorimeterHitProcessor_factory.h"
-#include "factories/calorimetry/EdepToNpeConversion_factory.h"
 #include "factories/calorimetry/TruthEnergyPositionClusterMerger_factory.h"
 #include "factories/digi/CALOROCDigitization_factory.h"
 #include "factories/digi/PulseCombiner_factory.h"
 #include "factories/digi/PulseGeneration_factory.h"
 #include "factories/digi/PulseNoise_factory.h"
+#include "factories/meta/SubDivideCollection_factory.h"
 
 extern "C" {
 void InitPlugin(JApplication* app) {
@@ -86,10 +92,12 @@ void InitPlugin(JApplication* app) {
                                                                              edm4eic::unit::ns};
   decltype(CALOROCDigitizationConfig::toa_thres) EcalBarrelScFi_toa_thres = {13.1};
   decltype(CALOROCDigitizationConfig::tot_thres) EcalBarrelScFi_tot_thres = {200};
-  decltype(CALOROCDigitizationConfig::dyRangeSingleGainADC) EcalBarrelScFi_dyRangeSingleGainADC = {
-      250};
-  decltype(CALOROCDigitizationConfig::dyRangeHighGainADC) EcalBarrelScFi_dyRangeHighGainADC = {250};
-  decltype(CALOROCDigitizationConfig::dyRangeLowGainADC) EcalBarrelScFi_dyRangeLowGainADC = {2500};
+  decltype(CalorimeterCALOROCReadoutConfig::dyRangeSingleGainADC)
+      EcalBarrelScFi_dyRangeSingleGainADC = {250};
+  decltype(CalorimeterCALOROCReadoutConfig::dyRangeHighGainADC) EcalBarrelScFi_dyRangeHighGainADC =
+      {250};
+  decltype(CalorimeterCALOROCReadoutConfig::dyRangeLowGainADC) EcalBarrelScFi_dyRangeLowGainADC = {
+      2500};
 
   app->Add(new JOmniFactoryGeneratorT<SimCalorimeterHitProcessor_factory>(
       "EcalBarrelScFiPAttenuatedHits", {"EcalBarrelScFiHits"},
@@ -123,7 +131,7 @@ void InitPlugin(JApplication* app) {
       ));
   app->Add(new JOmniFactoryGeneratorT<EdepToNpeConversion_factory>(
       "EcalBarrelScFiPNpeHits", {"EventHeader", "EcalBarrelScFiPAttenuatedHits"},
-      {"EcalBarrelScFiPNpeHits"},
+      {"EcalBarrelScFiPNpeHits", "EcalBarrelScFiPNpeSources"},
       {
           .readout              = "EcalBarrelScFiHits",
           .edep_to_npe_fields   = EcalBarrelScFi_edep_to_npe_fields,
@@ -133,7 +141,7 @@ void InitPlugin(JApplication* app) {
       ));
   app->Add(new JOmniFactoryGeneratorT<EdepToNpeConversion_factory>(
       "EcalBarrelScFiNNpeHits", {"EventHeader", "EcalBarrelScFiNAttenuatedHits"},
-      {"EcalBarrelScFiNNpeHits"},
+      {"EcalBarrelScFiNNpeHits", "EcalBarrelScFiNNpeSources"},
       {
           .readout              = "EcalBarrelScFiHits",
           .edep_to_npe_fields   = EcalBarrelScFi_edep_to_npe_fields,
@@ -142,7 +150,8 @@ void InitPlugin(JApplication* app) {
       app // TODO: Remove me once fixed
       ));
   app->Add(new JOmniFactoryGeneratorT<PulseGeneration_factory<edm4hep::SimCalorimeterHit>>(
-      "EcalBarrelScFiPPulses", {"EcalBarrelScFiPNpeHits"}, {"EcalBarrelScFiPPulses"},
+      "EcalBarrelScFiPPulses", {"EcalBarrelScFiPNpeHits", "EcalBarrelScFiPNpeSources"},
+      {"EcalBarrelScFiPPulses"},
       {
           .pulse_shape_function = EcalBarrelScFi_pulse_shape_function,
           .pulse_shape_params   = EcalBarrelScFi_pulse_shape_params,
@@ -152,7 +161,8 @@ void InitPlugin(JApplication* app) {
       app // TODO: Remove me once fixed
       ));
   app->Add(new JOmniFactoryGeneratorT<PulseGeneration_factory<edm4hep::SimCalorimeterHit>>(
-      "EcalBarrelScFiNPulses", {"EcalBarrelScFiNNpeHits"}, {"EcalBarrelScFiNPulses"},
+      "EcalBarrelScFiNPulses", {"EcalBarrelScFiNNpeHits", "EcalBarrelScFiNNpeSources"},
+      {"EcalBarrelScFiNPulses"},
       {
           .pulse_shape_function = EcalBarrelScFi_pulse_shape_function,
           .pulse_shape_params   = EcalBarrelScFi_pulse_shape_params,
@@ -205,32 +215,38 @@ void InitPlugin(JApplication* app) {
       ));
   app->Add(new JOmniFactoryGeneratorT<CALOROCDigitization_factory>(
       "EcalBarrelScFiPCALOROCHits", {"EcalBarrelScFiPCombinedPulsesWithNoise"},
-      {"EcalBarrelScFiPCALOROCHits"},
+      {"EcalBarrelScFiPCALOROCHits", "EcalBarrelScFiPCALOROCPulses"},
       {
-          .adc_phase            = EcalBarrelScFi_adc_phase,
-          .toa_thres            = EcalBarrelScFi_toa_thres,
-          .tot_thres            = EcalBarrelScFi_tot_thres,
-          .dyRangeSingleGainADC = EcalBarrelScFi_dyRangeSingleGainADC,
-          .dyRangeHighGainADC   = EcalBarrelScFi_dyRangeHighGainADC,
-          .dyRangeLowGainADC    = EcalBarrelScFi_dyRangeLowGainADC,
+          .adc_phase = EcalBarrelScFi_adc_phase,
+          .toa_thres = EcalBarrelScFi_toa_thres,
+          .tot_thres = EcalBarrelScFi_tot_thres,
+          .caloroc =
+              {
+                  .dyRangeSingleGainADC = EcalBarrelScFi_dyRangeSingleGainADC,
+                  .dyRangeHighGainADC   = EcalBarrelScFi_dyRangeHighGainADC,
+                  .dyRangeLowGainADC    = EcalBarrelScFi_dyRangeLowGainADC,
+              },
       },
       app // TODO: Remove me once fixed
       ));
   app->Add(new JOmniFactoryGeneratorT<CALOROCDigitization_factory>(
       "EcalBarrelScFiNCALOROCHits", {"EcalBarrelScFiNCombinedPulsesWithNoise"},
-      {"EcalBarrelScFiNCALOROCHits"},
+      {"EcalBarrelScFiNCALOROCHits", "EcalBarrelScFiNCALOROCPulses"},
       {
-          .adc_phase            = EcalBarrelScFi_adc_phase,
-          .toa_thres            = EcalBarrelScFi_toa_thres,
-          .tot_thres            = EcalBarrelScFi_tot_thres,
-          .dyRangeSingleGainADC = EcalBarrelScFi_dyRangeSingleGainADC,
-          .dyRangeHighGainADC   = EcalBarrelScFi_dyRangeHighGainADC,
-          .dyRangeLowGainADC    = EcalBarrelScFi_dyRangeLowGainADC,
+          .adc_phase = EcalBarrelScFi_adc_phase,
+          .toa_thres = EcalBarrelScFi_toa_thres,
+          .tot_thres = EcalBarrelScFi_tot_thres,
+          .caloroc =
+              {
+                  .dyRangeSingleGainADC = EcalBarrelScFi_dyRangeSingleGainADC,
+                  .dyRangeHighGainADC   = EcalBarrelScFi_dyRangeHighGainADC,
+                  .dyRangeLowGainADC    = EcalBarrelScFi_dyRangeLowGainADC,
+              },
       },
       app // TODO: Remove me once fixed
       ));
 
-  app->Add(new JOmniFactoryGeneratorT<CalorimeterCALOROCReco_factory>(
+  app->Add(new JOmniFactoryGeneratorT<CalorimeterCALOROCRecoLegacy_factory>(
       "EcalBarrelScFiCalibration",
       {"EcalBarrelScFiPNpeHits", "EcalBarrelScFiPCALOROCHits", "EcalBarrelScFiNNpeHits",
        "EcalBarrelScFiNCALOROCHits"},
@@ -268,7 +284,7 @@ void InitPlugin(JApplication* app) {
           .adjacencyMatrix{},
           .peakNeighbourhoodMatrix{},
           .readout{},
-          .sectorDist = 50. * dd4hep::mm,
+          .sectorDist = 80. * dd4hep::mm, // across sectors: same reach as localDistXZ
           .localDistXY{},
           .localDistXZ = {80 * dd4hep::mm, 80 * dd4hep::mm},
           .localDistYZ{},
@@ -397,6 +413,20 @@ void InitPlugin(JApplication* app) {
       },
       app // TODO: Remove me once fixed
       ));
+  app->Add(new JOmniFactoryGeneratorT<SubDivideCollection_factory<edm4eic::CalorimeterHit>>(
+      "EcalBarrelImaging1stLayerRecHits", {"EcalBarrelImagingRecHits"},
+      {"EcalBarrelImaging1stLayerRecHits"},
+      {
+          .function = ValueSplit<&edm4eic::CalorimeterHit::getLayer>{{{1}}},
+      },
+      app));
+  app->Add(new JOmniFactoryGeneratorT<CalorimeterHitToTrackerHit_factory>(
+      "EcalBarrelImagingTrackerRecHits", {"EcalBarrelImaging1stLayerRecHits"},
+      {"EcalBarrelImagingTrackerRecHits"},
+      {
+          .timeError = 20 * edm4eic::unit::ns, // AstroPix sigma_t
+      },
+      app));
   app->Add(new JOmniFactoryGeneratorT<ImagingTopoCluster_factory>(
       "EcalBarrelImagingProtoClusters", {"EcalBarrelImagingRecHits"},
       {"EcalBarrelImagingProtoClusters"},
