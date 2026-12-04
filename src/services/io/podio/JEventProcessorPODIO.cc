@@ -124,6 +124,7 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "CombinedTOFParticleIDs",
 
       // DRICH
+      "DRICHHits", // referenced by associations
       "DRICHRawHits",
       "DRICHRawHitsLinks",
       "DRICHRawHitsAssociations",
@@ -138,6 +139,7 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "DRICHIrtParticles",
 
       // PFRICH
+      "PFRICHHits", // referenced by associations
       "RICHEndcapNTruthSeededParticleIDs",
       "RICHEndcapNParticleIDs",
       "PFRICHTracks",
