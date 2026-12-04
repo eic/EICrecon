@@ -54,6 +54,9 @@ private:
   std::unique_ptr<fastjet::AreaDefinition> m_area_def;
   std::unique_ptr<fastjet::JetDefinition::Plugin> m_jet_plugin;
 
+  // explicit ghosts in Centauro's etabar plane (areaType "centauro_active_area")
+  bool m_centauro_area{false};
+
   // maps of user input onto fastjet options
   std::map<std::string, fastjet::JetAlgorithm> m_mapJetAlgo = {
       {"kt_algorithm", fastjet::JetAlgorithm::kt_algorithm},

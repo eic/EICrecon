@@ -326,12 +326,24 @@ void InitPlugin(JApplication* app) {
   app->Add(new JOmniFactoryGeneratorT<JetReconstruction_factory<edm4eic::ReconstructedParticle>>(
       "GeneratedCentauroJets", {"EventHeader", "GeneratedBreitFrameParticles"},
       {"GeneratedCentauroJets"},
-      {.rJet = 0.8, .jetAlgo = "plugin_algorithm", .jetContribAlgo = "Centauro"}, app));
+      {.rJet           = 0.8,
+       .ghostArea      = 0.04,
+       .ghostMaxEtaBar = 3.6,
+       .jetAlgo        = "plugin_algorithm",
+       .areaType       = "centauro_active_area",
+       .jetContribAlgo = "Centauro"},
+      app));
 
   app->Add(new JOmniFactoryGeneratorT<JetReconstruction_factory<edm4eic::ReconstructedParticle>>(
       "ReconstructedCentauroJets", {"EventHeader", "ReconstructedBreitFrameParticles"},
       {"ReconstructedCentauroJets"},
-      {.rJet = 0.8, .jetAlgo = "plugin_algorithm", .jetContribAlgo = "Centauro"}, app));
+      {.rJet           = 0.8,
+       .ghostArea      = 0.04,
+       .ghostMaxEtaBar = 3.6,
+       .jetAlgo        = "plugin_algorithm",
+       .areaType       = "centauro_active_area",
+       .jetContribAlgo = "Centauro"},
+      app));
 
   //Full correction for MCParticles --> MCParticlesHeadOnFrame
   app->Add(new JOmniFactoryGeneratorT<UndoAfterBurner_factory>(
