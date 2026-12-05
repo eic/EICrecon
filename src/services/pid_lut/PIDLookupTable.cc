@@ -88,12 +88,12 @@ void PIDLookupTable::load_file(const std::string& filename,
     double pdg      = NAN;
     double charge   = NAN;
     double momentum = NAN;
-    double eta;
-    double phi;
-    double prob_electron;
-    double prob_pion;
-    double prob_kaon;
-    double prob_proton;
+    double eta{0};
+    double phi{0};
+    double prob_electron{0};
+    double prob_pion{0};
+    double prob_kaon{0};
+    double prob_proton{0};
     // Read each field from the line and assign to Entry struct members
     if ((bool)(iss >> pdg >> charge >> momentum >> eta >> phi) &&
         (binning.missing_electron_prob || (bool)(iss >> prob_electron)) &&
