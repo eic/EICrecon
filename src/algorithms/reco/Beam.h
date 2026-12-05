@@ -67,12 +67,13 @@ inline const std::vector<float> electron_beam_pz_set{-5.0, -9.0, -10.0, -18.0};
 //   He-3 at proton-250-equivalent rigidity: 250 × 2/3 ≈ 166.7 GeV/nucleon (e.g. 9×166 GeV).
 //   He-3 at proton-275-equivalent rigidity: 275 × 2/3 ≈ 183.3 GeV/nucleon.
 // Add further ion/nucleon momenta here as new beam configurations are commissioned.
-inline const std::vector<float> hadron_beam_pz_set{41.0, 100.0, 130.0, 166.7, 183.3, 250.0, 275.0};
+// Ensure that the default tolerance is small enough for the gaps between values.
+inline const std::vector<float> hadron_beam_pz_set{41.0, 100.0, 110.0, 130.0, 166.7, 183.3, 250.0, 275.0};
 
 template <typename Vector3>
 PxPyPzEVector
 round_beam_four_momentum(const Vector3& p_in, const float mass, const std::vector<float>& pz_set,
-                         const float crossing_angle = 0.0, const float tolerance = 0.1) {
+                         const float crossing_angle = 0.0, const float tolerance = 0.05) {
   // Find the closest pz within relative tolerance (nominally 10%)
   float best_pz    = 0.0F;
   float best_err   = tolerance; // entries above tolerance are not accepted
