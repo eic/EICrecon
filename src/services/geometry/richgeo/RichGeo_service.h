@@ -14,21 +14,17 @@
 #include <mutex>
 #include <string>
 
-#include "ActsGeo.h"
-#include "IrtGeo.h"
 #include "ReadoutGeo.h"
 
 class RichGeo_service : public JService {
 public:
   RichGeo_service(JApplication* /* app */) {}
-  virtual ~RichGeo_service();
+  virtual ~RichGeo_service() = default;
 
   // return pointer to the main DD4hep Detector
   virtual const dd4hep::Detector* GetDD4hepGeo() { return m_dd4hepGeo; };
 
   // return pointers to geometry bindings; initializes the bindings upon the first time called
-  virtual richgeo::IrtGeo* GetIrtGeo(std::string detector_name);
-  virtual const richgeo::ActsGeo* GetActsGeo(std::string detector_name);
   virtual std::shared_ptr<richgeo::ReadoutGeo> GetReadoutGeo(std::string detector_name,
                                                              std::string readout_class);
 
@@ -37,14 +33,10 @@ private:
   void acquire_services(JServiceLocator*) override;
 
   std::mutex m_init_lock;
-  std::map<std::string, std::once_flag> m_init_irt;
-  std::map<std::string, std::once_flag> m_init_acts;
   std::map<std::string, std::once_flag> m_init_readout;
 
   const dd4hep::Detector* m_dd4hepGeo                     = nullptr;
   const dd4hep::rec::CellIDPositionConverter* m_converter = nullptr;
-  richgeo::IrtGeo* m_irtGeo                               = nullptr;
-  richgeo::ActsGeo* m_actsGeo                             = nullptr;
   std::shared_ptr<richgeo::ReadoutGeo> m_readoutGeo;
 
   std::shared_ptr<spdlog::logger> m_log;

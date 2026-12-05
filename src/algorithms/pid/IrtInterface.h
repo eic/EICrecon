@@ -5,8 +5,8 @@
 
 #pragma once
 
-#include <CherenkovDetector.h>
-#include <CherenkovDetectorCollection.h>
+#include <IRT2/CherenkovDetector.h>
+#include <IRT2/CherenkovDetectorCollection.h>
 #include <IRT2/CherenkovEvent.h>
 #include <IRT2/ReconstructionFactory.h>
 #include <algorithms/algorithm.h>

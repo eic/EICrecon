@@ -43,8 +43,8 @@
 // JANA;
 #include "extensions/jana/JOmniFactoryGeneratorT.h"
 // Factories;
+#include "factories/pid/IrtInterface_factory.h"
 #include "factories/tracking/TrackPropagation_factory.h"
-#include "global/pid/IrtInterface_factory.h"
 // DD4HEP geometry services;
 #include "services/geometry/dd4hep/DD4hep_service.h"
 
