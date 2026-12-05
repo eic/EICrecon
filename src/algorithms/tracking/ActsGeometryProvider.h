@@ -6,6 +6,7 @@
 // ACTS
 #include <Acts/Definitions/Units.hpp>
 #include <Acts/Geometry/GeometryContext.hpp>
+#include <Acts/Geometry/GeometryIdentifier.hpp>
 #include <Acts/Geometry/TrackingGeometry.hpp>
 #include <Acts/MagneticField/MagneticFieldContext.hpp>
 #include <Acts/MagneticField/MagneticFieldProvider.hpp>
@@ -44,6 +45,7 @@ public:
   virtual ~ActsGeometryProvider() = default;
 
   using VolumeSurfaceMap = std::unordered_map<uint64_t, const Acts::Surface*>;
+  using FreeSurfaceMap   = std::unordered_map<Acts::GeometryIdentifier, const Acts::Surface*>;
 
   virtual void initialize(const dd4hep::Detector* dd4hep_geo, std::string material_file,
                           std::shared_ptr<spdlog::logger> log,
@@ -81,6 +83,10 @@ public:
   }
 
   const VolumeSurfaceMap& surfaceMap() const { return m_surfaces; }
+
+  /// Surfaces in the tracking geometry without a DD4hep detector element,
+  /// keyed by Acts geometry identifier. Only Gen3 geometries produce these.
+  const FreeSurfaceMap& freeSurfaceMap() const { return m_freeSurfaces; }
 
   std::map<int64_t, dd4hep::rec::Surface*> getDD4hepSurfaceMap() const { return m_surfaceMap; }
 
@@ -122,6 +128,9 @@ private:
 
   /// ACTS surface lookup container for hit surfaces that generate smeared hits
   VolumeSurfaceMap m_surfaces;
+
+  /// ACTS surface lookup container for free surfaces (no DD4hep detector element)
+  FreeSurfaceMap m_freeSurfaces;
 
   /// Acts magnetic field
   std::shared_ptr<const Acts::MagneticFieldProvider> m_magneticField = nullptr;
