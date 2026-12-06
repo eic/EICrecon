@@ -68,9 +68,8 @@ inline const std::vector<float> electron_beam_pz_set{-5.0, -9.0, -10.0, -18.0};
 //   He-3 at proton-275-equivalent rigidity: 275 × 2/3 ≈ 183.3 GeV/nucleon.
 // Add further ion/nucleon momenta here as new beam configurations are commissioned.
 // Ensure that the default tolerance is small enough for the gaps between values.
-inline const std::vector<float> hadron_beam_pz_set{41.0,  100.0, 110.0, 115.0,
-                                                   130.0, 166.7, 183.3, 250.0,
-                                                   275.0};
+inline const std::vector<float> hadron_beam_pz_set{41.0,  100.0, 110.0, 115.0, 130.0,
+                                                   166.7, 183.3, 250.0, 275.0};
 
 template <typename Vector3>
 PxPyPzEVector
