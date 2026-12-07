@@ -75,7 +75,7 @@ template <typename Vector3>
 PxPyPzEVector
 round_beam_four_momentum(const Vector3& p_in, const float mass, const std::vector<float>& pz_set,
                          const float crossing_angle = 0.0, const float tolerance = 0.025) {
-  // Find the closest pz within relative tolerance (nominally 10%)
+  // Find the closest pz within relative tolerance (nominally 2.5%)
   float best_pz    = 0.0F;
   float best_err   = tolerance; // entries above tolerance are not accepted
   bool found_match = false;
