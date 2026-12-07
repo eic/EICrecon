@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// Copyright (C) 2026 Daniel Brandenburg, Dmitry Kalinkin, Stephen Maple
+// Copyright (C) 2024 - 2026 Daniel Brandenburg, Dmitry Kalinkin, Stephen Maple
 
 #include <Math/GenVector/LorentzVector.h>
 #include <Math/GenVector/PxPyPzM4D.h>
