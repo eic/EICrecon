@@ -72,15 +72,7 @@ namespace {
         double other_phi      = edm4hep::utils::angleAzimuthal(other_pos);
 
         double d_eta = other_eta - lead_eta;
-        double d_phi = other_phi - lead_phi;
-
-        // Adjust d_phi to be in the range (-pi, pi)
-        if (d_phi > M_PI) {
-          d_phi -= 2 * M_PI;
-        }
-        if (d_phi < -M_PI) {
-          d_phi += 2 * M_PI;
-        }
+        double d_phi = std::remainder(other_phi - lead_phi, 2 * M_PI);
 
         // Check if the cluster is within the isolation cone
         if (d_eta * d_eta + d_phi * d_phi < cone_R2) {
