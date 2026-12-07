@@ -213,7 +213,8 @@ void InitPlugin(JApplication* app) {
       {"ScatteredElectronsTruth"}, app));
 
   app->Add(new JOmniFactoryGeneratorT<ScatteredElectronsEMinusPz_factory>(
-      "ScatteredElectronsEMinusPz", {"ReconstructedParticles", "ReconstructedElectronsForDIS"},
+      "ScatteredElectronsEMinusPz",
+      {"ReconstructedChargedParticles", "ReconstructedElectronsForDIS"},
       {"ScatteredElectronsEMinusPz"},
       {
           .minEMinusPz = 0,         // GeV
