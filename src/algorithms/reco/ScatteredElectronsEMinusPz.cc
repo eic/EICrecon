@@ -13,6 +13,7 @@
 #include <cmath>
 #include <functional>
 #include <map>
+#include <optional>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -38,18 +39,18 @@ namespace {
   double calc_isolation(const edm4eic::ReconstructedParticle& rcp,
                         const edm4eic::ReconstructedParticleCollection& rcparts, double cone_R) {
 
-    const edm4eic::Cluster* lead_cluster = nullptr;
-    double max_energy                    = -1.0;
+    std::optional<edm4eic::Cluster> lead_cluster;
+    double max_energy = -1.0;
 
     for (const auto& cluster : rcp.getClusters()) {
       if (cluster.getEnergy() > max_energy) {
         max_energy   = cluster.getEnergy();
-        lead_cluster = &cluster;
+        lead_cluster = cluster;
       }
     }
 
     // If no clusters are associated with the reconstructed particle, return 0
-    if (lead_cluster == nullptr) {
+    if (!lead_cluster.has_value()) {
       return 0.0;
     }
 
