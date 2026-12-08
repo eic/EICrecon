@@ -19,7 +19,6 @@
 #include <TString.h>
 #include <TVector3.h>
 #include <cctype>
-#include <edm4eic/TrackPoint.h>
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
 #include <string.h>
@@ -27,9 +26,7 @@
 #include <cmath>
 #include <format>
 #include <fstream>
-#include <functional>
 #include <gsl/pointers>
-#include <iterator>
 #include <map>
 #include <memory>
 #include <string>
@@ -238,13 +235,6 @@ void InitPlugin(JApplication* app) {
 
             track_cfg.target_surfaces.push_back(eicrecon::DiscSurfaceConfig{tag, z, rmin, rmax});
           } //for disk
-
-          // FIXME: this should be fine?;
-          track_cfg.filter_surfaces.push_back(track_cfg.target_surfaces.back());
-
-          // FIXME: may not be a good idea for dRICH;
-          track_cfg.track_point_cut =
-              std::function<bool(edm4eic::TrackPoint)>([](edm4eic::TrackPoint) { return true; });
 
           // Eventually define the factories and collections to be used;
           {
