@@ -181,7 +181,7 @@ IRT2 (version 2.2.0 or newer) is needed to build the `RICH-IRT` plugin.
 export IRT_HOME=${EICTOPDIR}/irt
 export IRT_ROOT=${IRT_HOME}/install
 git clone https://github.com/eic/irt -b v2.3.0 ${IRT_HOME}
-cmake -S ${IRT_HOME} -B ${IRT_HOME}/build -DCMAKE_INSTALL_PREFIX=${IRT_ROOT}
+cmake -S ${IRT_HOME} -B ${IRT_HOME}/build -DCMAKE_INSTALL_PREFIX=${IRT_ROOT} -DJSON_IMPORT_EXPORT=ON
 cmake --build ${IRT_HOME}/build -j8
 cmake --install ${IRT_HOME}/build
 ~~~
