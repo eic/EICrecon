@@ -22,7 +22,6 @@
 #include <edm4eic/TrackPoint.h>
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
-#include <string.h>
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -175,7 +174,7 @@ void InitPlugin(JApplication* app) {
             const auto& rrconfig = rconfig[name.Data()];
             // FIXME: per default assume that all defined radiators participate in ring imaging?;
             if (rrconfig.find("imaging") != rrconfig.end() &&
-                !strcmp(rrconfig["imaging"].template get<std::string>().c_str(), "no"))
+                rrconfig["imaging"].template get<std::string>() == "no")
               continue;
 
             // Well, this option which instructs ACTS where to build track projections must be present;
@@ -236,7 +235,8 @@ void InitPlugin(JApplication* app) {
             double z    = (config.m_eta_min > 0.0 ? 1.0 : -1.0) * disk.first;
             double rmin = disk.second.first, rmax = disk.second.second;
 
-            track_cfg.target_surfaces.push_back(eicrecon::DiscSurfaceConfig{tag, z, rmin, rmax});
+            track_cfg.target_surfaces.emplace_back(
+                eicrecon::DiscSurfaceConfig{.id = tag, .zmin = z, .rmin = rmin, .rmax = rmax});
           } //for disk
 
           // FIXME: this should be fine?;
@@ -248,7 +248,8 @@ void InitPlugin(JApplication* app) {
 
           // Eventually define the factories and collections to be used;
           {
-            TString RICHstr(RICH), RICHtracks = RICHstr + "Tracks";
+            TString RICHstr(RICH);
+            TString RICHtracks = RICHstr + "Tracks";
 
             // Charged particle track projections;
             app->Add(new JOmniFactoryGeneratorT<TrackPropagation_factory>(
