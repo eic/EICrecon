@@ -16,8 +16,8 @@
 
 namespace eicrecon {
 
-class UndoAfterBurnerMCParticles_factory
-    : public JOmniFactory<UndoAfterBurnerMCParticles_factory, UndoAfterBurnerConfig> {
+class UndoAfterBurner_factory
+    : public JOmniFactory<UndoAfterBurner_factory, UndoAfterBurnerConfig> {
 
 public:
   using AlgoT = eicrecon::UndoAfterBurner;
