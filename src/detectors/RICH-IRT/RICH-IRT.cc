@@ -176,7 +176,7 @@ void InitPlugin(JApplication* app) {
             if (rrconfig.find("imaging") != rrconfig.end() &&
                 rrconfig["imaging"].template get<std::string>() == "no") {
               continue;
-}
+            }
 
             // Well, this option which instructs ACTS where to build track projections must be present;
             if (rrconfig.find("acts-planes") == rrconfig.end())
