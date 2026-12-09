@@ -7,14 +7,18 @@
 #include <DDRec/CellIDPositionConverter.h>
 #include <DDSegmentation/BitFieldCoder.h>
 #include <Evaluator/DD4hepUnits.h>
+#include <Math/GenVector/Cartesian3D.h>
+#include <Math/GenVector/DisplacementVector3D.h>
 #include <algorithms/geo.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <edm4eic/RawTrackerHitCollection.h>
 #include <edm4eic/TrackerHitCollection.h>
 #include <edm4eic/unit_system.h>
-#include <gsl/pointers>
+#include <edm4hep/Vector3f.h>
 #include <cmath>
+#include <gsl/pointers>
+#include <string>
 
 #include "algorithms/reco/LGADHitCalibration.h"
 #include "algorithms/reco/LGADHitCalibrationConfig.h"
