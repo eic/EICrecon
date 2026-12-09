@@ -179,8 +179,9 @@ void InitPlugin(JApplication* app) {
             }
 
             // Well, this option which instructs ACTS where to build track projections must be present;
-            if (rrconfig.find("acts-planes") == rrconfig.end())
+            if (rrconfig.find("acts-planes") == rrconfig.end()) {
               continue;
+            }
 
             unsigned numPlanes = rrconfig["acts-planes"].template get<int>();
             if (!numPlanes)
