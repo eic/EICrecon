@@ -9,6 +9,7 @@
 #include <Math/GenVector/DisplacementVector3D.h>
 #include <algorithms/geo.h>
 #include <edm4eic/CovDiag3f.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector3f.h>
 #include <algorithm>
 #include <cmath>
@@ -62,8 +63,10 @@ void LGADHitCalibration::process(const LGADHitCalibration::Input& input,
 
     auto hit = calibrated_hits->create(
         id,
-        edm4hep::Vector3f{static_cast<float>(pos.x()), static_cast<float>(pos.y()),
-                          static_cast<float>(pos.z())},
+        // dd4hep position (cm) to EDM position (mm)
+        edm4hep::Vector3f{static_cast<float>(pos.x() / mm * edm4eic::unit::mm),
+                          static_cast<float>(pos.y() / mm * edm4eic::unit::mm),
+                          static_cast<float>(pos.z() / mm * edm4eic::unit::mm)},
         edm4eic::CovDiag3f{varX, varY, varZ}, // should be the covariance of position
         time,                                 // ns
         m_cfg.t_slope / std::sqrt(12.),       // covariance of time
