@@ -32,7 +32,7 @@ namespace {
 // system=3 matches addPhysVolID("system", 3); strip=1 is the p-strip sensor with a 10 mm pitch.
 dd4hep::DDSegmentation::CellID makeCellID(int x, int y) {
   auto id_desc = algorithms::GeoSvc::instance().detector()->readout("MockMPGDHits").idSpec();
-  auto encoder = id_desc.decoder();
+  auto *encoder = id_desc.decoder();
   dd4hep::DDSegmentation::CellID cid = 0;
   encoder->set(cid, "system", 3);
   encoder->set(cid, "layer", 0);
