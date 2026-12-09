@@ -174,8 +174,9 @@ void InitPlugin(JApplication* app) {
             const auto& rrconfig = rconfig[name.Data()];
             // FIXME: per default assume that all defined radiators participate in ring imaging?;
             if (rrconfig.find("imaging") != rrconfig.end() &&
-                rrconfig["imaging"].template get<std::string>() == "no")
+                rrconfig["imaging"].template get<std::string>() == "no") {
               continue;
+}
 
             // Well, this option which instructs ACTS where to build track projections must be present;
             if (rrconfig.find("acts-planes") == rrconfig.end())
@@ -233,7 +234,8 @@ void InitPlugin(JApplication* app) {
           // no matter ACTS performs reordering internally or not;
           for (auto disk : disks) {
             double z    = (config.m_eta_min > 0.0 ? 1.0 : -1.0) * disk.first;
-            double rmin = disk.second.first, rmax = disk.second.second;
+            double rmin = disk.second.first;
+            double rmax = disk.second.second;
 
             track_cfg.target_surfaces.emplace_back(
                 eicrecon::DiscSurfaceConfig{.id = tag, .zmin = z, .rmin = rmin, .rmax = rmax});
