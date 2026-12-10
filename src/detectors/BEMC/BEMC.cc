@@ -222,6 +222,7 @@ void InitPlugin(JApplication* app) {
           .adc_phase = EcalBarrelScFi_adc_phase,
           .toa_thres = EcalBarrelScFi_toa_thres,
           .tot_thres = EcalBarrelScFi_tot_thres,
+          .baseline  = EcalBarrelScFi_pedestal,
           .caloroc =
               {
                   .dyRangeSingleGainADC = EcalBarrelScFi_dyRangeSingleGainADC,
@@ -238,6 +239,7 @@ void InitPlugin(JApplication* app) {
           .adc_phase = EcalBarrelScFi_adc_phase,
           .toa_thres = EcalBarrelScFi_toa_thres,
           .tot_thres = EcalBarrelScFi_tot_thres,
+          .baseline  = EcalBarrelScFi_pedestal,
           .caloroc =
               {
                   .dyRangeSingleGainADC = EcalBarrelScFi_dyRangeSingleGainADC,
@@ -265,6 +267,7 @@ void InitPlugin(JApplication* app) {
               .capTOA      = 1024,
               .dyRangeTOA  = 25 * edm4eic::unit::ns,
           },
+      .pedestalADC          = EcalBarrelScFi_pedestal / EcalBarrelScFi_dyRangeLowGainADC * 1024,
       .edep_to_npe_filename = EcalBarrelScFi_edep_to_npe_filename,
       .edep_to_npe_fields   = EcalBarrelScFi_edep_to_npe_fields,
       .timeWalkCor          = true,
