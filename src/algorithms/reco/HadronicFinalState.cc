@@ -5,15 +5,14 @@
 #include <Math/GenVector/PxPyPzE4D.h>
 #include <Math/Vector4Dfwd.h>
 #include <edm4eic/HadronicFinalStateCollection.h>
-#include <edm4eic/MCRecoParticleAssociationCollection.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4hep/MCParticleCollection.h>
 #include <edm4hep/Vector3f.h>
 #include <podio/ObjectID.h>
-#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <optional>
+#include <ranges>
 #include <tuple>
 
 #include "Beam.h"
