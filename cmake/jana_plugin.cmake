@@ -498,3 +498,33 @@ macro(plugin_add_zeromq _name)
   endif(${_name}_WITH_LIBRARY)
 
 endmacro()
+
+# Python extension module eicrecon._<module> with the factory types of one
+# domain (src/python/bindings/<module>/), for eicrecon.factories.<module>.
+# Creates ${_name}_plugin as that module, so that the usual plugin_add_*() and
+# plugin_link_libraries() calls declare its dependencies, and plugin_glob_all()
+# adds the binding source and installs the headers.
+macro(plugin_add_python_factories _name _module)
+  set(${_name}_WITH_LIBRARY OFF)
+  set(${_name}_WITH_PLUGIN ON)
+
+  pybind11_add_module(${_name}_plugin MODULE)
+  _plugin_common_target_properties(${_name}_plugin)
+  target_include_directories(${_name}_plugin
+                             PRIVATE ${PROJECT_SOURCE_DIR}/src/python/bindings)
+  target_link_libraries(${_name}_plugin PRIVATE Boost::headers)
+  # Default visibility: header-defined singletons (e.g.
+  # algorithms::GeoSvc::instance()) must be shared with the JANA plugins, not
+  # duplicated in this module
+  set_target_properties(
+    ${_name}_plugin
+    PROPERTIES OUTPUT_NAME "_${_module}"
+               CXX_VISIBILITY_PRESET default
+               VISIBILITY_INLINES_HIDDEN OFF
+               INSTALL_RPATH
+               "${CMAKE_INSTALL_PREFIX}/${PLUGIN_LIBRARY_OUTPUT_DIRECTORY}")
+  install(TARGETS ${_name}_plugin
+          DESTINATION ${EICRECON_PYTHON_INSTALL_DIR}/eicrecon)
+  set_property(GLOBAL APPEND PROPERTY EICRECON_PYTHON_FACTORY_TARGETS
+                                      ${_name}_plugin)
+endmacro()
