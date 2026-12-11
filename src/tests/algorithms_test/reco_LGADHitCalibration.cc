@@ -82,7 +82,7 @@ TEST_CASE("LGADHitCalibration: position is in EDM mm", "[LGADHitCalibration]") {
 
   REQUIRE(rec_hits.size() == 1);
   const auto pos      = algorithms::GeoSvc::instance().cellIDPositionConverter()->position(cellID);
-  const auto& hit_pos = rec_hits[0].getPosition();
+  const auto hit_pos = rec_hits[0].getPosition();
   REQUIRE(std::abs(pos.x()) > 0);
   REQUIRE(std::abs(pos.y()) > 0);
   CHECK(hit_pos.x == Catch::Approx(pos.x() / dd4hep::mm * edm4eic::unit::mm));
