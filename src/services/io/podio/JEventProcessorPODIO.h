@@ -64,6 +64,9 @@ public:
   }
 
 protected:
+  /// Create a writer for the given output file using the configured backend and compression
+  podio::Writer MakeWriter(const std::string& output_file) const;
+
   /// Propagate all non-"events" frames from any JEventSourcePODIO input source(s)
   /// to the output file.
   void PropagateNonEventCategories();
@@ -74,9 +77,11 @@ public:
   std::once_flag m_is_first_event;
   std::shared_ptr<spdlog::logger> m_log;
 
-  std::string m_output_file          = "podio_output.root";
-  std::string m_output_file_copy_dir = "";
-  std::string m_output_backend       = "root";
+  std::string m_output_file                  = "podio_output.root";
+  std::string m_output_file_copy_dir         = "";
+  std::string m_output_backend               = "root";
+  std::string m_output_compression_algorithm = "";    // empty means writer default
+  int m_output_compression_level             = -1;    // negative means algorithm default
   std::set<std::string> m_output_collections;         // config. parameter
   std::set<std::string> m_output_exclude_collections; // config. parameter
   std::vector<std::string> m_collections_to_write;    // derived from above config. parameters

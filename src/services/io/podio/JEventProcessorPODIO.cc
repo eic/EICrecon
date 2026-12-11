@@ -10,11 +10,17 @@
 #include <podio/CollectionBase.h>
 #include <podio/Frame.h>
 #include <podio/Writer.h>
+#include <podio/podioVersion.h>
+#if podio_VERSION >= PODIO_VERSION(1, 10, 0)
+#include <podio/ROOTWriteOptions.h>
+#endif
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <exception>
 #include <format>
+#include <map>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
@@ -578,6 +584,14 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
   japp->SetDefaultParameter(
       "podio:output_backend", m_output_backend,
       "Output backend: 'root' for TTree (default) or 'rntuple' for RNTuple format");
+  japp->SetDefaultParameter(
+      "podio:output_compression_algorithm", m_output_compression_algorithm,
+      "Compression algorithm for 'root' and 'rntuple' output backends: 'zlib', 'lzma', 'lz4', "
+      "'zstd' or 'none'. Empty (default) keeps the podio writer default.");
+  japp->SetDefaultParameter(
+      "podio:output_compression_level", m_output_compression_level,
+      "Compression level (1-9) for podio:output_compression_algorithm. Negative (default) uses "
+      "the ROOT default level for the chosen algorithm.");
 
   output_collections.insert(output_collections.end(), output_include_collections.begin(),
                             output_include_collections.end());
@@ -599,13 +613,66 @@ void JEventProcessorPODIO::Init() {
 
   m_log->info("Using '{}' backend for output file: {}", backend_lower, m_output_file);
 
-  // Create writer using podio::makeWriter
   try {
-    m_writer = std::make_unique<podio::Writer>(podio::makeWriter(m_output_file, backend_lower));
+    m_writer = std::make_unique<podio::Writer>(MakeWriter(m_output_file));
   } catch (const std::exception& e) {
     throw std::runtime_error(
         std::format("Failed to create writer with backend '{}': {}", backend_lower, e.what()));
   }
+}
+
+podio::Writer JEventProcessorPODIO::MakeWriter(const std::string& output_file) const {
+  std::string backend_lower = m_output_backend;
+  std::transform(backend_lower.begin(), backend_lower.end(), backend_lower.begin(),
+                 [](unsigned char c) { return std::tolower(c); });
+  std::string algorithm_lower = m_output_compression_algorithm;
+  std::transform(algorithm_lower.begin(), algorithm_lower.end(), algorithm_lower.begin(),
+                 [](unsigned char c) { return std::tolower(c); });
+
+  if (algorithm_lower.empty()) {
+    if (m_output_compression_level >= 0) {
+      throw std::invalid_argument("podio:output_compression_level requires "
+                                  "podio:output_compression_algorithm to be set");
+    }
+    return podio::makeWriter(output_file, backend_lower);
+  }
+
+  // Values of ROOT::RCompressionSetting::EAlgorithm and the matching default levels from
+  // ROOT::RCompressionSetting::EDefaults
+  struct AlgorithmInfo {
+    int code;
+    int default_level;
+  };
+  static const std::map<std::string, AlgorithmInfo> algorithms{
+      {"none", {0, 0}}, {"zlib", {1, 1}}, {"lzma", {2, 7}}, {"lz4", {4, 4}}, {"zstd", {5, 5}},
+  };
+  auto it = algorithms.find(algorithm_lower);
+  if (it == algorithms.end()) {
+    throw std::invalid_argument(std::format(
+        "Unknown podio:output_compression_algorithm '{}', expected one of: zlib, lzma, lz4, "
+        "zstd, none",
+        m_output_compression_algorithm));
+  }
+  if (m_output_compression_level > 9) {
+    throw std::invalid_argument(std::format(
+        "Invalid podio:output_compression_level {}, expected 1-9", m_output_compression_level));
+  }
+  const auto [code, default_level] = it->second;
+  int level = (m_output_compression_level < 0) ? default_level : m_output_compression_level;
+  // A level of 0 disables compression in ROOT regardless of the algorithm
+  int compression_settings = (code == 0 || level == 0) ? 0 : code * 100 + level;
+
+  m_log->info("Using compression algorithm '{}' with level {} (ROOT compression setting {})",
+              algorithm_lower, level, compression_settings);
+
+#if podio_VERSION >= PODIO_VERSION(1, 10, 0)
+  return podio::WriterFor{output_file}
+      .withType(backend_lower)
+      .withOptions(podio::ROOTWriteOptions{.compressionSettings = compression_settings})
+      .create();
+#else
+  throw std::runtime_error("Setting podio:output_compression_algorithm requires podio >= 1.10");
+#endif
 }
 
 void JEventProcessorPODIO::FindCollectionsToWrite(const std::shared_ptr<const JEvent>& event) {
