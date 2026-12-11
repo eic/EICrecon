@@ -247,7 +247,7 @@ void JEventProcessorManagedPODIO::OpenOutputFile(const std::string& output_file)
   m_log->info("Opening output file: {} with backend: {}", output_file, backend_lower);
 
   try {
-    m_writer = std::make_unique<podio::Writer>(podio::makeWriter(output_file, backend_lower));
+    m_writer = std::make_unique<podio::Writer>(MakeWriter(output_file));
   } catch (const std::exception& e) {
     throw std::runtime_error(
         std::format("Failed to create writer for file '{}' with backend '{}': {}", output_file,

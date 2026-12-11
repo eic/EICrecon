@@ -19,6 +19,20 @@ eicrecon infile.root -Ppodio:output_file=outfile.root
 ~~~
 _n.b. if you set the output file name to "1" it will use the name "podio_output.root"_
 
+### Output compression
+For the _root_ (TTree) and _rntuple_ output backends, the compression algorithm
+and level can be selected (requires podio >= 1.10):
+
+~~~
+eicrecon infile.root -Ppodio:output_file=outfile.root \
+  -Ppodio:output_compression_algorithm=zstd -Ppodio:output_compression_level=7
+~~~
+
+Supported algorithms are _zlib_, _lzma_, _lz4_, _zstd_ and _none_. If the level
+is not given, the ROOT default for the chosen algorithm is used (zlib: 1,
+lzma: 7, lz4: 4, zstd: 5). If no algorithm is given, the podio writer default
+is kept.
+
 ### Finding available collections
 For _eicrecon_, there are direct command line options to list all available
 object types/names which includes those in the input file. The podio plugin
