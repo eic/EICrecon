@@ -39,6 +39,7 @@ add_executable(
   reco_ChargedLambdaReconstruction.cc
   reco_ClustersToParticles.cc
   reco_InclusiveKinematicsTruth.cc
+  reco_ScatteredElectronsTruth.cc
   calorimetry_CalorimeterCALOROCRecoLRMerger.cc)
 
 # Add Acts version definitions to test executable
