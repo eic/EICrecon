@@ -7,14 +7,18 @@
 #include <DDRec/CellIDPositionConverter.h>
 #include <DDSegmentation/BitFieldCoder.h>
 #include <Evaluator/DD4hepUnits.h>
+#include <Math/GenVector/Cartesian3D.h>
+#include <Math/GenVector/DisplacementVector3D.h>
 #include <algorithms/geo.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <edm4eic/RawTrackerHitCollection.h>
 #include <edm4eic/TrackerHitCollection.h>
 #include <edm4eic/unit_system.h>
-#include <gsl/pointers>
+#include <edm4hep/Vector3f.h>
 #include <cmath>
+#include <gsl/pointers>
+#include <string>
 
 #include "algorithms/reco/LGADHitCalibration.h"
 #include "algorithms/reco/LGADHitCalibrationConfig.h"
@@ -27,8 +31,8 @@ namespace {
 // Reuse the mock MPGD geometry (see tracking_TrackerHitReconstruction.cc):
 // system=3 matches addPhysVolID("system", 3); strip=1 is the p-strip sensor with a 10 mm pitch.
 dd4hep::DDSegmentation::CellID makeCellID(int x, int y) {
-  auto id_desc = algorithms::GeoSvc::instance().detector()->readout("MockMPGDHits").idSpec();
-  auto encoder = id_desc.decoder();
+  auto id_desc  = algorithms::GeoSvc::instance().detector()->readout("MockMPGDHits").idSpec();
+  auto* encoder = id_desc.decoder();
   dd4hep::DDSegmentation::CellID cid = 0;
   encoder->set(cid, "system", 3);
   encoder->set(cid, "layer", 0);

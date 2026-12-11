@@ -15,6 +15,7 @@
 #include <cmath>
 #include <exception>
 #include <gsl/pointers>
+#include <tuple>
 #include <vector>
 
 #include "algorithms/reco/LGADHitCalibrationConfig.h"
