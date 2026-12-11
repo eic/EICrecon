@@ -22,12 +22,11 @@
 #include "factories/digi/CFDROCDigitization_factory.h"
 #include "factories/digi/PulseCombiner_factory.h"
 #include "factories/digi/PulseGeneration_factory.h"
+#include "factories/digi/PulseNoise_factory.h"
 #include "factories/digi/SiliconChargeSharing_factory.h"
 #include "factories/digi/SiliconPulseDiscretization_factory.h"
-#include "factories/digi/SiliconTrackerDigi_factory.h"
 #include "factories/reco/LGADHitCalibration_factory.h"
 #include "factories/tracking/LGADHitClustering_factory.h"
-#include "factories/tracking/TrackerHitReconstruction_factory.h"
 
 extern "C" {
 void InitPlugin(JApplication* app) {
@@ -47,8 +46,8 @@ void InitPlugin(JApplication* app) {
   // Currently it's just a simple weighted average
   // More sophisticated algorithm TBD
   app->Add(new JOmniFactoryGeneratorT<LGADHitClustering_factory>(
-      "TOFBarrelClusterHits", {"TOFBarrelSharedRecHits"}, // Input data collection tags
-      {"TOFBarrelClusterHits"},                           // Output data tag
+      "TOFBarrelClusterHits", {"TOFBarrelCalibratedHits"}, // Input data collection tags
+      {"TOFBarrelClusterHits"},                            // Output data tag
       {
           .readout = "TOFBarrelHits",
           .useAve  = true,
@@ -63,29 +62,6 @@ void InitPlugin(JApplication* app) {
           .sigma_sharingy = 0.5,
           .min_edep       = 6.0 * edm4eic::unit::keV,
           .readout        = "TOFBarrelHits",
-      },
-      app));
-
-  // Hit time resolution, shared by the digitization smearing and TrackerHit::timeError
-  const double timeResolution = 25 * edm4eic::unit::ps;
-
-  // temporary steps to bypass pulse digitization and jump right from ChargeSharing to clusters
-  // Avoid efficiency loss until we can simulate hardware accurately
-  app->Add(new JOmniFactoryGeneratorT<SiliconTrackerDigi_factory>(
-      "TOFBarrelSharedRawHits", {"EventHeader", "TOFBarrelSharedHits"},
-      {"TOFBarrelSharedRawHits", "TOFBarrelSharedRawHitLinks", "TOFBarrelSharedRawHitAssociations"},
-      {
-          .threshold      = 0.0,
-          .timeResolution = timeResolution,
-      },
-      app));
-
-  // Convert raw digitized hits into hits with geometry info (ready for tracking)
-  app->Add(new JOmniFactoryGeneratorT<TrackerHitReconstruction_factory>(
-      "TOFBarrelSharedRecHits", {"TOFBarrelSharedRawHits"}, // Input data collection tags
-      {"TOFBarrelSharedRecHits"},                           // Output data tag
-      {
-          .timeResolution = timeResolution,
       },
       app));
 
@@ -118,9 +94,24 @@ void InitPlugin(JApplication* app) {
       },
       app));
 
+  // Electronics noise on the pulse samples (amplitudes are in ADC counts, see gain above).
+  // Disabled by default (scale 0) because CFDROCDigitization mis-times pulses under noise;
+  // enable at run time with -PBTOF:TOFBarrelPulseNoise:scale=<ADC counts>
+  app->Add(new JOmniFactoryGeneratorT<PulseNoise_factory>(
+      "TOFBarrelPulseNoise", {"EventHeader", "TOFBarrelCombinedPulses"},
+      {"TOFBarrelCombinedPulsesWithNoise"},
+      {
+          .poles    = 5,
+          .variance = 1.0,
+          .alpha    = 0.5,
+          .scale    = 0,
+      },
+      app));
+
   double risetime = 0.45 * edm4eic::unit::ns;
   app->Add(new JOmniFactoryGeneratorT<SiliconPulseDiscretization_factory>(
-      "TOFBarrelPulses", {"TOFBarrelCombinedPulses"}, {"TOFBarrelPulses", "TOFBarrelPulseTruth"},
+      "TOFBarrelPulses", {"TOFBarrelCombinedPulsesWithNoise"},
+      {"TOFBarrelPulses", "TOFBarrelPulseTruth"},
       {
           .EICROC_period = 25 * edm4eic::unit::ns,
           .local_period  = 25 * edm4eic::unit::ns / 1024,
