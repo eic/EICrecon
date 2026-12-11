@@ -46,8 +46,6 @@
 #include <any>
 #include <cmath>
 #include <cstdint>
-#include <functional>
-#include <iterator>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -117,102 +115,8 @@ void TrackPropagation::init() {
   };
   m_target_surfaces.resize(m_cfg.target_surfaces.size());
   std::ranges::transform(m_cfg.target_surfaces, m_target_surfaces.begin(), _toActsSurface);
-  m_filter_surfaces.resize(m_cfg.filter_surfaces.size());
-  std::ranges::transform(m_cfg.filter_surfaces, m_filter_surfaces.begin(), _toActsSurface);
 
   trace("Initialized");
-}
-
-void TrackPropagation::propagateToSurfaceList(const Input& input, const Output& output) const {
-  const auto [tracks, track_states, tracks_acts] = input;
-  auto [track_segments]                          = output;
-
-  // logging
-  trace("Propagate tracks: --------------------");
-  trace("number of tracks: {}", tracks->size());
-
-  // Construct ConstTrackContainer from underlying containers
-  auto trackStateContainer = std::make_shared<Acts::ConstVectorMultiTrajectory>(*track_states);
-  auto trackContainer      = std::make_shared<Acts::ConstVectorTrackContainer>(*tracks_acts);
-  ActsExamples::ConstTrackContainer constTracks(trackContainer, trackStateContainer);
-
-  // loop over input tracks
-  std::size_t i = 0;
-  for (const auto& track : constTracks) {
-
-    // check if this track can be propagated to any filter surface
-    bool track_reaches_filter_surface{false};
-    for (const auto& filter_surface : m_filter_surfaces) {
-      auto point = propagate(edm4eic::Track{}, track, constTracks, filter_surface);
-      if (point) {
-        track_reaches_filter_surface = true;
-        break;
-      }
-    }
-    if (!track_reaches_filter_surface) {
-      ++i;
-      continue;
-    }
-
-    // start a mutable TrackSegment
-    auto track_segment = track_segments->create();
-
-    // corresponding track
-    if (tracks->size() == constTracks.size()) {
-      trace("track segment connected to track {}", i);
-      track_segment.setTrack((*tracks)[i]);
-      ++i;
-    }
-
-    // zero measurements of segment length
-    decltype(edm4eic::TrackSegmentData::length) length            = 0;
-    decltype(edm4eic::TrackSegmentData::lengthError) length_error = 0;
-
-    // loop over projection-target surfaces
-    for (const auto& target_surface : m_target_surfaces) {
-
-      // project the track to this surface
-      auto point = propagate(edm4eic::Track{}, track, constTracks, target_surface);
-      if (!point) {
-        trace("<> Failed to propagate track to this plane");
-        continue;
-      }
-
-      // logging
-      trace("<> track: x=( {:>10.2f} {:>10.2f} {:>10.2f} )", point->position.x, point->position.y,
-            point->position.z);
-      trace("               p=( {:>10.2f} {:>10.2f} {:>10.2f} )", point->momentum.x,
-            point->momentum.y, point->momentum.z);
-
-      // track point cut
-      if (!m_cfg.track_point_cut(*point)) {
-        trace("                 => REJECTED by trackPointCut");
-        if (m_cfg.skip_track_on_track_point_cut_failure) {
-          break;
-        }
-        continue;
-      }
-
-      // update the `TrackSegment` length
-      // FIXME: `length` and `length_error` are currently not used by any callers, and may not be correctly calculated here
-      if (track_segment.points_size() > 0) {
-        auto pos0 = point->position;
-        auto pos1 = std::prev(track_segment.points_end())->position;
-        auto dist = edm4hep::utils::magnitude(pos0 - pos1);
-        length += dist;
-        trace("               dist to previous point: {}", dist);
-      }
-
-      // add the `TrackPoint` to the `TrackSegment`
-      track_segment.addToPoints(*point);
-
-    } // end `targetSurfaces` loop
-
-    // set final length and length error
-    track_segment.setLength(length);
-    track_segment.setLengthError(length_error);
-
-  } // end loop over input tracks
 }
 
 std::unique_ptr<edm4eic::TrackPoint>

@@ -321,28 +321,7 @@ macro(plugin_add_acts _name)
 
 endmacro()
 
-# Adds IRT PID reconstruction package for a plugin
-macro(plugin_add_irt _name)
-
-  if(NOT IRT_FOUND)
-    find_package(IRT ${IRT_VERSION_MIN} REQUIRED)
-  endif()
-
-  # FIXME: IRTConfig.cmake sets INTERFACE_INCLUDE_DIRECTORIES to
-  # <prefix>/include/IRT instead of <prefix>/include, allowing for short-form
-  # #include <CherenkovDetector.h>
-  get_target_property(IRT_INTERFACE_INCLUDE_DIRECTORIES IRT
-                      INTERFACE_INCLUDE_DIRECTORIES)
-  list(TRANSFORM IRT_INTERFACE_INCLUDE_DIRECTORIES REPLACE "/IRT$" "")
-  list(REMOVE_DUPLICATES IRT_INTERFACE_INCLUDE_DIRECTORIES)
-  set_target_properties(IRT PROPERTIES INTERFACE_INCLUDE_DIRECTORIES
-                                       "${IRT_INTERFACE_INCLUDE_DIRECTORIES}")
-
-  plugin_link_libraries(${_name} IRT)
-
-endmacro()
-
-# Adds IRT PID reconstruction package for a plugin
+# Adds IRT2 PID reconstruction package for a plugin
 macro(plugin_add_irt2 _name)
 
   if(NOT IRT2_FOUND)

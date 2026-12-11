@@ -96,18 +96,11 @@ public:
             const ActsExamples::ConstTrackContainer&,
             const std::shared_ptr<const Acts::Surface>& targetSurf) const;
 
-  /** Propagates a collection of tracks to a list of surfaces, and returns the full `TrackSegment`;
-         * @param tracks the input collection of tracks
-         * @return the resulting collection of propagated tracks
-         */
-  void propagateToSurfaceList(const Input& input, const Output& output) const;
-
 private:
   std::shared_ptr<const ActsGeometryProvider> m_geoSvc{
       algorithms::ActsSvc::instance().acts_geometry_provider()};
   const dd4hep::Detector* m_detector{algorithms::GeoSvc::instance().detector()};
 
-  std::vector<std::shared_ptr<Acts::Surface>> m_filter_surfaces;
   std::vector<std::shared_ptr<Acts::Surface>> m_target_surfaces;
 };
 } // namespace eicrecon
