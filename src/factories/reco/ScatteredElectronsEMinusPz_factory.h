@@ -33,6 +33,9 @@ private:
   // Declare parameters
   ParameterRef<float> m_min_e_minus_pz{this, "minEMinusPz", config().minEMinusPz};
   ParameterRef<float> m_max_e_minus_pz{this, "maxEMinusPz", config().maxEMinusPz};
+  ParameterRef<float> m_min_isolation_energy_fraction{this, "minIsolationEnergyFraction",
+                                                      config().minIsolationEnergyFraction};
+  ParameterRef<float> m_isolation_r{this, "isolationR", config().isolationR};
 
   Service<AlgorithmsInit_service> m_algorithmsInit{this};
 
