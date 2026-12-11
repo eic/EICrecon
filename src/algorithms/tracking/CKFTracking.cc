@@ -130,13 +130,8 @@ private:
   template <std::size_t N>
   static void calibrateImpl(const edm4eic::Measurement2D& meas2D,
                             Acts::VectorMultiTrajectory::TrackStateProxy& trackState) {
-#if Acts_VERSION_MAJOR > 45 || (Acts_VERSION_MAJOR == 45 && Acts_VERSION_MINOR >= 2)
     Acts::Vector<N> loc       = Acts::Vector<N>::Zero();
     Acts::SquareMatrix<N> cov = Acts::SquareMatrix<N>::Zero();
-#else
-    Acts::ActsVector<N> loc       = Acts::ActsVector<N>::Zero();
-    Acts::ActsSquareMatrix<N> cov = Acts::ActsSquareMatrix<N>::Zero();
-#endif
     // Bound parameters that make up the calibrated measurement, in storage order
     constexpr auto indices = []() {
       std::array<uint8_t, N> idx{static_cast<uint8_t>(Acts::eBoundLoc0),
@@ -212,12 +207,7 @@ public:
       : m_cfg(cfg), m_log(std::move(log)) {}
 
   Result operator()(const TrackProxy& track, const TrackStateProxy& trackState) const {
-#if Acts_VERSION_MAJOR >= 45
     if (!trackState.typeFlags().hasMeasurement() || !trackState.hasFiltered()) {
-#else
-    if (!trackState.typeFlags().test(Acts::TrackStateFlag::MeasurementFlag) ||
-        !trackState.hasFiltered()) {
-#endif
       return Result::Continue;
     }
 
@@ -298,20 +288,29 @@ void CKFTracking::init() {
   }
 
   const auto to_acts_cuts = [](const MeasurementSelectorCuts& cuts) {
+#if !(Acts_VERSION_MAJOR > 48 || (Acts_VERSION_MAJOR == 48 && Acts_VERSION_MINOR >= 5))
+    if (cuts.chi2CutPerDimension) {
+      throw std::runtime_error("CKF chi2CutPerDimension requires Acts >= 48.5");
+    }
+#endif
     return Acts::MeasurementSelectorCuts{
         .etaBins               = cuts.etaBins,
         .chi2CutOff            = cuts.chi2CutOff,
         .numMeasurementsCutOff = {cuts.numMeasurementsCutOff.begin(),
-                                  cuts.numMeasurementsCutOff.end()}};
+                                  cuts.numMeasurementsCutOff.end()},
+#if Acts_VERSION_MAJOR > 48 || (Acts_VERSION_MAJOR == 48 && Acts_VERSION_MINOR >= 5)
+        .chi2CutPerDimension = cuts.chi2CutPerDimension,
+#endif
+    };
   };
   std::vector<Acts::MeasurementSelector::Config::InputElement> selector_cuts;
   selector_cuts.emplace_back(Acts::GeometryIdentifier(), to_acts_cuts(m_cfg.defaultCuts));
   for (const auto& [layer_id, i] : layer_cuts_index) {
     const auto& cuts = surface_cuts[i]->cuts;
     debug("CKF cuts for volume {} layer {} ({}): etaBins=[{}], chi2CutOff=[{}], "
-          "numMeasurementsCutOff=[{}]",
+          "chi2CutPerDimension={}, numMeasurementsCutOff=[{}]",
           layer_id.volume(), layer_id.layer(), surface_cuts[i]->detector,
-          fmt::join(cuts.etaBins, ","), fmt::join(cuts.chi2CutOff, ","),
+          fmt::join(cuts.etaBins, ","), fmt::join(cuts.chi2CutOff, ","), cuts.chi2CutPerDimension,
           fmt::join(cuts.numMeasurementsCutOff, ","));
     selector_cuts.emplace_back(layer_id, to_acts_cuts(cuts));
   }
@@ -378,11 +377,7 @@ void CKFTracking::process(const Input& input, const Output& output) const {
     params(Acts::eBoundQOverP) = track_parameter.getQOverP() / Acts::UnitConstants::GeV;
     params(Acts::eBoundTime)   = track_parameter.getTime() * Acts::UnitConstants::ns;
 
-#if Acts_VERSION_MAJOR > 45 || (Acts_VERSION_MAJOR == 45 && Acts_VERSION_MINOR >= 1)
     Acts::BoundMatrix cov = Acts::BoundMatrix::Zero();
-#else
-    Acts::BoundSquareMatrix cov = Acts::BoundSquareMatrix::Zero();
-#endif
     for (std::size_t i = 0; const auto& [a, x] : edm4eic_indexed_units) {
       for (std::size_t j = 0; const auto& [b, y] : edm4eic_indexed_units) {
         cov(a, b) = track_parameter.getCovariance()(i, j) * x * y;
