@@ -32,7 +32,7 @@ void TrackParamTruthInit::process(const Input& input, const Output& output) cons
   auto [track_seeds, track_parameters] = output;
 
   // local random generator
-  auto seed = m_uid.getUniqueID(*headers, "TrackParamTruthInit");
+  auto seed = m_uid.getUniqueID(*headers, name());
   std::default_random_engine generator(seed);
   std::normal_distribution<double> gaussian;
 
