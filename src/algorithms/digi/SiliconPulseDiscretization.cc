@@ -7,6 +7,8 @@
 #include <DDRec/CellIDPositionConverter.h>
 #include <podio/RelationRange.h>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <iterator>
 #include <tuple>
 #include <unordered_map>
@@ -53,8 +55,8 @@ void SiliconPulseDiscretization::process(const SiliconPulseDiscretization::Input
   // overlap in time add up.
   struct PulseGraph {
     TGraph graph;
-    double tMin;
-    double tMax;
+    double tMin{};
+    double tMax{};
   };
   std::unordered_map<dd4hep::rec::CellID,
                      std::pair<std::vector<PulseGraph>, std::unordered_set<int>>>
@@ -62,29 +64,30 @@ void SiliconPulseDiscretization::process(const SiliconPulseDiscretization::Input
 
   for (const auto& pulse : *inPulses) {
 
-    auto cellID   = pulse.getCellID();
-    auto time     = pulse.getTime();
-    auto interval = pulse.getInterval();
-    auto nSamples = pulse.getAmplitude().size();
+    auto cellID                = pulse.getCellID();
+    auto time                  = pulse.getTime();
+    auto interval              = pulse.getInterval();
+    const auto amplitudes      = pulse.getAmplitude();
+    const std::size_t nSamples = amplitudes.size();
     if (nSamples == 0) {
       continue;
     }
 
     auto& [graphs, activeCycles] = graphsAndCycle4Cells[cellID];
     auto& graph                  = graphs.emplace_back().graph;
-    for (unsigned int i = 0; i < nSamples; i++) {
+    for (std::size_t i = 0; i < nSamples; i++) {
       // global time of this sample; the output is sampled in the same frame
       auto currTime = time + i * interval + m_cfg.global_offset;
       // current EICROC cycle
-      int EICROCCycle = std::floor(currTime / m_cfg.EICROC_period);
+      const int EICROCCycle = static_cast<int>(std::floor(currTime / m_cfg.EICROC_period));
       activeCycles.insert(EICROCCycle);
-      graph.SetPoint(graph.GetN(), currTime, pulse.getAmplitude()[i]);
+      graph.SetPoint(graph.GetN(), currTime, amplitudes[i]);
     }
     // sort data points to avoid TGraph::Eval giving nan due to non-monotonic data
     graph.Sort();
     graph.SetBit(TGraph::kIsSortedX);
-    graphs.back().tMin = graph.GetX()[0];
-    graphs.back().tMax = graph.GetX()[graph.GetN() - 1];
+    graphs.back().tMin = graph.GetPointX(0);
+    graphs.back().tMax = graph.GetPointX(graph.GetN() - 1);
   }
 
   // sum all digitized pulses
@@ -93,7 +96,7 @@ void SiliconPulseDiscretization::process(const SiliconPulseDiscretization::Input
     const auto& activeCycle = graphsAndCycle.second;
 
     for (int curriEICRocCycle : activeCycle) {
-      // time beings at an EICROC cycle
+      // time begins at an EICROC cycle
       double startTime = curriEICRocCycle * m_cfg.EICROC_period;
 
       auto outPulse = outPulses->create();
@@ -109,7 +112,7 @@ void SiliconPulseDiscretization::process(const SiliconPulseDiscretization::Input
         for (const auto& pg : graphs) {
           height += this->_interpolateOrZero(pg.graph, currTime, pg.tMin, pg.tMax);
         }
-        outPulse.addToAdcCounts(height);
+        outPulse.addToAdcCounts(static_cast<std::int32_t>(height));
       }
     }
   }
