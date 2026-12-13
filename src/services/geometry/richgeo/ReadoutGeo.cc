@@ -85,7 +85,8 @@ richgeo::ReadoutGeo::ReadoutGeo(std::string detName_, std::string readoutClass_,
                           const std::function<double()>& uniform01) {
       m_log->trace("call RngReadoutPixels for systemID = {} = {}", m_systemID, m_detName);
 
-      int k = p * m_num_sec * m_num_pdus * m_num_sipms_per_pdu * m_num_px * m_num_px;
+      const int k =
+          static_cast<int>(p * m_num_sec * m_num_pdus * m_num_sipms_per_pdu * m_num_px * m_num_px);
 
       for (int i = 0; i < k; i++) {
         int isec  = static_cast<int>(uniform01() * m_num_sec);
