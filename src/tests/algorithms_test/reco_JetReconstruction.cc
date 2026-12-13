@@ -13,6 +13,7 @@
 #include <fastjet/JetDefinition.hh>
 #include <fastjet/PseudoJet.hh>
 #include <fastjet/contrib/Centauro.hh>
+#include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
 #include <cstddef>
 #include <numbers>
