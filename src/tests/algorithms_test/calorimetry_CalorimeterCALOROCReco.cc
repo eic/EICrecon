@@ -121,9 +121,9 @@ static eicrecon::CalorimeterCALOROCRecoConfig make_cfg(const std::string& lut_pa
 }
 
 // ── TOA formula (for expected-value computation in tests) ──────────────────────
-// toa = samplePhase*(25/1042) + (timeStamp + idx_toa)*25 - timeOfArrival*(25/1024)
+// toa = samplePhase*(25/1024) + (timeStamp + idx_toa)*25 - timeOfArrival*(25/1024)
 static double expected_toa(int samplePhase, int timeStamp, int idx_toa, uint16_t toa_val) {
-  return samplePhase * (25.0 / 1042.0) + (timeStamp + idx_toa) * 25.0 - toa_val * (25.0 / 1024.0);
+  return samplePhase * (25.0 / 1024.0) + (timeStamp + idx_toa) * 25.0 - toa_val * (25.0 / 1024.0);
 }
 
 static uint64_t make_cell_id() {
