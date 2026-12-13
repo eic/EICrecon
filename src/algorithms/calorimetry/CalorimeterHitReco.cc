@@ -27,6 +27,7 @@
 #include <fmt/ranges.h>
 #include <algorithm>
 #include <cctype>
+#include <exception>
 #include <iterator>
 #include <sstream>
 #include <string>
@@ -193,6 +194,12 @@ void CalorimeterHitReco::process(const CalorimeterHitReco::Input& input,
     trace("cellID {}, \t energy: {},  TDC: {}, time: {}, sampFrac: {}", cellID, energy,
           rh.getTimeStamp(), time, sampFrac_value);
 
+    // cellIDs that failed to decode before: skip without asking dd4hep again (it prints on
+    // every failure)
+    if (m_bad_cellIDs.contains(cellID)) {
+      continue;
+    }
+
     dd4hep::DetElement local;
     dd4hep::Position gpos;
     try {
@@ -227,13 +234,15 @@ void CalorimeterHitReco::process(const CalorimeterHitReco::Input& input,
       } else {
         local = m_local;
       }
-    } catch (...) {
+    } catch (const std::exception& e) {
       // For some detectors the cellID in the raw hits may be broken; dd4hep then prints its own
       // message and throws. Skip only this hit, so that the output for an event does not depend
       // on how many earlier events this instance (one per event slot) has processed.
       // The counter only rate-limits the messages.
+      m_bad_cellIDs.insert(cellID);
       if (++NcellIDerrors <= MaxCellIDerrors) {
-        warning("Skipping hit with unknown cellID {:#x} (local_mask={:#x})", cellID, local_mask);
+        warning("Skipping hit with unknown cellID {:#x} (local_mask={:#x}): {}", cellID, local_mask,
+                e.what());
         if (NcellIDerrors == MaxCellIDerrors) {
           warning("Reached {} unknown-cellID errors; further ones are skipped silently",
                   MaxCellIDerrors);

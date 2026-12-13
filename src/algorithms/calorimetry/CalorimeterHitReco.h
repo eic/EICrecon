@@ -19,10 +19,12 @@
 #include <edm4hep/RawCalorimeterHitCollection.h>
 #include <stdint.h>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <gsl/pointers>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 
 #include "CalorimeterHitRecoConfig.h"
 #include "algorithms/interfaces/WithPodConfig.h"
@@ -58,6 +60,8 @@ private:
 
   mutable uint32_t NcellIDerrors = 0;
   uint32_t MaxCellIDerrors       = 100;
+  // cellIDs that failed to decode; skipped without calling dd4hep again
+  mutable std::unordered_set<std::uint64_t> m_bad_cellIDs;
 
   std::size_t sector_idx{0}, layer_idx{0};
 
