@@ -260,11 +260,12 @@ void eicrecon::PolynomialMatrixReconstruction::process(
           extracted_xL_value);
 
     // TGraph2D::Interpolate returns 0 outside the convex hull of the lookup table, i.e. for
-    // tracks outside the table's (x_rp, theta_x_rp) acceptance. Skip such tracks rather than
-    // aborting the job on a valid event.
+    // tracks outside the table's (x_rp, theta_x_rp) acceptance (x_L = 0 is not a physical
+    // value for a forward proton). This algorithm reconstructs at most one track per event
+    // (one hit pair), so leave the event without a track rather than aborting the job.
     if (extracted_xL_value == 0) {
-      debug("x_rp = {}, theta_x_rp = {} outside the x_L lookup table; skipping track", Xrp[0],
-            Xrp[1]);
+      debug("x_rp = {}, theta_x_rp = {} outside the x_L lookup table; no track in this event",
+            Xrp[0], Xrp[1]);
       return;
     }
 
