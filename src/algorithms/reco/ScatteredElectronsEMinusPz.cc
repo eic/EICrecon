@@ -174,7 +174,8 @@ void ScatteredElectronsEMinusPz::process(const ScatteredElectronsEMinusPz::Input
 
     // Store the result of this calculation
     if (!std::isfinite(EPz)) {
-      debug("Skipping electron candidate with non-finite E-Pz");
+      debug("Skipping electron candidate (index {}) with non-finite E-Pz = {}",
+            e.getObjectID().index, EPz);
       continue;
     }
     scatteredElectrons.emplace_back(EPz, e);
