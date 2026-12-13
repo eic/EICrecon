@@ -69,10 +69,11 @@ public:
     if (GetPluginName() == "DRICH" || GetPluginName() == "PFRICH") {
       m_RichGeoSvc().GetReadoutGeo(config().detectorName, config().readoutClass);
       m_algo->SetVisitRngCellIDs(
-          [this](std::function<void(PhotoMultiplierHitDigi::CellIDType)> lambda, float p) {
+          [this](std::function<void(PhotoMultiplierHitDigi::CellIDType)> lambda, float p,
+                 const std::function<double()>& uniform01) {
             m_RichGeoSvc()
                 .GetReadoutGeo(config().detectorName, config().readoutClass)
-                ->VisitAllRngPixels(lambda, p);
+                ->VisitAllRngPixels(lambda, p, uniform01);
           });
       m_algo->SetPixelGapMask(
           [this](PhotoMultiplierHitDigi::CellIDType cellID, dd4hep::Position pos) {

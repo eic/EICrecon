@@ -35,14 +35,12 @@ richgeo::ReadoutGeo::ReadoutGeo(std::string detName_, std::string readoutClass_,
     , m_detRich(m_det->detector(m_detName))
     , m_readoutCoder(m_det->readout(m_readoutClass).idSpec().decoder())
     , m_systemID(m_detRich.id()) {
-  // random number generators
-  m_random.SetSeed(1); // default seed
-
   // default (empty) cellID looper
   m_loopCellIDs = [](std::function<void(CellIDType)> /* lambda */) { return; };
 
   // default (empty) cellID rng generator
-  m_rngCellIDs = [](std::function<void(CellIDType)> /* lambda */, float /* p */) { return; };
+  m_rngCellIDs = [](std::function<void(CellIDType)> /* lambda */, float /* p */,
+                    const std::function<double()>& /* uniform01 */) { return; };
 
   // dRICH readout --------------------------------------------------------------------
   if (m_detName == "DRICH") {
@@ -83,17 +81,18 @@ richgeo::ReadoutGeo::ReadoutGeo(std::string detName_, std::string readoutClass_,
     }; // end definition of m_loopCellIDs
 
     // define k random cell IDs generator
-    m_rngCellIDs = [this](std::function<void(CellIDType)> lambda, float p) {
+    m_rngCellIDs = [this](std::function<void(CellIDType)> lambda, float p,
+                          const std::function<double()>& uniform01) {
       m_log->trace("call RngReadoutPixels for systemID = {} = {}", m_systemID, m_detName);
 
       int k = p * m_num_sec * m_num_pdus * m_num_sipms_per_pdu * m_num_px * m_num_px;
 
       for (int i = 0; i < k; i++) {
-        int isec  = m_random.Uniform(0., m_num_sec);
-        int ipdu  = m_random.Uniform(0., m_num_pdus);
-        int isipm = m_random.Uniform(0., m_num_sipms_per_pdu);
-        int x     = m_random.Uniform(0., m_num_px);
-        int y     = m_random.Uniform(0., m_num_px);
+        int isec  = static_cast<int>(uniform01() * m_num_sec);
+        int ipdu  = static_cast<int>(uniform01() * m_num_pdus);
+        int isipm = static_cast<int>(uniform01() * m_num_sipms_per_pdu);
+        int x     = static_cast<int>(uniform01() * m_num_px);
+        int y     = static_cast<int>(uniform01() * m_num_px);
 
         auto cellID = cellIDEncoding(isec, ipdu, isipm, x, y);
 
