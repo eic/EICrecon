@@ -28,8 +28,8 @@ void FarDetectorTransportationPostML::process(
     const FarDetectorTransportationPostML::Input& input,
     const FarDetectorTransportationPostML::Output& output) const {
 
-  const auto [prediction_tensors, track_associations, beamElectrons] = input;
-  auto [out_particles, out_links, out_associations]                  = output;
+  const auto [prediction_tensors, tracks, track_associations, beamElectrons] = input;
+  auto [out_particles, out_links, out_associations]                          = output;
 
   //Set beam energy from first MCBeamElectron, using std::call_once
   if (beamElectrons != nullptr) {
@@ -83,10 +83,23 @@ void FarDetectorTransportationPostML::process(
     throw std::runtime_error("The size of prediction_tensor_data is not a multiple of 3.");
   }
 
+  // Prediction row i belongs to input track i (FarDetectorTransportationPreML fills the feature
+  // tensor in track order). A track has zero or more associations, so they are matched to the
+  // track by getRec(), not by position in the association collection.
+  const auto n_predictions = static_cast<std::size_t>(prediction_tensor.getShape(0));
+  const bool do_assoc      = tracks != nullptr && track_associations != nullptr;
+  if (do_assoc && tracks->size() != n_predictions) {
+    error("Expected one prediction per track, got {} predictions for {} tracks", n_predictions,
+          tracks->size());
+    throw std::runtime_error(
+        std::format("Expected one prediction per track, got {} predictions for {} tracks",
+                    n_predictions, tracks->size()));
+  }
+
   edm4eic::MutableReconstructedParticle particle;
 
   // Iterate over the prediction_tensor_data in steps of three
-  for (std::size_t i = 0; i < static_cast<std::size_t>(prediction_tensor.getShape(0)); i++) {
+  for (std::size_t i = 0; i < n_predictions; i++) {
 
     std::size_t base_index = i * 3;
 
@@ -111,22 +124,24 @@ void FarDetectorTransportationPostML::process(
     particle.setMass(m_mass);
     particle.setPDG(m_cfg.pdg_value);
 
-    //Check if both association collections are set and copy the MCParticle association
-    if ((track_associations != nullptr) && (track_associations->size() > i)) {
-      // Copy the association from the input to the output
-      auto association = track_associations->at(i);
-      auto out_link    = out_links->create();
-      out_link.setFrom(particle);
-      out_link.setTo(association.getSim());
-      out_link.setWeight(association.getWeight());
-      auto out_association = out_associations->create();
-      out_association.setSim(association.getSim());
-      out_association.setRec(particle);
-      out_association.setWeight(association.getWeight());
+    // Copy the MCParticle associations of the track this prediction was made from
+    if (do_assoc) {
+      const auto track = (*tracks)[i];
+      for (const auto& association : *track_associations) {
+        if (association.getRec() != track) {
+          continue;
+        }
+        auto out_link = out_links->create();
+        out_link.setFrom(particle);
+        out_link.setTo(association.getSim());
+        out_link.setWeight(association.getWeight());
+        auto out_association = out_associations->create();
+        out_association.setSim(association.getSim());
+        out_association.setRec(particle);
+        out_association.setWeight(association.getWeight());
+      }
     }
   }
-
-  // TODO: Implement the association of the reconstructed particles with the tracks
 }
 
 } // namespace eicrecon
