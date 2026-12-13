@@ -68,12 +68,14 @@ Log_service::Log_service(JApplication* app) : m_application(app), m_log_level_st
 
   auto formatter = std::make_unique<spdlog::pattern_formatter>();
 #if SPDLOG_VERSION >= 11400 && (!defined(SPDLOG_NO_TLS) || !SPDLOG_NO_TLS)
-  formatter->add_flag<mdc_formatter_flag>('&').set_pattern("[%&] [%n] [%^%l%$] %v");
+  m_log_format_str = "[%&] [%n] [%^%l%$] %v";
+  formatter->add_flag<mdc_formatter_flag>('&');
 #else
-  formatter->set_pattern("[%n] [%^%l%$] %v");
+  m_log_format_str = "[%n] [%^%l%$] %v";
 #endif
-  m_application->SetDefaultParameter("eicrecon:LogFormat", m_log_level_str,
+  m_application->SetDefaultParameter("eicrecon:LogFormat", m_log_format_str,
                                      "spdlog pattern string");
+  formatter->set_pattern(m_log_format_str);
   spdlog::set_formatter(std::move(formatter));
 }
 

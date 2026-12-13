@@ -289,9 +289,12 @@ JApplication* CreateJApplication(UserOptions& options) {
   }
 
   // If the user hasn't specified a timeout (on cmd line or in config file), set the timeout to
-  // something reasonably high
+  // something reasonably high. Check each parameter separately so that setting only one of them
+  // does not reset the other.
   if (para_mgr->FindParameter("jana:timeout") == nullptr) {
-    para_mgr->SetParameter("jana:timeout", 180);        // seconds
+    para_mgr->SetParameter("jana:timeout", 180); // seconds
+  }
+  if (para_mgr->FindParameter("jana:warmup_timeout") == nullptr) {
     para_mgr->SetParameter("jana:warmup_timeout", 180); // seconds
   }
 
