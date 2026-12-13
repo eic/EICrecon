@@ -11,27 +11,27 @@ using eicrecon::SiliconChargeSharing;
 TEST_CASE("SiliconChargeSharing::integralGaus integrates a normal distribution",
           "[SiliconChargeSharing]") {
   // Standard normal coverage: +-1 sigma, +-2 sigma, +-3 sigma
-  REQUIRE(SiliconChargeSharing::integralGaus(0.f, 1.f, -1.f, 1.f) ==
+  REQUIRE(SiliconChargeSharing::integralGaus(0.F, 1.F, -1.F, 1.F) ==
           Catch::Approx(0.682689).epsilon(1e-5));
-  REQUIRE(SiliconChargeSharing::integralGaus(0.f, 1.f, -2.f, 2.f) ==
+  REQUIRE(SiliconChargeSharing::integralGaus(0.F, 1.F, -2.F, 2.F) ==
           Catch::Approx(0.954500).epsilon(1e-5));
-  REQUIRE(SiliconChargeSharing::integralGaus(0.f, 1.f, -3.f, 3.f) ==
+  REQUIRE(SiliconChargeSharing::integralGaus(0.F, 1.F, -3.F, 3.F) ==
           Catch::Approx(0.997300).epsilon(1e-5));
 
   // Half of the distribution on either side of the mean
-  REQUIRE(SiliconChargeSharing::integralGaus(0.f, 1.f, 0.f, 100.f) == Catch::Approx(0.5));
-  REQUIRE(SiliconChargeSharing::integralGaus(0.f, 1.f, -100.f, 0.f) == Catch::Approx(0.5));
+  REQUIRE(SiliconChargeSharing::integralGaus(0.F, 1.F, 0.F, 100.F) == Catch::Approx(0.5));
+  REQUIRE(SiliconChargeSharing::integralGaus(0.F, 1.F, -100.F, 0.F) == Catch::Approx(0.5));
 
   // Scale and shift invariance: the result depends only on (lim - mean) / sd
-  REQUIRE(SiliconChargeSharing::integralGaus(5.f, 2.f, 3.f, 7.f) ==
-          Catch::Approx(SiliconChargeSharing::integralGaus(0.f, 1.f, -1.f, 1.f)));
+  REQUIRE(SiliconChargeSharing::integralGaus(5.F, 2.F, 3.F, 7.F) ==
+          Catch::Approx(SiliconChargeSharing::integralGaus(0.F, 1.F, -1.F, 1.F)));
 
   // Adjacent intervals add up and the whole line integrates to one
-  const float left  = SiliconChargeSharing::integralGaus(0.3f, 0.5f, -10.f, 0.f);
-  const float right = SiliconChargeSharing::integralGaus(0.3f, 0.5f, 0.f, 10.f);
+  const float left  = SiliconChargeSharing::integralGaus(0.3F, 0.5F, -10.F, 0.F);
+  const float right = SiliconChargeSharing::integralGaus(0.3F, 0.5F, 0.F, 10.F);
   REQUIRE(left + right == Catch::Approx(1.0));
 
   // sd = 0 is a step function
-  REQUIRE(SiliconChargeSharing::integralGaus(0.f, 0.f, -1.f, 1.f) == Catch::Approx(1.0));
-  REQUIRE(SiliconChargeSharing::integralGaus(2.f, 0.f, -1.f, 1.f) == Catch::Approx(0.0));
+  REQUIRE(SiliconChargeSharing::integralGaus(0.F, 0.F, -1.F, 1.F) == Catch::Approx(1.0));
+  REQUIRE(SiliconChargeSharing::integralGaus(2.F, 0.F, -1.F, 1.F) == Catch::Approx(0.0));
 }
