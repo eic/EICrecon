@@ -344,7 +344,7 @@ void MPGDTrackerDigi::process(const MPGDTrackerDigi::Input& input,
               vIDs, surfPos[0] / cm, surfPos[1] / cm, (pn != 0) ? 'n' : 'p');
       }
       // ***** DEBUGGING INFO
-      if (level() >= algorithms::LogLevel::kDebug) {
+      if (level() <= algorithms::LogLevel::kDebug) {
         std::string sCellID = (pn != 0) ? "cellIDn" : "cellIDp";
         if (pn == 0) {
           debug("  =>=>");
@@ -790,7 +790,7 @@ bool MPGDTrackerDigi::cCoalesceExtend(const Input& input, int& idx,
   }
   cIDs.push_back(sim_hit.getCellID());
   std::vector<int> subHitList;
-  if (level() >= algorithms::LogLevel::kDebug) {
+  if (level() <= algorithms::LogLevel::kDebug) {
     subHitList.push_back(idx);
   }
   // Continuations?
@@ -872,7 +872,7 @@ bool MPGDTrackerDigi::cCoalesceExtend(const Input& input, int& idx,
       }
       // ***** BOOK-KEEPING
       cIDs.push_back(sim_hjt.getCellID());
-      if (level() >= algorithms::LogLevel::kDebug) {
+      if (level() <= algorithms::LogLevel::kDebug) {
         subHitList.push_back(jdx);
       }
       // ***** CONTINUATION?
@@ -915,8 +915,10 @@ bool MPGDTrackerDigi::cCoalesceExtend(const Input& input, int& idx,
     DoF2 += d * d;
   }
   // Update time by ToF from original subHit to extended/COALESCED.
-  time += ((dir > 0) ? 1 : ((dir < 0) ? -1 : 0)) * sqrt(DoF2) / dd4hep::c_light;
-  if (level() >= algorithms::LogLevel::kDebug) {
+  // (positions are in DD4hep units, so the ToF is in DD4hep time units: convert to EDM ns)
+  time += ((dir > 0) ? 1 : ((dir < 0) ? -1 : 0)) * sqrt(DoF2) / dd4hep::c_light / dd4hep::ns *
+          edm4eic::unit::ns;
+  if (level() <= algorithms::LogLevel::kDebug) {
     debug("--------------------");
     printSubHitList(input, subHitList);
     debug("  =");
@@ -971,7 +973,7 @@ bool MPGDTrackerDigi::bCoalesceExtend(const Input& input, int& idx,
   }
   cIDs.push_back(sim_hit.getCellID());
   std::vector<int> subHitList;
-  if (level() >= algorithms::LogLevel::kDebug) {
+  if (level() <= algorithms::LogLevel::kDebug) {
     subHitList.push_back(idx);
   }
   // Continuations?
@@ -1042,7 +1044,7 @@ bool MPGDTrackerDigi::bCoalesceExtend(const Input& input, int& idx,
       }
       // ***** BOOK-KEEPING
       cIDs.push_back(sim_hjt.getCellID());
-      if (level() >= algorithms::LogLevel::kDebug) {
+      if (level() <= algorithms::LogLevel::kDebug) {
         subHitList.push_back(jdx);
       }
       // ***** CONTINUATION?
@@ -1082,8 +1084,10 @@ bool MPGDTrackerDigi::bCoalesceExtend(const Input& input, int& idx,
     DoF2 += d * d;
   }
   // Update time by ToF from original subHit to extended/COALESCED.
-  time += ((dir > 0) ? 1 : ((dir < 0) ? -1 : 0)) * sqrt(DoF2) / dd4hep::c_light;
-  if (level() >= algorithms::LogLevel::kDebug) {
+  // (positions are in DD4hep units, so the ToF is in DD4hep time units: convert to EDM ns)
+  time += ((dir > 0) ? 1 : ((dir < 0) ? -1 : 0)) * sqrt(DoF2) / dd4hep::c_light / dd4hep::ns *
+          edm4eic::unit::ns;
+  if (level() <= algorithms::LogLevel::kDebug) {
     debug("--------------------");
     printSubHitList(input, subHitList);
     debug("  =");
