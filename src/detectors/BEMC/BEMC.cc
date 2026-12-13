@@ -5,41 +5,48 @@
 #include <JANA/JApplication.h>
 #include <JANA/JApplicationFwd.h>
 #include <JANA/Utils/JTypeInfo.h>
+#include <edm4eic/CalorimeterHitCollection.h>
 #include <edm4eic/unit_system.h>
 #include <edm4hep/SimCalorimeterHit.h>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
 #include <variant>
 #include <vector>
 
+#include "algorithms/calorimetry/CalorimeterCALOROCRecoConfig.h"
+#include "algorithms/calorimetry/CalorimeterCALOROCReadoutConfig.h"
 #include "algorithms/calorimetry/CalorimeterHitDigiConfig.h"
+#include "algorithms/calorimetry/EdepToNpeConversionConfig.h"
 #include "algorithms/calorimetry/ImagingTopoClusterConfig.h"
 #include "algorithms/calorimetry/SimCalorimeterHitProcessorConfig.h"
-#include "algorithms/calorimetry/EdepToNpeConversionConfig.h"
 #include "algorithms/digi/CALOROCDigitizationConfig.h"
 #include "algorithms/digi/PulseCombinerConfig.h"
 #include "algorithms/digi/PulseGenerationConfig.h"
 #include "algorithms/digi/PulseNoiseConfig.h"
-#include "algorithms/calorimetry/CalorimeterCALOROCReadoutConfig.h"
+#include "algorithms/meta/SubDivideFunctors.h"
 #include "extensions/jana/JOmniFactoryGeneratorT.h"
 #include "factories/calorimetry/CalorimeterClusterRecoCoG_factory.h"
 #include "factories/calorimetry/CalorimeterClusterShape_factory.h"
 #include "factories/calorimetry/CalorimeterHitDigi_factory.h"
 #include "factories/calorimetry/CalorimeterHitReco_factory.h"
-#include "factories/calorimetry/CalorimeterCALOROCRecoLegacy_factory.h"
+#include "factories/calorimetry/CalorimeterCALOROCReco_factory.h"
+#include "factories/calorimetry/CalorimeterCALOROCRecoLRMerger_factory.h"
+#include "factories/calorimetry/CalorimeterHitToTrackerHit_factory.h"
 #include "factories/calorimetry/CalorimeterIslandCluster_factory.h"
+#include "factories/calorimetry/EdepToNpeConversion_factory.h"
 #include "factories/calorimetry/EnergyPositionClusterMerger_factory.h"
 #include "factories/calorimetry/ImagingClusterReco_factory.h"
 #include "factories/calorimetry/ImagingTopoCluster_factory.h"
 #include "factories/calorimetry/SimCalorimeterHitProcessor_factory.h"
-#include "factories/calorimetry/EdepToNpeConversion_factory.h"
 #include "factories/calorimetry/TruthEnergyPositionClusterMerger_factory.h"
 #include "factories/digi/CALOROCDigitization_factory.h"
 #include "factories/digi/PulseCombiner_factory.h"
 #include "factories/digi/PulseGeneration_factory.h"
 #include "factories/digi/PulseNoise_factory.h"
+#include "factories/meta/SubDivideCollection_factory.h"
 
 extern "C" {
 void InitPlugin(JApplication* app) {
@@ -241,35 +248,56 @@ void InitPlugin(JApplication* app) {
       app // TODO: Remove me once fixed
       ));
 
-  app->Add(new JOmniFactoryGeneratorT<CalorimeterCALOROCRecoLegacy_factory>(
+  // Both ends use the same calibration
+  CalorimeterCALOROCRecoConfig EcalBarrelScFi_CALOROCRecoConfig{
+      .readout        = "EcalBarrelScFiHits",
+      .layerField     = "layer",
+      .sectorField    = "sector",
+      .localDetFields = {"system", "sector"},
+      // here we want to use grid center position (XY) but keeps the z information from fiber-segment
+      // the z is then estimated from timing in CalorimeterCALOROCRecoLRMerger
+      .maskPos       = "xy",
+      .maskPosFields = {"fiber", "z"},
+      .calorocType   = "1B",
+      .caloroc =
+          {
+              .time_window = 25 * edm4eic::unit::ns,
+              .capTOA      = 1024,
+              .dyRangeTOA  = 25 * edm4eic::unit::ns,
+          },
+      .edep_to_npe_filename = EcalBarrelScFi_edep_to_npe_filename,
+      .edep_to_npe_fields   = EcalBarrelScFi_edep_to_npe_fields,
+      .timeWalkCor          = true,
+      .highGainDR           = 1023,
+      .gainRatio            = EcalBarrelScFi_dyRangeLowGainADC / EcalBarrelScFi_dyRangeHighGainADC,
+      // See https://github.com/eic/snippets/tree/main/Calorimetery/ECalCalibration
+      .timeWalkCorrectionParameters = {-13.7915, 33.5238, 3.15088, -0.313885},
+      .slope                        = 13.02,
+      .intercept                    = 0,
+  };
+
+  app->Add(new JOmniFactoryGeneratorT<CalorimeterCALOROCReco_factory>(
+      "EcalBarrelScFiPCalibration", {"EcalBarrelScFiPNpeHits", "EcalBarrelScFiPCALOROCHits"},
+      {"EcalBarrelScFiPRecHits", "EcalBarrelScFiPRawHits"}, EcalBarrelScFi_CALOROCRecoConfig, app));
+  app->Add(new JOmniFactoryGeneratorT<CalorimeterCALOROCReco_factory>(
+      "EcalBarrelScFiNCalibration", {"EcalBarrelScFiNNpeHits", "EcalBarrelScFiNCALOROCHits"},
+      {"EcalBarrelScFiNRecHits", "EcalBarrelScFiNRawHits"}, EcalBarrelScFi_CALOROCRecoConfig, app));
+
+  app->Add(new JOmniFactoryGeneratorT<CalorimeterCALOROCRecoLRMerger_factory>(
       "EcalBarrelScFiCalibration",
-      {"EcalBarrelScFiPNpeHits", "EcalBarrelScFiPCALOROCHits", "EcalBarrelScFiNNpeHits",
-       "EcalBarrelScFiNCALOROCHits"},
+      {"EcalBarrelScFiPRecHits", "EcalBarrelScFiNRecHits", "EcalBarrelScFiPNpeHits",
+       "EcalBarrelScFiNNpeHits"},
       {"EcalBarrelScFiRecHits", "EcalBarrelScFiRawHits", "EcalBarrelScFiRawHitLinks",
        "EcalBarrelScFiRawHitAssociations"},
       {
-          .readout        = "EcalBarrelScFiHits",
-          .layerField     = "layer",
-          .sectorField    = "sector",
-          .localDetFields = {"system", "sector"},
-          // here we want to use grid center position (XY) but keeps the z information from fiber-segment
-          // TODO: a more realistic way to get z is to reconstruct it from timing
-          .maskPos              = "xy",
-          .maskPosFields        = {"fiber", "z"},
-          .edep_to_npe_filename = EcalBarrelScFi_edep_to_npe_filename,
-          .edep_to_npe_fields   = EcalBarrelScFi_edep_to_npe_fields,
-          .timeWalkCor          = true,
-          .useNpeHitPos         = false,
-          .highGainDR           = 1023,
-          .gainRatio = EcalBarrelScFi_dyRangeLowGainADC / EcalBarrelScFi_dyRangeHighGainADC,
+          .readout                             = "EcalBarrelScFiHits",
+          .localDetFields                      = {"system", "sector"},
+          .useNpeHitPos                        = false,
           .attenuationReferencePositionNamePos = "EcalBarrel_LightGuide_PositivePosZ",
           .attenuationReferencePositionNameNeg = "EcalBarrel_LightGuide_NegativePosZ",
           .attenuationParameters               = EcalBarrelScFi_attPars,
-          // See https://github.com/eic/snippets/tree/main/Calorimetery/ECalCalibration
-          .timeWalkCorrectionParameters = {-13.7915, 33.5238, 3.15088, -0.313885},
-          .lightSpeedParameters         = {83.3221, -417.8},
-          .slope                        = 13.02,
-          .intercept                    = 0,
+          .lightSpeedParameters                = {-417.8 * edm4eic::unit::mm,
+                                                  83.3221 * edm4eic::unit::mm / edm4eic::unit::ns},
       },
       app));
 
@@ -408,6 +436,20 @@ void InitPlugin(JApplication* app) {
       },
       app // TODO: Remove me once fixed
       ));
+  app->Add(new JOmniFactoryGeneratorT<SubDivideCollection_factory<edm4eic::CalorimeterHit>>(
+      "EcalBarrelImaging1stLayerRecHits", {"EcalBarrelImagingRecHits"},
+      {"EcalBarrelImaging1stLayerRecHits"},
+      {
+          .function = ValueSplit<&edm4eic::CalorimeterHit::getLayer>{{{1}}},
+      },
+      app));
+  app->Add(new JOmniFactoryGeneratorT<CalorimeterHitToTrackerHit_factory>(
+      "EcalBarrelImagingTrackerRecHits", {"EcalBarrelImaging1stLayerRecHits"},
+      {"EcalBarrelImagingTrackerRecHits"},
+      {
+          .timeError = 20 * edm4eic::unit::ns, // AstroPix sigma_t
+      },
+      app));
   app->Add(new JOmniFactoryGeneratorT<ImagingTopoCluster_factory>(
       "EcalBarrelImagingProtoClusters", {"EcalBarrelImagingRecHits"},
       {"EcalBarrelImagingProtoClusters"},

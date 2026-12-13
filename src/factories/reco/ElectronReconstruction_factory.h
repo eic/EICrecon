@@ -9,8 +9,8 @@
 
 namespace eicrecon {
 
-class ReconstructedElectrons_factory
-    : public JOmniFactory<ReconstructedElectrons_factory, ElectronReconstructionConfig> {
+class ElectronReconstruction_factory
+    : public JOmniFactory<ElectronReconstruction_factory, ElectronReconstructionConfig> {
 public:
   using AlgoT = eicrecon::ElectronReconstruction;
 
