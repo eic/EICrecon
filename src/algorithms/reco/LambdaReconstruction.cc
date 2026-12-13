@@ -6,6 +6,7 @@
 #include <edm4eic/Cluster.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4eic/Vertex.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector3f.h>
 #include <stdint.h>
 #include <algorithm>
@@ -25,7 +26,7 @@ void LambdaReconstruction::init() {
   try {
     m_zMax = m_detector->constant<double>(m_cfg.offsetPositionName);
   } catch (std::runtime_error&) {
-    m_zMax = 35800;
+    m_zMax = 35800 * dd4hep::mm;
     trace("Failed to get {} from the detector, using default value of {}", m_cfg.offsetPositionName,
           m_zMax);
   }
@@ -58,13 +59,17 @@ bool LambdaReconstruction::reconstruct_from_triplet(
     return false;
   }
 
-  const auto rn  = n_in.getClusters(0).getPosition();
+  // The neutron may carry several clusters in no particular order (e.g. all ZDC clusters);
+  // its reference point is the impact point chosen by FarForwardNeutralsReconstruction.
+  const auto rn  = n_in.getReferencePoint();
   const auto rg1 = g1_in.getClusters(0).getPosition();
   const auto rg2 = g2_in.getClusters(0).getPosition();
 
-  xn.SetXYZ(rn.x * dd4hep::mm, rn.y * dd4hep::mm, rn.z * dd4hep::mm);
-  x1.SetXYZ(rg1.x * dd4hep::mm, rg1.y * dd4hep::mm, rg1.z * dd4hep::mm);
-  x2.SetXYZ(rg2.x * dd4hep::mm, rg2.y * dd4hep::mm, rg2.z * dd4hep::mm);
+  // EDM positions (edm4eic::unit::mm) to dd4hep units, to match m_zMax from the geometry
+  constexpr double mm = dd4hep::mm / edm4eic::unit::mm;
+  xn.SetXYZ(rn.x * mm, rn.y * mm, rn.z * mm);
+  x1.SetXYZ(rg1.x * mm, rg1.y * mm, rg1.z * mm);
+  x2.SetXYZ(rg2.x * mm, rg2.y * mm, rg2.z * mm);
 
   xn.RotateY(-m_cfg.globalToProtonRotation);
   x1.RotateY(-m_cfg.globalToProtonRotation);
@@ -114,7 +119,7 @@ bool LambdaReconstruction::reconstruct_from_triplet(
   g2.Boost(b);
 
   // vertex back to EDM units (mm)
-  vtx = vtx * (1.0 / dd4hep::mm);
+  vtx = vtx * (edm4eic::unit::mm / dd4hep::mm);
 
   // saving reco lambda
   auto rec_lambda = out_lambdas->create();
