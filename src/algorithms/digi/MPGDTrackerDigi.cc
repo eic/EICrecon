@@ -826,8 +826,10 @@ bool MPGDTrackerDigi::cCoalesceExtend(const Input& input, int& idx,
           // Bizarre, except if it's a low energy stuff (when it then can be a
           // looping particle). If it's not let's flag the case, for debugging.
           double P = sqrt(lmom[0] * lmom[0] + lmom[1] * lmom[1] + lmom[2] * lmom[2]);
-          if (P > 10 * edm4eic::unit::MeV)
-            debug(inconsistency(header, 0, sim_hit.getCellID(), lpos, lmom));
+          if (P > 10 * edm4eic::unit::MeV) {
+            debug(inconsistency(header, 0, sim_hit.getCellID(), lpos,
+                                static_cast<const double*>(lmom)));
+          }
         }
         break;
       }
@@ -997,8 +999,10 @@ bool MPGDTrackerDigi::bCoalesceExtend(const Input& input, int& idx,
         if ((pmoStatus && !isUpstream) && !sim_hit.isProducedBySecondary()) {
           // Bizarre: let's flag the case for debugging, if not low energy.
           double P = sqrt(lmom[0] * lmom[0] + lmom[1] * lmom[1] + lmom[2] * lmom[2]);
-          if (P > 10 * edm4eic::unit::MeV)
-            debug(inconsistency(header, 0, sim_hit.getCellID(), lpos, lmom));
+          if (P > 10 * edm4eic::unit::MeV) {
+            debug(inconsistency(header, 0, sim_hit.getCellID(), lpos,
+                                static_cast<const double*>(lmom)));
+          }
         }
         break;
       }
