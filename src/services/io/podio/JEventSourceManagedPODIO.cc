@@ -19,7 +19,7 @@ JEventSourceManagedPODIO::JEventSourceManagedPODIO(std::string resource_name, JA
   m_log = GetApplication()->GetService<Log_service>()->logger("JEventSourceManagedPODIO");
 }
 
-JEventSourceManagedPODIO::~JEventSourceManagedPODIO() {}
+JEventSourceManagedPODIO::~JEventSourceManagedPODIO() = default;
 
 void JEventSourceManagedPODIO::Open() {
   // JANA's global jana:nskip / jana:nevents count events over the lifetime of this source,
