@@ -94,6 +94,7 @@ void InitPlugin(JApplication* app) {
                                                                              edm4eic::unit::ns};
   decltype(CALOROCDigitizationConfig::toa_thres) EcalBarrelScFi_toa_thres = {13.1};
   decltype(CALOROCDigitizationConfig::tot_thres) EcalBarrelScFi_tot_thres = {200};
+  decltype(CalorimeterCALOROCReadoutConfig::capADC) EcalBarrelScFi_capADC = {1024};
   decltype(CalorimeterCALOROCReadoutConfig::dyRangeSingleGainADC)
       EcalBarrelScFi_dyRangeSingleGainADC = {250};
   decltype(CalorimeterCALOROCReadoutConfig::dyRangeHighGainADC) EcalBarrelScFi_dyRangeHighGainADC =
@@ -225,6 +226,7 @@ void InitPlugin(JApplication* app) {
           .baseline  = EcalBarrelScFi_pedestal,
           .caloroc =
               {
+                  .capADC               = EcalBarrelScFi_capADC,
                   .dyRangeSingleGainADC = EcalBarrelScFi_dyRangeSingleGainADC,
                   .dyRangeHighGainADC   = EcalBarrelScFi_dyRangeHighGainADC,
                   .dyRangeLowGainADC    = EcalBarrelScFi_dyRangeLowGainADC,
@@ -242,6 +244,7 @@ void InitPlugin(JApplication* app) {
           .baseline  = EcalBarrelScFi_pedestal,
           .caloroc =
               {
+                  .capADC               = EcalBarrelScFi_capADC,
                   .dyRangeSingleGainADC = EcalBarrelScFi_dyRangeSingleGainADC,
                   .dyRangeHighGainADC   = EcalBarrelScFi_dyRangeHighGainADC,
                   .dyRangeLowGainADC    = EcalBarrelScFi_dyRangeLowGainADC,
@@ -264,10 +267,12 @@ void InitPlugin(JApplication* app) {
       .caloroc =
           {
               .time_window = 25 * edm4eic::unit::ns,
+              .capADC      = EcalBarrelScFi_capADC,
               .capTOA      = 1024,
               .dyRangeTOA  = 25 * edm4eic::unit::ns,
           },
-      .pedestalADC          = EcalBarrelScFi_pedestal / EcalBarrelScFi_dyRangeLowGainADC * 1024,
+      .pedestalADC =
+          EcalBarrelScFi_pedestal / EcalBarrelScFi_dyRangeLowGainADC * EcalBarrelScFi_capADC,
       .edep_to_npe_filename = EcalBarrelScFi_edep_to_npe_filename,
       .edep_to_npe_fields   = EcalBarrelScFi_edep_to_npe_fields,
       .timeWalkCor          = true,
