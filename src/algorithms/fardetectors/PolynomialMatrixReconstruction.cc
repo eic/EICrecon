@@ -259,9 +259,13 @@ void eicrecon::PolynomialMatrixReconstruction::process(
     trace("RP extracted x_L ---> x_rp = {}, theta_x_rp = {}, x_L = {}", Xrp[0], Xrp[1],
           extracted_xL_value);
 
+    // TGraph2D::Interpolate returns 0 outside the convex hull of the lookup table, i.e. for
+    // tracks outside the table's (x_rp, theta_x_rp) acceptance. Skip such tracks rather than
+    // aborting the job on a valid event.
     if (extracted_xL_value == 0) {
-      error("Extracted X_L value is 0 --> cannot calculate matrix");
-      throw std::runtime_error("Extracted X_L value is 0 --> cannot calculate matrix");
+      debug("x_rp = {}, theta_x_rp = {} outside the x_L lookup table; skipping track", Xrp[0],
+            Xrp[1]);
+      return;
     }
 
     local_x_offset       = calculateOffsetFromXL(0, extracted_xL_value, nomMomentum);
