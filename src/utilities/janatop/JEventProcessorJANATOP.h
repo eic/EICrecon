@@ -3,10 +3,15 @@
 
 #pragma once
 
+#include <JANA/JApplication.h>
+#include <JANA/JEvent.h>
 #include <JANA/JEventProcessor.h>
 
+#include <cstddef>
+#include <iostream>
 #include <map>
 #include <string>
+#include <unordered_map>
 
 class JEventProcessorJANATOP : public JEventProcessor {
 private:
@@ -73,7 +78,12 @@ private:
 public:
   JEventProcessorJANATOP() : JEventProcessor() { SetTypeName("JEventProcessorJANATOP"); };
 
-  void Init() override {};
+  void Init() override {
+    GetApplication()->SetDefaultParameter(
+        "janatop:skip_events", m_skip_events,
+        "Number of events per event slot left out of the statistics. Factories are instantiated "
+        "per event slot and initialise lazily on first use, so skipping 1 removes that cost.");
+  };
 
   void BeginRun(const std::shared_ptr<const JEvent>& /* event */) override {};
 
@@ -83,6 +93,14 @@ public:
 
     // Lock mutex in case we are running with multiple threads
     std::lock_guard<std::mutex> lck(mutex);
+
+    // Skip the first m_skip_events events of each event slot (pooled JEvent, which owns one set
+    // of factory instances). The pointer is only used as a key for counting, never iterated.
+    if (m_events_per_slot[event.get()]++ < m_skip_events) {
+      m_events_skipped++;
+      return;
+    }
+    m_events_counted++;
 
     // Loop over the call stack elements and add in the values
     for (unsigned int i = 0; i < stack.size(); i++) {
@@ -166,6 +184,10 @@ public:
     if (total_ms == 0.0)
       total_ms = 1.0;
 
+    std::cout << "janatop: statistics over " << m_events_counted << " events; left out "
+              << m_events_skipped << " (first " << m_skip_events << " of each of "
+              << m_events_per_slot.size() << " event slots, janatop:skip_events)" << std::endl;
+
     // Loop over call links
     std::cout << "Links:" << std::endl;
     std::vector<std::pair<CallLink, CallStats>> call_links_vector{
@@ -231,6 +253,11 @@ public:
 
 private:
   std::mutex mutex;
+
+  std::size_t m_skip_events{0};
+  std::unordered_map<const JEvent*, std::size_t> m_events_per_slot;
+  std::size_t m_events_skipped{0};
+  std::size_t m_events_counted{0};
 
   std::map<CallLink, CallStats> call_links;
   std::map<std::string, FactoryCallStats> factory_stats;
