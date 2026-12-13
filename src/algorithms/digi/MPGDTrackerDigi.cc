@@ -914,10 +914,11 @@ bool MPGDTrackerDigi::cCoalesceExtend(const Input& input, int& idx,
     dir += d * lmom[i];
     DoF2 += d * d;
   }
-  // Update time by ToF from original subHit to extended/COALESCED.
-  // (positions are in DD4hep units, so the ToF is in DD4hep time units: convert to EDM ns)
-  time += ((dir > 0) ? 1 : ((dir < 0) ? -1 : 0)) * sqrt(DoF2) / dd4hep::c_light / dd4hep::ns *
-          edm4eic::unit::ns;
+  // Update time by ToF from original subHit to extended/COALESCED. Positions are in DD4hep
+  // units (cm = 1, s = 1), so length / dd4hep::c_light is in DD4hep time units: convert to EDM ns.
+  const int tofSign = (dir > 0) - (dir < 0);
+  const double tof  = std::sqrt(DoF2) / dd4hep::c_light / dd4hep::ns * edm4eic::unit::ns;
+  time += tofSign * tof;
   if (level() <= algorithms::LogLevel::kDebug) {
     debug("--------------------");
     printSubHitList(input, subHitList);
@@ -1083,10 +1084,11 @@ bool MPGDTrackerDigi::bCoalesceExtend(const Input& input, int& idx,
     dir += d * lmom[i];
     DoF2 += d * d;
   }
-  // Update time by ToF from original subHit to extended/COALESCED.
-  // (positions are in DD4hep units, so the ToF is in DD4hep time units: convert to EDM ns)
-  time += ((dir > 0) ? 1 : ((dir < 0) ? -1 : 0)) * sqrt(DoF2) / dd4hep::c_light / dd4hep::ns *
-          edm4eic::unit::ns;
+  // Update time by ToF from original subHit to extended/COALESCED. Positions are in DD4hep
+  // units (cm = 1, s = 1), so length / dd4hep::c_light is in DD4hep time units: convert to EDM ns.
+  const int tofSign = (dir > 0) - (dir < 0);
+  const double tof  = std::sqrt(DoF2) / dd4hep::c_light / dd4hep::ns * edm4eic::unit::ns;
+  time += tofSign * tof;
   if (level() <= algorithms::LogLevel::kDebug) {
     debug("--------------------");
     printSubHitList(input, subHitList);
