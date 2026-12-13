@@ -23,6 +23,8 @@ ParticleSvc::Particle& ParticleSvc::particle(int pdg) const {
 }
 
 const ParticleSvc::ParticleMap& ParticleSvc::getDefaultParticleMap() {
+  // Positional initializers keep this table compact and its columns aligned.
+  // NOLINTBEGIN(modernize-use-designated-initializers)
   static const ParticleMap kParticleMap{
       // clang-format off
     {           0, {           0,   0,   0.0           , "unknown" }},
@@ -265,6 +267,7 @@ const ParticleSvc::ParticleMap& ParticleSvc::getDefaultParticleMap() {
     {  1000020040, {  1000020040,   2,   3.72742       , "Alpha" }},
       // clang-format on
   };
+  // NOLINTEND(modernize-use-designated-initializers)
   return kParticleMap;
 }
 
