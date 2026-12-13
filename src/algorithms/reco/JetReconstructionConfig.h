@@ -13,7 +13,7 @@ struct JetReconstructionConfig {
   float rJet          = 1.0;                       // jet resolution  parameter
   float pJet          = -1.0;                      // exponent for generalized kt algorithms
   double minCstPt     = 0.2 * edm4eic::unit::GeV;  // minimum pT of objects fed to cluster sequence
-  double maxCstPt     = 100. * edm4eic::unit::GeV; // maximum pT of objects fed to clsuter sequence
+  double maxCstPt     = 100. * edm4eic::unit::GeV; // maximum pT of objects fed to cluster sequence
   double minJetPt     = 1.0 * edm4eic::unit::GeV;  // minimum jet pT
   double ghostMaxRap  = 3.5;                       // maximum rapidity of ghosts
   double ghostArea    = 0.01;                      // area per ghost
