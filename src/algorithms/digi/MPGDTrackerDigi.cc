@@ -908,15 +908,15 @@ bool MPGDTrackerDigi::cCoalesceExtend(const Input& input, int& idx,
   // ***** UPDATE (local position <lpos>, DoF)
   double DoF2 = 0, dir = 0;
   for (int i = 0; i < 3; i++) {
-    double neu = (lpini[i] + lpend[i]) / 2, alt = lpos[i];
+    double neu = (gsl::at(lpini, i) + gsl::at(lpend, i)) / 2, alt = lpos[i];
     lpos[i]  = neu;
     double d = neu - alt;
-    dir += d * lmom[i];
+    dir += d * gsl::at(lmom, i);
     DoF2 += d * d;
   }
   // Update time by ToF from original subHit to extended/COALESCED. Positions are in DD4hep
   // units (cm = 1, s = 1), so length / dd4hep::c_light is in DD4hep time units: convert to EDM ns.
-  const int tofSign = (dir > 0) - (dir < 0);
+  const int tofSign = static_cast<int>(dir > 0) - static_cast<int>(dir < 0);
   const double tof  = std::sqrt(DoF2) / dd4hep::c_light / dd4hep::ns * edm4eic::unit::ns;
   time += tofSign * tof;
   if (level() <= algorithms::LogLevel::kDebug) {
@@ -1078,15 +1078,15 @@ bool MPGDTrackerDigi::bCoalesceExtend(const Input& input, int& idx,
   // ***** UPDATE (local position <lpos>, DoF)
   double DoF2 = 0, dir = 0;
   for (int i = 0; i < 3; i++) {
-    double neu = (lpini[i] + lpend[i]) / 2, alt = lpos[i];
+    double neu = (gsl::at(lpini, i) + gsl::at(lpend, i)) / 2, alt = lpos[i];
     lpos[i]  = neu;
     double d = neu - alt;
-    dir += d * lmom[i];
+    dir += d * gsl::at(lmom, i);
     DoF2 += d * d;
   }
   // Update time by ToF from original subHit to extended/COALESCED. Positions are in DD4hep
   // units (cm = 1, s = 1), so length / dd4hep::c_light is in DD4hep time units: convert to EDM ns.
-  const int tofSign = (dir > 0) - (dir < 0);
+  const int tofSign = static_cast<int>(dir > 0) - static_cast<int>(dir < 0);
   const double tof  = std::sqrt(DoF2) / dd4hep::c_light / dd4hep::ns * edm4eic::unit::ns;
   time += tofSign * tof;
   if (level() <= algorithms::LogLevel::kDebug) {
