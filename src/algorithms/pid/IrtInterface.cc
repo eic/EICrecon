@@ -265,7 +265,7 @@ void IrtInterface::process(const IrtInterface::Input& input,
     // FIXME: may want to use the very first projection rather than the IP info?;
     auto* radiator = m_irt_detector->GuessRadiator(vtx, parent->GetVertexMomentum().Unit());
 
-    if (radiator) {
+    if (radiator != nullptr) {
       {
         double e = photon->GetVertexMomentum().Mag();
         double ri =
