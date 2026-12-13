@@ -86,7 +86,9 @@ void SecondaryVerticesHelix::process(const SecondaryVerticesHelix::Input& input,
       const auto& p1 = (*rcparts)[indexVec[i1]];
       const auto& p2 = (*rcparts)[indexVec[i2]];
 
-      if (!(m_cfg.unlikesign && p1.getCharge() + p2.getCharge() == 0))
+      // unlikesign = true: opposite-charge pairs (signal); false: like-sign pairs (background)
+      const bool isUnlikeSign = p1.getCharge() + p2.getCharge() == 0;
+      if (isUnlikeSign != m_cfg.unlikesign)
         continue;
 
       const auto& h1 = hVec[i1];
