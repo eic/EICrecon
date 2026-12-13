@@ -55,7 +55,8 @@ this in a number of ways for your system, but here is how it may be built
 from source. Be aware that this is the longest step in the whole produce
 since it may take several minutes (maybe much more). Adjust the number of
 threads in the _make_ command to match what is available on your system to
-speed it up.
+speed it up. The version below is only an example and predates C++20 support in ROOT;
+use a current ROOT release.
 ~~~
 mkdir ${EICTOPDIR}/root
 cd ${EICTOPDIR}/root

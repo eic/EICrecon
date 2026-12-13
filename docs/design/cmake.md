@@ -17,7 +17,9 @@ E.g. if you want to create a plugin named `my_plugin`
 
 ## Recommended cmake:
 
-Recommended CMake for a plugin:
+Recommended CMake for a plugin. Plugin `CMakeLists.txt` files are added with `add_subdirectory()`
+from the EICrecon project, which sets `cmake_minimum_required()` and the policies, so they do not
+repeat it:
 
 ```cmake
 get_filename_component(PLUGIN_NAME ${CMAKE_CURRENT_LIST_DIR} NAME)
