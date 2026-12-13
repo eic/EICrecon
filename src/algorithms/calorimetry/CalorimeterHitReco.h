@@ -17,7 +17,6 @@
 #include <algorithms/geo.h>
 #include <edm4eic/CalorimeterHitCollection.h>
 #include <edm4hep/RawCalorimeterHitCollection.h>
-#include <stdint.h>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
