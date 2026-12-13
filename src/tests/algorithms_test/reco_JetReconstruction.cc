@@ -9,14 +9,17 @@
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4hep/EventHeaderCollection.h>
 #include <edm4hep/Vector3f.h>
+#include <fastjet/ClusterSequence.hh>
+#include <fastjet/JetDefinition.hh>
 #include <fastjet/PseudoJet.hh>
+#include <fastjet/contrib/Centauro.hh>
 #include <podio/RelationRange.h>
 #include <cstddef>
 #include <numbers>
+#include <set>
 #include <string>
 #include <vector>
 
-#include "algorithms/reco/CentauroGhosts.h"
 #include "algorithms/reco/JetReconstruction.h"
 #include "algorithms/reco/JetReconstructionConfig.h"
 
@@ -105,15 +108,18 @@ TEST_CASE("JetReconstruction with centauro_active_area", "[JetReconstruction][Ce
   edm4eic::JetCollection jets;
   algo.process({&headers, &parts}, {&jets});
 
-  // same clustering without area
-  JetReconstruction<edm4eic::ReconstructedParticle> algo_ref("CentauroJetsTestRef");
-  auto cfg_ref      = centauro_config();
-  cfg_ref.areaType  = "active_area";
-  cfg_ref.ghostArea = 0.25; // coarse (y, phi) grid: only the hard jets are compared
-  algo_ref.applyConfig(cfg_ref);
-  algo_ref.init();
-  edm4eic::JetCollection jets_ref;
-  algo_ref.process({&headers, &parts}, {&jets_ref});
+  // reference: same clustering without ghosts (all fixture particles pass the pT cuts)
+  const auto cfg = centauro_config();
+  std::vector<fastjet::PseudoJet> particles;
+  for (std::size_t i = 0; i < parts.size(); ++i) {
+    const auto& p = parts[i].getMomentum();
+    particles.emplace_back(p.x, p.y, p.z, parts[i].getEnergy());
+    particles.back().set_user_index(static_cast<int>(i));
+  }
+  fastjet::contrib::CentauroPlugin plugin(cfg.rJet);
+  fastjet::JetDefinition jet_def(&plugin);
+  fastjet::ClusterSequence clus_seq_ref(particles, jet_def);
+  const auto jets_ref = fastjet::sorted_by_pt(clus_seq_ref.inclusive_jets(cfg.minJetPt));
 
   REQUIRE(jets.size() == 2);
   REQUIRE(jets_ref.size() == jets.size());
@@ -121,10 +127,24 @@ TEST_CASE("JetReconstruction with centauro_active_area", "[JetReconstruction][Ce
   std::size_t n_constituents = 0;
   for (std::size_t i = 0; i < jets.size(); ++i) {
     // ghosts must not appear as constituents and must not change the hard jets
-    REQUIRE(jets[i].getConstituents().size() == jets_ref[i].getConstituents().size());
-    REQUIRE_THAT(static_cast<double>(jets[i].getEnergy()),
-                 Catch::Matchers::WithinRel(static_cast<double>(jets_ref[i].getEnergy()), 1e-6));
-    n_constituents += jets[i].getConstituents().size();
+    // (constituent order may differ, as ghosts change the merge sequence)
+    std::set<std::size_t> csts;
+    for (const auto& cst : jets[i].getConstituents()) {
+      csts.insert(cst.getObjectID().index);
+    }
+    std::set<std::size_t> csts_ref;
+    for (const auto& cst : jets_ref[i].constituents()) {
+      csts_ref.insert(cst.user_index());
+    }
+    REQUIRE(csts.size() == jets[i].getConstituents().size());
+    REQUIRE(csts == csts_ref);
+
+    const double tol = 1e-6 * jets_ref[i].E();
+    REQUIRE_THAT(jets[i].getMomentum().x, Catch::Matchers::WithinAbs(jets_ref[i].px(), tol));
+    REQUIRE_THAT(jets[i].getMomentum().y, Catch::Matchers::WithinAbs(jets_ref[i].py(), tol));
+    REQUIRE_THAT(jets[i].getMomentum().z, Catch::Matchers::WithinAbs(jets_ref[i].pz(), tol));
+    REQUIRE_THAT(jets[i].getEnergy(), Catch::Matchers::WithinAbs(jets_ref[i].E(), tol));
+    n_constituents += csts.size();
 
     // area in the etabar plane: positive and of order pi R^2 = 2.01
     REQUIRE(jets[i].getArea() > 0.5);

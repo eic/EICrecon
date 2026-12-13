@@ -17,18 +17,77 @@
 #include <fastjet/PseudoJet.hh>
 #include <fastjet/contrib/Centauro.hh>
 #include <format>
+#include <cmath>
 #include <cstdint>
 #include <memory>
+#include <numbers>
+#include <random>
 #include <stdexcept>
 #include <tuple>
 #include <vector>
 
-#include "algorithms/reco/CentauroGhosts.h"
 #include "algorithms/reco/JetReconstructionConfig.h"
 
 using namespace fastjet;
 
 namespace eicrecon {
+
+namespace centauro_ghosts {
+
+  namespace {
+    /// Uniform double in [0, 1) from a 64-bit engine, identical across standard libraries
+    double uniform01(std::mt19937_64& rng) { return static_cast<double>(rng() >> 11) * 0x1.0p-53; }
+  } // namespace
+
+  double etabar(const fastjet::PseudoJet& p) { return 2.0 * p.perp() / (p.E() - p.pz()); }
+
+  fastjet::PseudoJet from_etabar(double etabar_value, double phi, double p) {
+    const double theta_photon = 2.0 * std::atan(0.5 * etabar_value); // angle to the -z axis
+    const double pt           = p * std::sin(theta_photon);
+    const double pz           = -p * std::cos(theta_photon);
+    return {pt * std::cos(phi), pt * std::sin(phi), pz, p};
+  }
+
+  double expected_n_ghosts(double etabar_max, double ghost_area) {
+    return std::numbers::pi * etabar_max * etabar_max / ghost_area;
+  }
+
+  std::vector<fastjet::PseudoJet> make_ghosts(double etabar_max, double ghost_area,
+                                              std::uint64_t seed, double grid_scatter,
+                                              double w_scatter, double ghost_w) {
+    std::mt19937_64 rng(seed);
+    const double rotation = 2.0 * std::numbers::pi * uniform01(rng);
+    const double offset_x = uniform01(rng);
+    const double offset_y = uniform01(rng);
+    const double c        = std::cos(rotation);
+    const double s        = std::sin(rotation);
+    const double d        = std::sqrt(ghost_area);
+    const int m           = static_cast<int>(std::ceil(etabar_max / d)) + 1;
+
+    std::vector<fastjet::PseudoJet> ghosts;
+    for (int i = -m; i < m; ++i) {
+      for (int j = -m; j < m; ++j) {
+        // draw the scatter for every lattice site, so the random sequence does
+        // not depend on which sites are selected
+        const double x = (i + offset_x + grid_scatter * (uniform01(rng) - 0.5)) * d;
+        const double y = (j + offset_y + grid_scatter * (uniform01(rng) - 0.5)) * d;
+        const double w = ghost_w * (1.0 + w_scatter * (uniform01(rng) - 0.5));
+        const double r = std::hypot(x, y);
+        if (r >= etabar_max) {
+          continue;
+        }
+        const double xr = c * x - s * y;
+        const double yr = s * x + c * y;
+        // E - pz = |p| (1 + cos theta') = 2 |p| / (1 + etabar^2 / 4)
+        const double p = 0.5 * w * (1.0 + 0.25 * r * r);
+        ghosts.push_back(from_etabar(r, std::atan2(yr, xr), p));
+        ghosts.back().set_user_index(-1);
+      }
+    }
+    return ghosts;
+  }
+
+} // namespace centauro_ghosts
 
 template <typename InputT> void JetReconstruction<InputT>::init() {
 
