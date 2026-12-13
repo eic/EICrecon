@@ -124,7 +124,7 @@ void InitPlugin(JApplication* app) {
         "MPGDBarrelRawHits", {"EventHeader", "MPGDBarrelHits"},
         {"MPGDBarrelRawHits", "MPGDBarrelRawHitLinks", "MPGDBarrelRawHitAssociations"},
         {
-            .threshold      = 100 * dd4hep::eV,
+            .threshold      = 100 * edm4eic::unit::eV,
             .timeResolution = mpgdTimeResolution,
         },
         app));
@@ -132,7 +132,7 @@ void InitPlugin(JApplication* app) {
     // Configuration parameters
     MPGDTrackerDigiConfig digi_cfg;
     digi_cfg.readout        = "MPGDBarrelHits";
-    digi_cfg.threshold      = 100 * dd4hep::eV;
+    digi_cfg.threshold      = 100 * edm4eic::unit::eV;
     digi_cfg.timeResolution = mpgdTimeResolution;
     digi_cfg.gain           = 10000;
     // Get #channels from XML
@@ -190,14 +190,14 @@ void InitPlugin(JApplication* app) {
         {"OuterMPGDBarrelRawHits", "OuterMPGDBarrelRawHitLinks",
          "OuterMPGDBarrelRawHitAssociations"},
         {
-            .threshold      = 100 * dd4hep::eV,
+            .threshold      = 100 * edm4eic::unit::eV,
             .timeResolution = mpgdTimeResolution,
         },
         app));
   } else {
     MPGDTrackerDigiConfig digi_cfg;
     digi_cfg.readout             = "OuterMPGDBarrelHits";
-    digi_cfg.threshold           = 100 * dd4hep::eV;
+    digi_cfg.threshold           = 100 * edm4eic::unit::eV;
     digi_cfg.timeResolution      = mpgdTimeResolution;
     digi_cfg.gain                = 10000;
     digi_cfg.stripResolutions[0] = digi_cfg.stripResolutions[1] = 150 * dd4hep::um;
@@ -245,7 +245,7 @@ void InitPlugin(JApplication* app) {
       {"BackwardMPGDEndcapRawHits", "BackwardMPGDEndcapRawHitLinks",
        "BackwardMPGDEndcapRawHitAssociations"},
       {
-          .threshold      = 100 * dd4hep::eV,
+          .threshold      = 100 * edm4eic::unit::eV,
           .timeResolution = mpgdTimeResolution,
       },
       app));
@@ -266,7 +266,7 @@ void InitPlugin(JApplication* app) {
       {"ForwardMPGDEndcapRawHits", "ForwardMPGDEndcapRawHitLinks",
        "ForwardMPGDEndcapRawHitAssociations"},
       {
-          .threshold      = 100 * dd4hep::eV,
+          .threshold      = 100 * edm4eic::unit::eV,
           .timeResolution = mpgdTimeResolution,
       },
       app));
