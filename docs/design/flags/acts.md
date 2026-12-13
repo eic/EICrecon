@@ -3,7 +3,9 @@
 
 ### Logging
 
-The `acts:LogLevel` sets log level for most operations. Currently, some may require source code changes to update the verbosity.
+There is no global `acts:` log level. Acts-based factories log through their own logger, set with
+`<factory prefix>:LogLevel`, e.g. `-PCentralCKFTruthSeededTrajectories:LogLevel=debug`, or globally
+with `-Peicrecon:LogLevel`.
 
 ### Material map
 

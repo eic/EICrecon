@@ -38,7 +38,6 @@
     - "src/algorithms/calorimetry/CalorimeterHitDigi*"
     - "src/factories/digi/**"
     - "src/factories/calorimetry/CalorimeterHitDigi*"
-    - "src/global/digi/**"
 
 "topic: documentation":
 - changed-files:
@@ -56,7 +55,7 @@
 "topic: far-forward":
 - changed-files:
   - any-glob-to-any-file:
-    - "src/algorithms/romanpots/**"
+    - "src/algorithms/fardetectors/*Matrix*"
     - "src/detectors/B0ECAL/**"
     - "src/detectors/B0TRK/**"
     - "src/detectors/FOFFMTRK/**"
@@ -75,7 +74,7 @@
 - changed-files:
   - any-glob-to-any-file:
     - "src/algorithms/reco/Jet*"
-    - "src/global/reco/Jet*"
+    - "src/factories/reco/Jet*"
 
 "topic: infrastructure":
 - changed-files:

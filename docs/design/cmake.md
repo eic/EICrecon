@@ -20,8 +20,6 @@ E.g. if you want to create a plugin named `my_plugin`
 Recommended CMake for a plugin:
 
 ```cmake
-cmake_minimum_required(VERSION 3.16)
-
 get_filename_component(PLUGIN_NAME ${CMAKE_CURRENT_LIST_DIR} NAME)
 
 # Function creates ${PLUGIN_NAME}_plugin and ${PLUGIN_NAME}_library targets
