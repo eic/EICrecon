@@ -48,7 +48,7 @@ public:
     try {
       // trivial function if string is representation of float
       std::size_t pos;
-      float expr_value = std::stof(expr, &pos);
+      double expr_value = std::stod(expr, &pos);
       if (pos < expr.size()) {
         throw std::invalid_argument("unparsed trailing characters");
       }
