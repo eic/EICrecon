@@ -8,11 +8,11 @@
 #include <edm4eic/Vertex.h>
 #include <edm4eic/unit_system.h>
 #include <edm4hep/Vector3f.h>
-#include <stdint.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <stdexcept>
 #include <tuple>
 #include <vector>
