@@ -7,8 +7,8 @@
 #include <DDRec/CellIDPositionConverter.h>
 #include <podio/RelationRange.h>
 #include <cmath>
-#include <gsl/pointers>
 #include <iterator>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
