@@ -13,7 +13,6 @@
 #include <DDRec/CellIDPositionConverter.h>
 #include <DDSegmentation/BitFieldCoder.h>
 #include <Parsers/Primitives.h>
-#include <TRandomGen.h>
 #include <spdlog/logger.h>
 #include <functional>
 #include <gsl/pointers>
@@ -51,9 +50,12 @@ public:
   // loop over readout pixels, executing `lambda(cellID)` on each
   void VisitAllReadoutPixels(std::function<void(CellIDType)> lambda) { m_loopCellIDs(lambda); }
 
-  // generated k rng cell IDs, executing `lambda(cellID)` on each
-  void VisitAllRngPixels(std::function<void(CellIDType)> lambda, float p) {
-    m_rngCellIDs(lambda, p);
+  // generate k = p * (number of pixels) random cell IDs, executing `lambda(cellID)` on each;
+  // `uniform01` must return uniform random numbers in [0,1), e.g. from the caller's per-event
+  // generator, so that the result is reproducible and thread safe
+  void VisitAllRngPixels(std::function<void(CellIDType)> lambda, float p,
+                         const std::function<double()>& uniform01) {
+    m_rngCellIDs(lambda, p, uniform01);
   }
 
   // pixel gap mask
@@ -62,9 +64,6 @@ public:
   // transform global position `pos` to sensor `id` frame position
   // IMPORTANT NOTE: this has only been tested for the dRICH; if you use it, test it carefully...
   dd4hep::Position GetSensorLocalPosition(CellIDType id, dd4hep::Position pos) const;
-
-  // set RNG seed
-  void SetSeed(unsigned long seed) { m_random.SetSeed(seed); }
 
 protected:
   // common objects
@@ -85,10 +84,7 @@ protected:
   // local function to loop over cellIDs; defined in initialization and called by `VisitAllReadoutPixels`
   std::function<void(std::function<void(CellIDType)>)> m_loopCellIDs;
   // local function to generate rng cellIDs; defined in initialization and called by `VisitAllRngPixels`
-  std::function<void(std::function<void(CellIDType)>, float)> m_rngCellIDs;
-
-private:
-  // random number generators
-  TRandomMixMax m_random;
+  std::function<void(std::function<void(CellIDType)>, float, const std::function<double()>&)>
+      m_rngCellIDs;
 };
 } // namespace richgeo
