@@ -58,7 +58,16 @@ public:
 
 #endif
 
-Log_service::Log_service(JApplication* app) : m_application(app), m_log_level_str("info") {
+namespace {
+#if SPDLOG_VERSION >= 11400 && (!defined(SPDLOG_NO_TLS) || !SPDLOG_NO_TLS)
+constexpr const char* kDefaultLogFormat = "[%&] [%n] [%^%l%$] %v";
+#else
+constexpr const char* kDefaultLogFormat = "[%n] [%^%l%$] %v";
+#endif
+} // namespace
+
+Log_service::Log_service(JApplication* app)
+    : m_application(app), m_log_level_str("info"), m_log_format_str(kDefaultLogFormat) {
   // Here one could add centralized documentation for spdlog::default_logger()
   // All subsequent loggers are cloned from the spdlog::default_logger()
 
@@ -68,10 +77,7 @@ Log_service::Log_service(JApplication* app) : m_application(app), m_log_level_st
 
   auto formatter = std::make_unique<spdlog::pattern_formatter>();
 #if SPDLOG_VERSION >= 11400 && (!defined(SPDLOG_NO_TLS) || !SPDLOG_NO_TLS)
-  m_log_format_str = "[%&] [%n] [%^%l%$] %v";
   formatter->add_flag<mdc_formatter_flag>('&');
-#else
-  m_log_format_str = "[%n] [%^%l%$] %v";
 #endif
   m_application->SetDefaultParameter("eicrecon:LogFormat", m_log_format_str,
                                      "spdlog pattern string");
