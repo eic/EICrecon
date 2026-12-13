@@ -110,7 +110,7 @@ void FarDetectorTrackerCluster::ClusterHits(
       }
     }
 
-    available[maxIndex] = 0;
+    available[maxIndex] = false;
 
     ROOT::VecOps::RVec<unsigned long> clusterList = {maxIndex};
     ROOT::VecOps::RVec<float> clusterT;
