@@ -28,6 +28,9 @@ void PulseNoise::process(const PulseNoise::Input& input, const PulseNoise::Outpu
   auto seed = m_uid.getUniqueID(*headers, name());
   std::default_random_engine generator(seed);
   dd4hep::detail::FalphaNoise falpha(m_cfg.poles, m_cfg.alpha, m_cfg.variance);
+  for (std::size_t i = 0; i < m_cfg.burnInSamples; ++i) {
+    falpha(generator);
+  }
 
   for (const auto& pulse : *inPulses) {
 

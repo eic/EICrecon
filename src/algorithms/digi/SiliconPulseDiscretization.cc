@@ -12,6 +12,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 #include "SiliconPulseDiscretization.h"
 // use TGraph for interpolation
@@ -30,8 +31,8 @@ double SiliconPulseDiscretization::_interpolateOrZero(const TGraph& graph, doubl
   }
   double height = graph.Eval(t, nullptr, "S"); // spline interpolation
   if (!std::isfinite(height)) {
-    error("Pulse interpolation returns nan. This happen mostly because there are multiple "
-          "pulse height values at the same time. Did you call PulseCombiner?");
+    error("Pulse interpolation returns nan. This happens mostly because a pulse has multiple "
+          "height values at the same time.");
   }
   return height;
 }
@@ -46,42 +47,50 @@ void SiliconPulseDiscretization::process(const SiliconPulseDiscretization::Input
   // If we loop through those time interval with nothing in it, the creation of outPulses will take forever
   // Speeds things up by denoting which EICROCcycle contains pulse information
   // And only focus on those cycles
-  std::unordered_map<dd4hep::rec::CellID, std::pair<TGraph, std::unordered_set<int>>>
-      graphAndCycle4Cells;
+  //
+  // Each input pulse gets its own interpolating graph: a single spline through all pulses of
+  // a cell would bridge the gap between separate pulses with spurious excursions. Pulses that
+  // overlap in time add up.
+  struct PulseGraph {
+    TGraph graph;
+    double tMin;
+    double tMax;
+  };
+  std::unordered_map<dd4hep::rec::CellID,
+                     std::pair<std::vector<PulseGraph>, std::unordered_set<int>>>
+      graphsAndCycle4Cells;
 
   for (const auto& pulse : *inPulses) {
 
     auto cellID   = pulse.getCellID();
     auto time     = pulse.getTime();
     auto interval = pulse.getInterval();
+    auto nSamples = pulse.getAmplitude().size();
+    if (nSamples == 0) {
+      continue;
+    }
 
-    // one TGraph per pulse
-    // Interpolate the pulse with TGraph
-    auto& graph        = graphAndCycle4Cells[cellID].first;
-    auto& activeCycles = graphAndCycle4Cells[cellID].second;
-    for (unsigned int i = 0; i < pulse.getAmplitude().size(); i++) {
-      auto currTime = time + i * interval;
+    auto& [graphs, activeCycles] = graphsAndCycle4Cells[cellID];
+    auto& graph                  = graphs.emplace_back().graph;
+    for (unsigned int i = 0; i < nSamples; i++) {
+      // global time of this sample; the output is sampled in the same frame
+      auto currTime = time + i * interval + m_cfg.global_offset;
       // current EICROC cycle
       int EICROCCycle = std::floor(currTime / m_cfg.EICROC_period);
       activeCycles.insert(EICROCCycle);
-      graph.SetPoint(graph.GetN(), currTime + m_cfg.global_offset, pulse.getAmplitude()[i]);
+      graph.SetPoint(graph.GetN(), currTime, pulse.getAmplitude()[i]);
     }
-  }
-
-  // sort all pulses data points to avoid TGraph::Eval giving nan due to non-monotonic data
-  for (auto& [_, graphAndCycle] : graphAndCycle4Cells) {
-    graphAndCycle.first.Sort();
-    graphAndCycle.first.SetBit(TGraph::kIsSortedX);
+    // sort data points to avoid TGraph::Eval giving nan due to non-monotonic data
+    graph.Sort();
+    graph.SetBit(TGraph::kIsSortedX);
+    graphs.back().tMin = graph.GetX()[0];
+    graphs.back().tMax = graph.GetX()[graph.GetN() - 1];
   }
 
   // sum all digitized pulses
-  for (const auto& [cellID, graphAndCycle] : graphAndCycle4Cells) {
-    const auto& graph       = graphAndCycle.first;
-    const auto& activeCycle = graphAndCycle.second;
-    double tMin             = NAN;
-    double tMax             = NAN;
-    double temp             = NAN; // do not use
-    graph.ComputeRange(tMin, temp, tMax, temp);
+  for (const auto& [cellID, graphsAndCycle] : graphsAndCycle4Cells) {
+    const auto& graphs      = graphsAndCycle.first;
+    const auto& activeCycle = graphsAndCycle.second;
 
     for (int curriEICRocCycle : activeCycle) {
       // time beings at an EICROC cycle
@@ -96,7 +105,11 @@ void SiliconPulseDiscretization::process(const SiliconPulseDiscretization::Input
       // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter, security.FloatLoopCounter)
       for (double currTime = startTime; currTime < startTime + m_cfg.EICROC_period;
            currTime += m_cfg.local_period) {
-        outPulse.addToAdcCounts(this->_interpolateOrZero(graph, currTime, tMin, tMax));
+        double height = 0;
+        for (const auto& pg : graphs) {
+          height += this->_interpolateOrZero(pg.graph, currTime, pg.tMin, pg.tMax);
+        }
+        outPulse.addToAdcCounts(height);
       }
     }
   }
