@@ -1010,7 +1010,7 @@ jobs:
 
           # Start eicrecon in managed mode (background)
           $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{env.JANA_OPTIONS_GUN}} \
-            -Ppodio:managed_socket_path=${SOCKET_PATH} -Pjana:nthreads=4 &
+            -Ppodio:managed_socket_path=${SOCKET_PATH} -Pnthreads=4 &
           EICRECON_PID=$!
           echo "Started eicrecon (PID ${EICRECON_PID}) in managed ZMQ mode"
 
