@@ -162,18 +162,6 @@ void CalorimeterHitReco::process(const CalorimeterHitReco::Input& input,
   const auto [rawhits] = input;
   auto [recohits]      = output;
 
-  // For some detectors, the cellID in the raw hits may be broken
-  // (currently this is the HcalBarrel). In this case, dd4hep
-  // prints an error message and throws an exception. We catch
-  // the exception and handle it, but the screen gets flooded
-  // with these messages. Keep a count of these and if a max
-  // number is encountered disable this algorithm. A useful message
-  // indicating what is going on is printed below where the
-  // error is detector.
-  if (NcellIDerrors >= MaxCellIDerrors) {
-    return;
-  }
-
   for (const auto& rh : *rawhits) {
 
     //did not pass the zero-suppresion threshold
@@ -240,14 +228,16 @@ void CalorimeterHitReco::process(const CalorimeterHitReco::Input& input,
         local = m_local;
       }
     } catch (...) {
-      // Error looking up cellID. Messages should already have been printed.
-      // Also, see comment at top of this method.
-      if (++NcellIDerrors >= MaxCellIDerrors) {
-        error("Maximum number of errors reached: {}", MaxCellIDerrors);
-        error("This is likely an issue with the cellID being unknown.");
-        error("Note: local_mask={:X} example cellID={:x}", local_mask, cellID);
-        error("Disabling this algorithm since it requires a valid cellID.");
-        error("(See {}:{})", __FILE__, __LINE__);
+      // For some detectors the cellID in the raw hits may be broken; dd4hep then prints its own
+      // message and throws. Skip only this hit, so that the output for an event does not depend
+      // on how many earlier events this instance (one per event slot) has processed.
+      // The counter only rate-limits the messages.
+      if (++NcellIDerrors <= MaxCellIDerrors) {
+        warning("Skipping hit with unknown cellID {:#x} (local_mask={:#x})", cellID, local_mask);
+        if (NcellIDerrors == MaxCellIDerrors) {
+          warning("Reached {} unknown-cellID errors; further ones are skipped silently",
+                  MaxCellIDerrors);
+        }
       }
       continue;
     }
