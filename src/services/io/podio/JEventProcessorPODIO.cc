@@ -623,11 +623,11 @@ void JEventProcessorPODIO::Init() {
 
 podio::Writer JEventProcessorPODIO::MakeWriter(const std::string& output_file) const {
   std::string backend_lower = m_output_backend;
-  std::transform(backend_lower.begin(), backend_lower.end(), backend_lower.begin(),
-                 [](unsigned char c) { return std::tolower(c); });
+  std::ranges::transform(backend_lower, backend_lower.begin(),
+                         [](unsigned char c) { return std::tolower(c); });
   std::string algorithm_lower = m_output_compression_algorithm;
-  std::transform(algorithm_lower.begin(), algorithm_lower.end(), algorithm_lower.begin(),
-                 [](unsigned char c) { return std::tolower(c); });
+  std::ranges::transform(algorithm_lower, algorithm_lower.begin(),
+                         [](unsigned char c) { return std::tolower(c); });
 
   if (algorithm_lower.empty()) {
     if (m_output_compression_level >= 0) {
@@ -644,7 +644,9 @@ podio::Writer JEventProcessorPODIO::MakeWriter(const std::string& output_file) c
     int default_level;
   };
   static const std::map<std::string, AlgorithmInfo> algorithms{
-      {"none", {0, 0}}, {"zlib", {1, 1}}, {"lzma", {2, 7}}, {"lz4", {4, 4}}, {"zstd", {5, 5}},
+      {"none", {.code = 0, .default_level = 0}}, {"zlib", {.code = 1, .default_level = 1}},
+      {"lzma", {.code = 2, .default_level = 7}}, {"lz4", {.code = 4, .default_level = 4}},
+      {"zstd", {.code = 5, .default_level = 5}},
   };
   auto it = algorithms.find(algorithm_lower);
   if (it == algorithms.end()) {
