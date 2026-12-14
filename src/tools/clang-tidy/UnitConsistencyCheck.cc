@@ -282,7 +282,12 @@ namespace {
     explicit Analyzer(UnitConsistencyCheck& check) : m_check(check) {}
 
     void run(const Stmt* body, const CXXConstructorDecl* constructor = nullptr) {
-      for (int iteration = 0; iteration < 8; ++iteration) {
+      // One pass over the body resolves chains where definitions precede their uses. More
+      // passes are only needed for variables that are assigned after they are used (loops).
+      // Tags only move Unset -> Literal -> Known -> Unknown, so the iteration terminates; the
+      // cap bounds the cost for pathological functions, where remaining tags become unknown.
+      static constexpr int max_passes = 32;
+      for (int iteration = 0; iteration < max_passes; ++iteration) {
         m_changed = false;
         visitAll(body, constructor);
         if (!m_changed) {
@@ -538,8 +543,11 @@ namespace {
       case Op::Additive:
         return join(eval(lhs), eval(rhs));
       case Op::Assign:
-      case Op::AddAssign:
-        return eval(rhs);
+      case Op::AddAssign: {
+        // the value of an assignment is the assigned-to object: `x = 0` keeps the unit of x
+        const UnitTag value = eval(rhs);
+        return value.kind == UnitTag::Literal ? eval(lhs) : value;
+      }
       default:
         return makeTag(UnitTag::Unknown);
       }

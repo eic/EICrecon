@@ -1,7 +1,8 @@
 # EICrecon clang-tidy plugin
 
 Project-specific clang-tidy checks, built as a plugin that is loaded with `clang-tidy -load`.
-The plugin is not part of the EICrecon build. It must be built against the same LLVM version as
+The plugin is not part of the EICrecon build. The file name below is the one on Linux
+(`libEICreconTidy.so`); on other platforms use the module that CMake builds. It must be built against the same LLVM version as
 the `clang-tidy` that loads it.
 
 ```bash

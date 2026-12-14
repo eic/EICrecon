@@ -1,4 +1,6 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later Copyright (C) 2026 Wouter Deconinck
+# SPDX-License-Identifier: LGPL-3.0-or-later
+#
+# Copyright (C) 2026 Wouter Deconinck
 
 # Standalone build of the EICrecon clang-tidy plugin (not part of the main
 # build), see README.md.
