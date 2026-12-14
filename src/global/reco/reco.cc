@@ -232,7 +232,7 @@ void InitPlugin(JApplication* app) {
   // so the cluster collection, output and calo_id are paired in one place.
   struct MatchedCalo {
     std::string name;
-    std::string factoryPrefix{}; // empty: <name>TrackClusterMatches
+    std::string factoryPrefix; // empty: <name>TrackClusterMatches
   };
   const std::vector<MatchedCalo> matchedCalos{
       // forward
