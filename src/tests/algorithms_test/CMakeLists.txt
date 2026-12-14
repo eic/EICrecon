@@ -24,6 +24,7 @@ add_executable(
   tracking_ActsGeometryProvider.cc
   digi_MPGDTrackerDigi.cc
   digi_SiliconTrackerDigi.cc
+  interfaces_UniqueIDGenSvc.cc
   tracking_B0TrackSeeding.cc
   tracking_TrackSeeding.cc
   pid_MergeTracks.cc
@@ -38,7 +39,8 @@ add_executable(
   podio_CollectionMatching.cc
   reco_ChargedLambdaReconstruction.cc
   reco_ClustersToParticles.cc
-  reco_InclusiveKinematicsTruth.cc)
+  reco_InclusiveKinematicsTruth.cc
+  calorimetry_CalorimeterCALOROCRecoLRMerger.cc)
 
 # Add Acts version definitions to test executable
 target_compile_definitions(

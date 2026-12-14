@@ -183,7 +183,11 @@ CI runs `src/scripts/verify_for_dangling_references.py` on `eicrecon-gun` and `e
 
 ## Unit System Policy
 
-EICrecon mixes three unit systems. They are **not interchangeable**: `edm4eic::unit` and `Acts::UnitConstants` are millimeter/GeV-based (mm = GeV = 1, matching EDM4hep's native convention, but Acts uses a speed of light of 1 so time is expressed as a length scale, e.g. `Acts::UnitConstants::ns = 299.792458 * Acts::UnitConstants::mm`), while `dd4hep` is centimeter/MeV-based (`dd4hep::mm` = 0.1, `dd4hep::MeV` = 1). Using the wrong system often still gives numerically correct results by accident, so intent must be made explicit.
+EICrecon mixes three unit systems. They are **not interchangeable**:
+- `edm4eic::unit` and `Acts::UnitConstants` are millimeter/GeV-based (mm = GeV = 1, matching EDM4hep's native convention), but Acts uses a speed of light of 1 so time is expressed as a length scale, e.g. `Acts::UnitConstants::ns = 299.792458 * Acts::UnitConstants::mm`, while EDM4hep and EDM4eic generally store times with ns = 1, i.e. `edm4eic::unit::ns` = 1.
+- `dd4hep` is centimeter/GeV/second-based (`dd4hep::mm` = 0.1, `dd4hep::GeV` = 1, `dd4hep::s` = 1).
+
+Using the wrong system often still gives numerically correct results by accident, so intent must be made explicit.
 
 **Rules:**
 
