@@ -12,6 +12,8 @@
 #include <clang/AST/StmtCXX.h>
 #include <clang/ASTMatchers/ASTMatchFinder.h>
 #include <clang/ASTMatchers/ASTMatchers.h>
+#include <clang/Lex/Lexer.h>
+#include <llvm/ADT/SmallVector.h>
 #include <llvm/ADT/DenseSet.h>
 #include <llvm/ADT/StringSwitch.h>
 
@@ -276,10 +278,89 @@ namespace {
     return expr;
   }
 
+  struct UnitInfo {
+    System system;
+    std::string name;
+    Dims dims;
+  };
+
+  /// System, name and dimension of a unit constant
+  std::optional<UnitInfo> unitInfo(const VarDecl* var) {
+    const std::string qualified = var->getQualifiedNameAsString();
+    llvm::StringRef name(qualified);
+    std::optional<System> system;
+    if (name.consume_front("edm4eic::unit::")) {
+      system = EDM;
+    } else if (name.consume_front("Acts::UnitConstants::")) {
+      system = ACTS;
+    } else if (name.consume_front("dd4hep::units::") || name.consume_front("dd4hep::")) {
+      system = DD4HEP;
+    }
+    if (!system || name.contains("::")) {
+      return std::nullopt;
+    }
+    if (auto dims = unitDims(name)) {
+      return UnitInfo{*system, name.str(), *dims};
+    }
+    return std::nullopt;
+  }
+
+  /// Unit of a dimension that is 1 in the EDM system (and exists in edm4eic::unit and dd4hep)
+  const char* baseUnit(int dimension) {
+    static const char* const names[NDIM] = {"mm", "ns", "GeV", nullptr};
+    return names[dimension];
+  }
+
+  bool edmHasUnit(llvm::StringRef name) {
+    return llvm::StringSwitch<bool>(name)
+        .Cases("mm", "cm", "um", "nm", "m", true)
+        .Cases("ns", "s", "ms", "us", "ps", true)
+        .Cases("GeV", "MeV", "keV", "eV", true)
+        .Default(false);
+  }
+
+  struct SingleDimension {
+    int dimension;
+    int exponent;
+  };
+
+  /// Tag with a single dimension to the power +1 or -1, in the given system only
+  std::optional<SingleDimension> singleDimension(const UnitTag& tag, int system) {
+    if (!isKnown(tag) || numSystems(tag) != 1 || !hasSystem(tag, system)) {
+      return std::nullopt;
+    }
+    std::optional<SingleDimension> result;
+    for (int i = 0; i < NDIM; ++i) {
+      const int e = tag.exponents[system * NDIM + i];
+      if (e == 0) {
+        continue;
+      }
+      if (result || (e != 1 && e != -1)) {
+        return std::nullopt;
+      }
+      result = SingleDimension{i, e};
+    }
+    return result;
+  }
+
+  bool isProduct(const Expr* expr) {
+    const auto* binary = dyn_cast<BinaryOperator>(expr->IgnoreParenImpCasts());
+    return binary != nullptr && (binary->getOpcode() == BO_Mul || binary->getOpcode() == BO_Div);
+  }
+
+  /// Suggested edit for a diagnostic
+  struct Fix {
+    llvm::SmallVector<FixItHint, 3> hints;
+    bool neutral      = true; ///< the fix does not change the numerical value
+    bool needs_edm    = false;
+    bool needs_dd4hep = false;
+  };
+
   /// Per-function analysis: fixed-point iteration over variable tags, then a reporting pass.
   class Analyzer {
   public:
-    explicit Analyzer(UnitConsistencyCheck& check) : m_check(check) {}
+    Analyzer(UnitConsistencyCheck& check, ASTContext& context)
+        : m_check(check), m_context(context) {}
 
     void run(const Stmt* body, const CXXConstructorDecl* constructor = nullptr) {
       // One pass over the body resolves chains where definitions precede their uses. More
@@ -300,6 +381,7 @@ namespace {
 
   private:
     UnitConsistencyCheck& m_check;
+    ASTContext& m_context;
     llvm::DenseMap<const VarDecl*, UnitTag> m_vars;
     llvm::DenseSet<const VarDecl*> m_unit_vars; ///< local variables built from unit constants only
     bool m_report  = false;
@@ -389,21 +471,10 @@ namespace {
       UnitTag tag      = makeTag(UnitTag::Unknown);
       const Expr* init = nullptr;
       if (const auto* var = dyn_cast<VarDecl>(decl)) {
-        const std::string qualified = var->getQualifiedNameAsString();
-        llvm::StringRef name(qualified);
-        std::optional<System> system;
-        if (name.consume_front("edm4eic::unit::")) {
-          system = EDM;
-        } else if (name.consume_front("Acts::UnitConstants::")) {
-          system = ACTS;
-        } else if (name.consume_front("dd4hep::units::") || name.consume_front("dd4hep::")) {
-          system = DD4HEP;
-        }
-        if (system && !name.contains("::")) {
-          if (auto dims = unitDims(name)) {
-            tag = makeTag(*system, *dims);
-          }
-        } else if (!system && var->getType().isConstQualified()) {
+        if (auto unit = unitInfo(var)) {
+          tag = makeTag(unit->system, unit->dims);
+        } else if (!llvm::StringRef(var->getQualifiedNameAsString()).starts_with("dd4hep::") &&
+                   var->getType().isConstQualified()) {
           init = var->getAnyInitializer();
         }
       } else if (const auto* field = dyn_cast<FieldDecl>(decl)) {
@@ -689,6 +760,170 @@ namespace {
       }
     }
 
+    // ---- suggested fixes ----
+
+    SourceLocation endOf(const Expr* expr) const {
+      return Lexer::getLocForEndOfToken(expr->getEndLoc(), 0, m_context.getSourceManager(),
+                                        m_context.getLangOpts());
+    }
+
+    static bool inMacro(const Expr* expr) {
+      return expr->getBeginLoc().isMacroID() || expr->getEndLoc().isMacroID();
+    }
+
+    /// Append `suffix` to the expression, in parentheses where precedence requires it
+    std::optional<Fix> suffixFix(const Expr* expr, const std::string& suffix) const {
+      const SourceLocation end = endOf(expr);
+      if (inMacro(expr) || end.isInvalid()) {
+        return std::nullopt;
+      }
+      Fix fix;
+      const Expr* inner = expr->IgnoreImplicit();
+      bool parens       = isa<ConditionalOperator>(inner);
+      if (const auto* binary = dyn_cast<BinaryOperator>(inner)) {
+        parens = !isProduct(binary);
+      } else if (const auto* call = dyn_cast<CXXOperatorCallExpr>(inner)) {
+        parens = call->getNumArgs() == 2 && call->getOperator() != OO_Star &&
+                 call->getOperator() != OO_Slash && call->getOperator() != OO_Subscript &&
+                 call->getOperator() != OO_Call;
+      }
+      if (parens) {
+        fix.hints.push_back(FixItHint::CreateInsertion(expr->getBeginLoc(), "("));
+        fix.hints.push_back(FixItHint::CreateInsertion(end, ")" + suffix));
+      } else {
+        fix.hints.push_back(FixItHint::CreateInsertion(end, suffix));
+      }
+      return fix;
+    }
+
+    struct Factor {
+      const Expr* expr;
+      int sign;              ///< +1: multiplies the product, -1: divides it
+      SourceLocation op_loc; ///< operator in front of the factor (invalid for the first factor)
+      bool insertable;       ///< a factor inserted at op_loc multiplies the whole product
+    };
+
+    void flatten(const Expr* expr, int sign, SourceLocation op_loc, bool insertable,
+                 llvm::SmallVectorImpl<Factor>& factors) {
+      const auto* binary = dyn_cast<BinaryOperator>(expr->IgnoreParenImpCasts());
+      if (binary == nullptr || (binary->getOpcode() != BO_Mul && binary->getOpcode() != BO_Div)) {
+        factors.push_back({expr, sign, op_loc, insertable});
+        return;
+      }
+      const bool divide = binary->getOpcode() == BO_Div;
+      flatten(binary->getLHS(), sign, op_loc, insertable, factors);
+      // inside a parenthesised divisor, multiplication and division are swapped
+      flatten(binary->getRHS(), divide ? -sign : sign, binary->getOperatorLoc(),
+              insertable && !(divide && isProduct(binary->getRHS())), factors);
+    }
+
+    /// Fix for an EDM value that is multiplied or divided by a unit of another system:
+    ///  - conversion `x * dd4hep::mm`: insert the EDM unit, `x / edm4eic::unit::mm * dd4hep::mm`
+    ///  - number `x / dd4hep::GeV`: use the EDM unit, `x / edm4eic::unit::GeV`
+    std::optional<Fix> productFix(const Expr* root) {
+      llvm::SmallVector<Factor, 8> factors;
+      flatten(root, +1, SourceLocation(), true, factors);
+      UnitTag value = makeTag(UnitTag::Literal);
+      std::optional<UnitInfo> unit;
+      const Factor* unit_factor   = nullptr;
+      const DeclRefExpr* unit_ref = nullptr;
+      for (const Factor& factor : factors) {
+        const auto* ref = dyn_cast<DeclRefExpr>(factor.expr->IgnoreParenImpCasts());
+        const auto* var = ref != nullptr ? dyn_cast<VarDecl>(ref->getDecl()) : nullptr;
+        if (auto info = var != nullptr ? unitInfo(var) : std::nullopt) {
+          if (unit) {
+            return std::nullopt; // more than one unit: ambiguous
+          }
+          unit        = info;
+          unit_factor = &factor;
+          unit_ref    = ref;
+        } else {
+          value = combine(value, evalRaw(factor.expr), factor.sign);
+        }
+      }
+      const auto dim = singleDimension(value, EDM);
+      if (!unit || unit->system == EDM || !dim || baseUnit(dim->dimension) == nullptr ||
+          inMacro(root) || inMacro(unit_ref)) {
+        return std::nullopt;
+      }
+      for (int i = 0; i < NDIM; ++i) {
+        if (unit->dims[i] != (i == dim->dimension ? 1 : 0)) {
+          return std::nullopt;
+        }
+      }
+      Fix fix;
+      fix.needs_edm = true;
+      if (unit_factor->sign == dim->exponent) {
+        // conversion to the unit's system
+        if (!unit_factor->insertable) {
+          return std::nullopt;
+        }
+        const std::string factor = std::string(dim->exponent > 0 ? "/ " : "* ") +
+                                   "edm4eic::unit::" + baseUnit(dim->dimension);
+        if (unit_factor->op_loc.isValid()) {
+          fix.hints.push_back(FixItHint::CreateInsertion(unit_factor->op_loc, factor + " "));
+        } else if (const SourceLocation end = endOf(root); end.isValid()) {
+          fix.hints.push_back(FixItHint::CreateInsertion(end, " " + factor));
+        } else {
+          return std::nullopt;
+        }
+        return fix;
+      }
+      // value expressed as a number in the unit: the unit must be the EDM one
+      if (!edmHasUnit(unit->name)) {
+        return std::nullopt;
+      }
+      fix.hints.push_back(
+          FixItHint::CreateReplacement(CharSourceRange::getTokenRange(unit_ref->getSourceRange()),
+                                       "edm4eic::unit::" + unit->name));
+      fix.neutral =
+          (unit->system == DD4HEP && dim->dimension == ENERGY) ||
+          (unit->system == ACTS && (dim->dimension == LENGTH || dim->dimension == ENERGY));
+      return fix;
+    }
+
+    /// Emit a warning with its fix: on the warning itself if the fix keeps the numerical value
+    /// (or the FixValueChanging option is set), otherwise on a note.
+    template <typename... Args>
+    void report(SourceLocation loc, const std::optional<Fix>& fix, llvm::StringRef message,
+                const Args&... args) {
+      const bool on_warning  = fix && (fix->neutral || m_check.fixValueChanging());
+      const std::string text = (message + ((fix && !fix->neutral && on_warning)
+                                               ? " (the suggested fix changes the numerical value)"
+                                               : ""))
+                                   .str();
+      {
+        auto builder = m_check.diag(loc, text);
+        (builder << ... << args);
+        if (on_warning) {
+          addHints(builder, *fix, loc);
+        }
+      }
+      if (fix && !on_warning) {
+        auto note =
+            m_check.diag(loc, "the suggested fix changes the numerical value", DiagnosticIDs::Note);
+        addHints(note, *fix, loc);
+      }
+    }
+
+    void addHints(DiagnosticBuilder& builder, const Fix& fix, SourceLocation loc) {
+      for (const FixItHint& hint : fix.hints) {
+        builder << hint;
+      }
+      const SourceManager& sm = m_context.getSourceManager();
+      const FileID file       = sm.getFileID(sm.getExpansionLoc(loc));
+      if (fix.needs_edm) {
+        if (auto include = m_check.includeFix(file, "<edm4eic/unit_system.h>")) {
+          builder << *include;
+        }
+      }
+      if (fix.needs_dd4hep) {
+        if (auto include = m_check.includeFix(file, "<DD4hep/DD4hepUnits.h>")) {
+          builder << *include;
+        }
+      }
+    }
+
     void checkSame(const Expr* lhs, const Expr* rhs, SourceLocation loc, llvm::StringRef what) {
       if (!m_report) {
         return;
@@ -722,8 +957,19 @@ namespace {
       }
       const UnitTag tag = eval(arg);
       if (isKnown(tag) && !isPure(tag) && !hasSystem(tag, DD4HEP)) {
-        m_check.diag(arg->getExprLoc(), "value in %0 passed to '%1', which expects DD4hep units")
-            << toString(tag) << callee;
+        std::optional<Fix> fix;
+        if (const auto dim = singleDimension(tag, EDM);
+            dim && dim->exponent == 1 && baseUnit(dim->dimension) != nullptr) {
+          const std::string unit = baseUnit(dim->dimension);
+          fix = suffixFix(arg, " / edm4eic::unit::" + unit + " * dd4hep::" + unit);
+          if (fix) {
+            fix->neutral      = dim->dimension == ENERGY;
+            fix->needs_edm    = true;
+            fix->needs_dd4hep = true;
+          }
+        }
+        report(arg->getExprLoc(), fix, "value in %0 passed to '%1', which expects DD4hep units",
+               toString(tag), callee);
       }
     }
 
@@ -799,9 +1045,19 @@ namespace {
             const UnitTag expected = makeTag(EDM, *dims);
             const UnitTag actual   = eval(call->getArg(0));
             if (differ(expected, actual)) {
-              m_check.diag(call->getArg(0)->getExprLoc(),
-                           "value in %0 passed to '%1', which stores %2")
-                  << toString(actual) << method->getName() << toString(expected);
+              std::optional<Fix> fix;
+              if (const auto dim = singleDimension(expected, EDM);
+                  dim && isPure(actual) && baseUnit(dim->dimension) != nullptr) {
+                // a plain number: state the EDM unit it is in
+                fix = suffixFix(call->getArg(0), std::string(dim->exponent > 0 ? " * " : " / ") +
+                                                     "edm4eic::unit::" + baseUnit(dim->dimension));
+                if (fix) {
+                  fix->needs_edm = true;
+                }
+              }
+              report(call->getArg(0)->getExprLoc(), fix,
+                     "value in %0 passed to '%1', which stores %2", toString(actual),
+                     method->getName(), toString(expected));
             }
           }
         }
@@ -877,10 +1133,10 @@ namespace {
         const auto* expr  = cast<Expr>(stmt);
         const UnitTag tag = evalRaw(expr);
         if (isMixed(tag) && !(isConversion(tag) && isUnitOnly(expr))) {
-          m_check.diag(expr->getExprLoc(),
-                       "product mixes unit systems (%0); convert with 'value / <unit of source "
-                       "system> * <unit of target system>'")
-              << toString(tag) << expr->getSourceRange();
+          report(expr->getExprLoc(), productFix(expr),
+                 "product mixes unit systems (%0); convert with 'value / <unit of source "
+                 "system> * <unit of target system>'",
+                 toString(tag));
         }
       }
       bool transparent = isa<ParenExpr>(stmt) || isa<ImplicitCastExpr>(stmt) ||
@@ -899,10 +1155,20 @@ namespace {
 
 UnitConsistencyCheck::UnitConsistencyCheck(llvm::StringRef name,
                                            clang::tidy::ClangTidyContext* context)
-    : ClangTidyCheck(name, context), m_strict(Options.get("StrictDimensionless", false)) {}
+    : ClangTidyCheck(name, context)
+    , m_strict(Options.get("StrictDimensionless", false))
+    , m_fix_value_changing(Options.get("FixValueChanging", false))
+    , m_inserter(clang::tidy::utils::IncludeSorter::IS_LLVM, areDiagsSelfContained()) {}
+
+void UnitConsistencyCheck::registerPPCallbacks(const SourceManager& /*source_manager*/,
+                                               Preprocessor* pp,
+                                               Preprocessor* /*module_expander*/) {
+  m_inserter.registerPreprocessor(pp);
+}
 
 void UnitConsistencyCheck::storeOptions(clang::tidy::ClangTidyOptions::OptionMap& opts) {
   Options.store(opts, "StrictDimensionless", m_strict);
+  Options.store(opts, "FixValueChanging", m_fix_value_changing);
 }
 
 void UnitConsistencyCheck::registerMatchers(MatchFinder* finder) {
@@ -918,7 +1184,7 @@ void UnitConsistencyCheck::registerMatchers(MatchFinder* finder) {
 void UnitConsistencyCheck::check(const MatchFinder::MatchResult& result) {
   if (const auto* init = result.Nodes.getNodeAs<Expr>("init")) {
     if (!init->isInstantiationDependent()) {
-      Analyzer(*this).run(init);
+      Analyzer(*this, *result.Context).run(init);
     }
     return;
   }
@@ -931,7 +1197,7 @@ void UnitConsistencyCheck::check(const MatchFinder::MatchResult& result) {
       method != nullptr && method->getParent()->isLambda()) {
     return;
   }
-  Analyzer(*this).run(function->getBody(), dyn_cast<CXXConstructorDecl>(function));
+  Analyzer(*this, *result.Context).run(function->getBody(), dyn_cast<CXXConstructorDecl>(function));
 }
 
 } // namespace eicrecon::tidy

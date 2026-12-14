@@ -4,10 +4,12 @@
 #pragma once
 
 #include <clang-tidy/ClangTidyCheck.h>
+#include <clang-tidy/utils/IncludeInserter.h>
 #include <llvm/ADT/DenseMap.h>
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 namespace eicrecon::tidy {
 
@@ -43,6 +45,11 @@ struct UnitTag {
 ///  - StrictDimensionless (default false): also report a dimensionless value where a
 ///    dimensioned one is expected (e.g. `setPosition(x / dd4hep::mm)` without
 ///    `* edm4eic::unit::mm`).
+///  - FixValueChanging (default false): where a suggested fix changes the numerical value (e.g.
+///    `x / dd4hep::mm` on an EDM length becomes `x / edm4eic::unit::mm`), attach it to the
+///    warning, so that it is shown as a suggestion and applied by `--fix`. By default such
+///    fixes are attached to a note and only applied by `--fix-notes`. Fixes that keep the
+///    numerical value are always attached to the warning.
 class UnitConsistencyCheck : public clang::tidy::ClangTidyCheck {
 public:
   UnitConsistencyCheck(llvm::StringRef name, clang::tidy::ClangTidyContext* context);
@@ -50,14 +57,23 @@ public:
     return lang_opts.CPlusPlus;
   }
   void storeOptions(clang::tidy::ClangTidyOptions::OptionMap& opts) override;
+  void registerPPCallbacks(const clang::SourceManager& source_manager, clang::Preprocessor* pp,
+                           clang::Preprocessor* module_expander) override;
   void registerMatchers(clang::ast_matchers::MatchFinder* finder) override;
   void check(const clang::ast_matchers::MatchFinder::MatchResult& result) override;
 
   bool strict() const { return m_strict; }
+  bool fixValueChanging() const { return m_fix_value_changing; }
+  /// Fix that adds `#include <header>` to the file, unless it is already included
+  std::optional<clang::FixItHint> includeFix(clang::FileID file, llvm::StringRef header) {
+    return m_inserter.createIncludeInsertion(file, header);
+  }
   llvm::DenseMap<const clang::ValueDecl*, UnitTag>& globals() { return m_globals; }
 
 private:
   bool m_strict;
+  bool m_fix_value_changing;
+  clang::tidy::utils::IncludeInserter m_inserter;
   /// Tags of unit constants, namespace-scope constants and class members (per translation unit)
   llvm::DenseMap<const clang::ValueDecl*, UnitTag> m_globals;
 };
