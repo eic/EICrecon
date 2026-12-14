@@ -9,6 +9,7 @@
 #include <tuple>
 
 #include "TrackProtoClusterMatchPromoter.h"
+#include "algorithms/interfaces/RequireSameCollection.h"
 
 namespace eicrecon {
 
@@ -27,6 +28,18 @@ void TrackProtoClusterMatchPromoter::process(
   // grab inputs/outputs
   const auto [in_links, in_protos, in_clusts] = input;
   auto [out_matches]                          = output;
+
+  // links must point into the supplied protocluster collection
+  requireSameCollection(
+      *in_links,
+      [](const auto& link) {
+#if EDM4EIC_BUILD_VERSION >= EDM4EIC_VERSION(9, 0, 0)
+        return link.getFrom();
+#else
+        return link.getTo();
+#endif
+      },
+      *in_protos, "TrackProtoClusterMatchPromoter: TrackProtoClusterLink protocluster");
 
   // exit if no links in input collection
   if (in_links->size() == 0) {

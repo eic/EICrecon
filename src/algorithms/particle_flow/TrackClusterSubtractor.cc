@@ -19,6 +19,7 @@
 
 #include "TrackClusterSubtractor.h"
 #include "algorithms/interfaces/CompareObjectID.h"
+#include "algorithms/interfaces/RequireSameCollection.h"
 #include "algorithms/particle_flow/TrackClusterSubtractorConfig.h"
 
 namespace eicrecon {
@@ -43,6 +44,11 @@ void TrackClusterSubtractor::process(const TrackClusterSubtractor::Input& input,
   // grab inputs/outputs
   const auto [in_matches, in_clusters, in_projections]        = input;
   auto [out_remnants, out_expectants, out_links, out_matches] = output;
+
+  // matches must point into the supplied cluster collection
+  requireSameCollection(
+      *in_matches, [](const auto& match) { return match.getCluster(); }, *in_clusters,
+      "TrackClusterSubtractor: TrackClusterMatch cluster");
 
   // exit if no clusters in collection
   if (in_clusters->size() == 0) {
