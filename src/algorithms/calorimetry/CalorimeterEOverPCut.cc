@@ -67,12 +67,12 @@ void CalorimeterEOverPCut::process(const Input& input, const Output& output) con
   // collection directly.
   (void)hits_notnull;
 
-  auto& [out_clusters_notnull, out_track_links_notnull, out_mc_links_notnull, out_pids_notnull] =
-      output;
-  auto& out_clusters    = *out_clusters_notnull;
-  auto& out_track_links = *out_track_links_notnull;
-  auto& out_mc_links    = *out_mc_links_notnull;
-  auto& out_pids        = *out_pids_notnull;
+  const auto& [out_clusters_notnull, out_track_links_notnull, out_mc_links_notnull,
+               out_pids_notnull] = output;
+  auto& out_clusters             = *out_clusters_notnull;
+  auto& out_track_links          = *out_track_links_notnull;
+  auto& out_mc_links             = *out_mc_links_notnull;
+  auto& out_pids                 = *out_pids_notnull;
 
   // MC truth links of the input clusters, carried over to the selected clones
   const truth::EventLinkNavigator<edm4eic::MCRecoClusterParticleLinkCollection> mc_link_nav(
@@ -149,7 +149,7 @@ void CalorimeterEOverPCut::process(const Input& input, const Output& output) con
         /* type= */ 0,
         /* PDG=  */ 11,
         /* algo= */ 0,
-        /* like= */ 1.0f);
+        /* like= */ 1.0F);
     pid.addToParameters(static_cast<float>(ep));
     out_cl.addToParticleIDs(pid);
   }

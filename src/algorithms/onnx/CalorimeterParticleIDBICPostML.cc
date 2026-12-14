@@ -43,16 +43,16 @@ namespace {
     if (first_hits.empty() || first_hits.size() != second_hits.size()) {
       return false;
     }
-    return std::all_of(first_hits.begin(), first_hits.end(), [&second_hits](const auto& hit) {
-      return std::any_of(second_hits.begin(), second_hits.end(),
-                         [&hit](const auto& other_hit) { return sameHitObject(hit, other_hit); });
+    return std::ranges::all_of(first_hits, [&second_hits](const auto& hit) {
+      return std::ranges::any_of(
+          second_hits, [&hit](const auto& other_hit) { return sameHitObject(hit, other_hit); });
     });
   }
 
   bool containsCluster(const edm4eic::ClusterCollection& clusters,
                        const edm4eic::Cluster& cluster) {
-    return std::any_of(clusters.begin(), clusters.end(),
-                       [&cluster](const auto& item) { return sameHits(item, cluster); });
+    return std::ranges::any_of(clusters,
+                               [&cluster](const auto& item) { return sameHits(item, cluster); });
   }
 
   BICBranches findBranches(const edm4eic::Cluster& merged,

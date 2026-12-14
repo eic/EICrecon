@@ -38,7 +38,7 @@ namespace {
   }
 
   SimpleHit makeSimpleHit(const edm4eic::CalorimeterHit& hit) {
-    return {hit.getLayer(), hit.getEnergy(), hit.getPosition()};
+    return {.layer = hit.getLayer(), .energy = hit.getEnergy(), .position = hit.getPosition()};
   }
 
   int hitCollectionID(const edm4eic::ClusterCollection& clusters) {
@@ -92,8 +92,9 @@ namespace {
     }
 
     for (auto& bucket : buckets) {
-      std::sort(bucket.begin(), bucket.end(),
-                [](auto const& a, auto const& b) { return a.energy > b.energy; });
+      // Match the stable descending argsort used by the Python preprocessing.
+      std::ranges::stable_sort(bucket,
+                               [](auto const& a, auto const& b) { return a.energy > b.energy; });
     }
 
     const int nFeat = 5;
@@ -101,6 +102,16 @@ namespace {
       const std::size_t idx = ((static_cast<std::size_t>(layer) * nHits + hit) * nFeat + feat);
       eventTensor[idx]      = value;
     };
+
+    // Python assigns the detector flag after padding/fillna.  Empty SciFi
+    // slots therefore retain lval=1 while their four hit features stay zero.
+    if (lval != 0.F) {
+      for (int l = layerOffset; l < nLayers; ++l) {
+        for (int h = 0; h < nHits; ++h) {
+          setFeat(l, h, 4, lval);
+        }
+      }
+    }
 
     for (int l = 0; l < nLayers; ++l) {
       auto const& bucket = buckets[l];
