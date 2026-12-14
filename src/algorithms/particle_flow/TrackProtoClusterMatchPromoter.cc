@@ -42,7 +42,7 @@ void TrackProtoClusterMatchPromoter::process(
       *in_protos, "TrackProtoClusterMatchPromoter: TrackProtoClusterLink protocluster");
 
   // exit if no links in input collection
-  if (in_links->size() == 0) {
+  if (in_links->empty()) {
     debug("No track-protocluster links in collection.");
     return;
   }

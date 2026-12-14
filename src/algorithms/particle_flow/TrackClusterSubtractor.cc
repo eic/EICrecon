@@ -51,13 +51,13 @@ void TrackClusterSubtractor::process(const TrackClusterSubtractor::Input& input,
       "TrackClusterSubtractor: TrackClusterMatch cluster");
 
   // exit if no clusters in collection
-  if (in_clusters->size() == 0) {
+  if (in_clusters->empty()) {
     debug("No clusters in collection");
     return;
   }
 
   // emit debugging message if no matched tracks in collection
-  if (in_matches->size() == 0) {
+  if (in_matches->empty()) {
     debug("No matched tracks in collection.");
   }
 
