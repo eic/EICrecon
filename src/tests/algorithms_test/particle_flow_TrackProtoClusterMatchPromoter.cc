@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <deque>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 
@@ -165,6 +166,17 @@ TEST_CASE("the TrackProtoClusterMatchPromoter algorithm runs", "[TrackProtoClust
     algo_promote.process({proto_link_coll.get(), proto_coll.get(), clust_coll.get()},
                          {reco_match_coll.get()});
     REQUIRE(reco_match_coll->size() == clust_match_coll->size());
+  }
+
+  SECTION("links into a different protocluster collection throw") {
+    auto other_proto_coll = std::make_unique<edm4eic::ProtoClusterCollection>();
+    other_proto_coll->create();
+    other_proto_coll->create();
+    other_proto_coll->create();
+    REQUIRE_THROWS_AS(
+        algo_promote.process({proto_link_coll.get(), other_proto_coll.get(), clust_coll.get()},
+                             {reco_match_coll.get()}),
+        std::runtime_error);
   }
 
   SECTION("algorithm correctly matches clusters to tracks") {

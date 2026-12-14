@@ -18,6 +18,7 @@
 #include <utility>
 
 #include "TrackClusterMergeSplitter.h"
+#include "algorithms/interfaces/RequireSameCollection.h"
 #include "algorithms/particle_flow/TrackClusterMergeSplitterConfig.h"
 
 namespace eicrecon {
@@ -44,6 +45,11 @@ void TrackClusterMergeSplitter::process(const TrackClusterMergeSplitter::Input& 
   // grab inputs/outputs
   const auto [in_matches, in_clusters, in_projections] = input;
   auto [out_protos, out_links]                         = output;
+
+  // matches must point into the supplied cluster collection
+  requireSameCollection(
+      *in_matches, [](const auto& match) { return match.getCluster(); }, *in_clusters,
+      "TrackClusterMergeSplitter: TrackClusterMatch cluster");
 
   // exit if no clusters in collection
   if (in_clusters->empty()) {
