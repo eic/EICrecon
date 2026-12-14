@@ -3,6 +3,7 @@ Checks: '
   bugprone-*,
   concurrency-*,
   cppcoreguidelines-*,
+  eicrecon-*,
   modernize-*,
   portability-*,
   readability-*,
@@ -22,6 +23,8 @@ Checks: '
   -cppcoreguidelines-owning-memory
 '
 CheckOptions:
+  # eicrecon-* checks are provided by the plugin in src/tools/clang-tidy (ignored when not loaded)
+  eicrecon-unit-consistency.StrictDimensionless: false
   # Only warn on floating-point to integer narrowing (e.g. `auto t = 0; t += hit.getTime();`)
   bugprone-narrowing-conversions.WarnOnIntegerNarrowingConversion: false
   bugprone-narrowing-conversions.WarnOnIntegerToFloatingPointNarrowingConversion: false

@@ -208,6 +208,8 @@ if (P < 1 * dd4hep::MeV) ...                             // P from EDM momentum
 
 These should use `edm4eic::unit::mm` / `edm4eic::unit::GeV` / `edm4eic::unit::MeV` instead. Correct reference: `PrimaryVertices.cc` (`v.x / edm4eic::unit::mm`) and `SimCalorimeterHitProcessor.cc` (`constant<double>(...) * edm4eic::unit::mm / dd4hep::mm`).
 
+**Automated check:** the clang-tidy check `eicrecon-unit-consistency` (plugin in `src/tools/clang-tidy`, loaded by the `clang-tidy` CI job) tracks unit system and dimension of values and reports violations of these rules on changed lines. Suppress a false positive with `// NOLINT(eicrecon-unit-consistency)` and a reason.
+
 ## Timing Expectations and Critical Warnings
 
 **NEVER CANCEL these operations - they are expected to take significant time:**
