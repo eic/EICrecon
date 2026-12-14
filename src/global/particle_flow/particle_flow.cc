@@ -108,225 +108,137 @@ void InitPlugin(JApplication* app) {
   // PFAlpha: baseline PF implementation
   // ====================================================================
 
+  // Per-calorimeter inputs are written once here; collection names are
+  // derived from `name` (e.g. <name>Clusters, <name>TrackClusterMatches),
+  // so a calorimeter's clusters and track-cluster matches cannot be
+  // paired with another calorimeter's by a copy-paste mistake.
+
+  // calorimeters with track-based cluster merging/splitting
+  struct SplitMergeCalo {
+    std::string name;
+    double avgEP;
+    double sigEP;
+    double drAdd;
+    double logWeightBase;
+    bool longitudinalShowerInfoAvailable = false;
+  };
+  const std::vector<SplitMergeCalo> splitMergeCalos{
+      // backward
+      {.name = "EcalEndcapN", .avgEP = 1.0, .sigEP = 0.10, .drAdd = 0.1, .logWeightBase = 3.6},
+      {.name = "HcalEndcapN", .avgEP = 0.60, .sigEP = 0.40, .drAdd = 0.40, .logWeightBase = 6.2},
+      // central
+      {.name = "HcalBarrel", .avgEP = 0.50, .sigEP = 0.25, .drAdd = 0.40, .logWeightBase = 6.2},
+      // forward
+      {.name = "EcalEndcapP", .avgEP = 1.0, .sigEP = 0.10, .drAdd = 0.30, .logWeightBase = 3.6},
+      {.name                            = "LFHCAL",
+       .avgEP                           = 0.50,
+       .sigEP                           = 0.25,
+       .drAdd                           = 0.30,
+       .logWeightBase                   = 4.5,
+       .longitudinalShowerInfoAvailable = true},
+  };
+
+  // calorimeters with track-based energy subtraction; `projections` is the
+  // output of the SubDivideCollection below for hits in `systemID`
+  struct SubtractionCalo {
+    std::string name;
+    std::uint32_t systemID;
+    std::string projections;
+  };
+  const std::vector<SubtractionCalo> subtractionCalos{
+      // backward
+      {.name        = "EcalEndcapN",
+       .systemID    = 103, // EEEMCal
+       .projections = "EcalEndcapNCalorimeterTrackProjections"},
+      {.name        = "HcalEndcapN",
+       .systemID    = 113, // NHCal
+       .projections = "HcalEndcapNCalorimeterTrackProjections"},
+      // central
+      {.name        = "EcalBarrel",
+       .systemID    = 101, // BIC
+       .projections = "EcalBarrelCalorimeterTrackProjections"},
+      {.name        = "HcalBarrel",
+       .systemID    = 111, // BHCal
+       .projections = "HcalBarrelCalorimeterTrackProjections"},
+      // forward
+      {.name        = "EcalEndcapP",
+       .systemID    = 102, // FEMC
+       .projections = "EcalEndcapPCalorimeterTrackProjections"},
+      {.name        = "LFHCAL",
+       .systemID    = 116, // LFHCAL
+       .projections = "LFHCALTrackProjections"},
+      {.name        = "HcalEndcapPInsert",
+       .systemID    = 115, // FHCal Insert
+       .projections = "HcalEndcapPInsertCalorimeterTrackProjections"},
+  };
+
   // --------------------------------------------------------------------
   // PFA (0a) arbitration: merge split clusters
   // --------------------------------------------------------------------
 
-  // backward -----------------------------------------------------------
+  for (const auto& calo : splitMergeCalos) {
+    const auto& name = calo.name;
 
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterMergeSplitter_factory>(
-      "EcalEndcapNSplitMergeProtoClusters",
-      {"EcalEndcapNTrackClusterMatches", "EcalEndcapNClusters", "CalorimeterTrackProjections"},
-      {"EcalEndcapNSplitMergeProtoClusters", "EcalEndcapNTrackSplitMergeProtoClusterLinks"},
-      {.minSigCut                    = -2.0,
-       .avgEP                        = 1.0,
-       .sigEP                        = 0.10,
-       .drAdd                        = 0.1,
-       .surfaceToUse                 = 1,
-       .transverseEnergyProfileScale = 1.0},
-      app // TODO: remove me once fixed
-      ));
+    app->Add(new JOmniFactoryGeneratorT<TrackClusterMergeSplitter_factory>(
+        name + "SplitMergeProtoClusters",
+        {name + "TrackClusterMatches", name + "Clusters", "CalorimeterTrackProjections"},
+        {name + "SplitMergeProtoClusters", name + "TrackSplitMergeProtoClusterLinks"},
+        {.minSigCut                    = -2.0,
+         .avgEP                        = calo.avgEP,
+         .sigEP                        = calo.sigEP,
+         .drAdd                        = calo.drAdd,
+         .surfaceToUse                 = 1,
+         .transverseEnergyProfileScale = 1.0},
+        app // TODO: remove me once fixed
+        ));
 
-  app->Add(new JOmniFactoryGeneratorT<CalorimeterClusterRecoCoG_factory>(
-      "EcalEndcapNSplitMergeClustersWithoutShapes",
-      {"EcalEndcapNSplitMergeProtoClusters", "EcalEndcapNRawHitLinks",
-       "EcalEndcapNRawHitAssociations"},
-      {"EcalEndcapNSplitMergeClustersWithoutShapes",
-       "EcalEndcapNSplitMergeClusterLinksWithoutShapes",
-       "EcalEndcapNSplitMergeClusterAssociationsWithoutShapes"},
-      {.energyWeight = "log", .sampFrac = 1.0, .logWeightBase = 3.6, .enableEtaBounds = false},
-      app // TODO: Remove me once fixed
-      ));
+    app->Add(new JOmniFactoryGeneratorT<CalorimeterClusterRecoCoG_factory>(
+        name + "SplitMergeClustersWithoutShapes",
+        {name + "SplitMergeProtoClusters", name + "RawHitLinks", name + "RawHitAssociations"},
+        {name + "SplitMergeClustersWithoutShapes", name + "SplitMergeClusterLinksWithoutShapes",
+         name + "SplitMergeClusterAssociationsWithoutShapes"},
+        {.energyWeight    = "log",
+         .sampFrac        = 1.0,
+         .logWeightBase   = calo.logWeightBase,
+         .enableEtaBounds = false},
+        app // TODO: Remove me once fixed
+        ));
 
-  app->Add(new JOmniFactoryGeneratorT<CalorimeterClusterShape_factory>(
-      "EcalEndcapNSplitMergeClusters",
-      {"EcalEndcapNSplitMergeClustersWithoutShapes",
-       "EcalEndcapNSplitMergeClusterLinksWithoutShapes"},
-      {"EcalEndcapNSplitMergeClusters", "EcalEndcapNSplitMergeClusterLinks",
-       "EcalEndcapNSplitMergeClusterAssociations"},
-      {.energyWeight = "log", .logWeightBase = 3.6}, app));
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterMergeSplitter_factory>(
-      "HcalEndcapNSplitMergeProtoClusters",
-      {"HcalEndcapNTrackClusterMatches", "HcalEndcapNClusters", "CalorimeterTrackProjections"},
-      {"HcalEndcapNSplitMergeProtoClusters", "HcalEndcapNTrackSplitMergeProtoClusterLinks"},
-      {.minSigCut                    = -2.0,
-       .avgEP                        = 0.60,
-       .sigEP                        = 0.40,
-       .drAdd                        = 0.40,
-       .surfaceToUse                 = 1,
-       .transverseEnergyProfileScale = 1.0},
-      app // TODO: remove me once fixed
-      ));
-
-  app->Add(new JOmniFactoryGeneratorT<CalorimeterClusterRecoCoG_factory>(
-      "HcalEndcapNSplitMergeClustersWithoutShapes",
-      {"HcalEndcapNSplitMergeProtoClusters", "HcalEndcapNRawHitLinks",
-       "HcalEndcapNRawHitAssociations"},
-      {"HcalEndcapNSplitMergeClustersWithoutShapes",
-       "HcalEndcapNSplitMergeClusterLinksWithoutShapes",
-       "HcalEndcapNSplitMergeClusterAssociationsWithoutShapes"},
-      {.energyWeight = "log", .sampFrac = 1.0, .logWeightBase = 6.2, .enableEtaBounds = false},
-      app // TODO: Remove me once fixed
-      ));
-
-  app->Add(new JOmniFactoryGeneratorT<CalorimeterClusterShape_factory>(
-      "HcalEndcapNSplitMergeClusters",
-      {"HcalEndcapNSplitMergeClustersWithoutShapes",
-       "HcalEndcapNSplitMergeClusterLinksWithoutShapes"},
-      {"HcalEndcapNSplitMergeClusters", "HcalEndcapNSplitMergeClusterLinks",
-       "HcalEndcapNSplitMergeClusterAssociations"},
-      {.energyWeight = "log", .logWeightBase = 6.2}, app));
-
-  // central ------------------------------------------------------------
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterMergeSplitter_factory>(
-      "HcalBarrelSplitMergeProtoClusters",
-      {"HcalBarrelTrackClusterMatches", "HcalBarrelClusters", "CalorimeterTrackProjections"},
-      {"HcalBarrelSplitMergeProtoClusters", "HcalBarrelTrackSplitMergeProtoClusterLinks"},
-      {.minSigCut                    = -2.0,
-       .avgEP                        = 0.50,
-       .sigEP                        = 0.25,
-       .drAdd                        = 0.40,
-       .surfaceToUse                 = 1,
-       .transverseEnergyProfileScale = 1.0},
-      app // TODO: remove me once fixed
-      ));
-
-  app->Add(new JOmniFactoryGeneratorT<CalorimeterClusterRecoCoG_factory>(
-      "HcalBarrelSplitMergeClustersWithoutShapes",
-      {"HcalBarrelSplitMergeProtoClusters", "HcalBarrelRawHitLinks",
-       "HcalBarrelRawHitAssociations"},
-      {"HcalBarrelSplitMergeClustersWithoutShapes", "HcalBarrelSplitMergeClusterLinksWithoutShapes",
-       "HcalBarrelSplitMergeClusterAssociationsWithoutShapes"},
-      {.energyWeight = "log", .sampFrac = 1.0, .logWeightBase = 6.2, .enableEtaBounds = false},
-      app // TODO: Remove me once fixed
-      ));
-
-  app->Add(new JOmniFactoryGeneratorT<CalorimeterClusterShape_factory>(
-      "HcalBarrelSplitMergeClusters",
-      {"HcalBarrelSplitMergeClustersWithoutShapes",
-       "HcalBarrelSplitMergeClusterLinksWithoutShapes"},
-      {"HcalBarrelSplitMergeClusters", "HcalBarrelSplitMergeClusterLinks",
-       "HcalBarrelSplitMergeClusterAssociations"},
-      {.energyWeight = "log", .logWeightBase = 6.2}, app));
-
-  // forward ------------------------------------------------------------
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterMergeSplitter_factory>(
-      "EcalEndcapPSplitMergeProtoClusters",
-      {"EcalEndcapPTrackClusterMatches", "EcalEndcapPClusters", "CalorimeterTrackProjections"},
-      {"EcalEndcapPSplitMergeProtoClusters", "EcalEndcapPTrackSplitMergeProtoClusterLinks"},
-      {.minSigCut                    = -2.0,
-       .avgEP                        = 1.0,
-       .sigEP                        = 0.10,
-       .drAdd                        = 0.30,
-       .surfaceToUse                 = 1,
-       .transverseEnergyProfileScale = 1.0},
-      app // TODO: remove me once fixed
-      ));
-
-  app->Add(new JOmniFactoryGeneratorT<CalorimeterClusterRecoCoG_factory>(
-      "EcalEndcapPSplitMergeClustersWithoutShapes",
-      {"EcalEndcapPSplitMergeProtoClusters", "EcalEndcapPRawHitLinks",
-       "EcalEndcapPRawHitAssociations"},
-      {"EcalEndcapPSplitMergeClustersWithoutShapes",
-       "EcalEndcapPSplitMergeClusterLinksWithoutShapes",
-       "EcalEndcapPSplitMergeClusterAssociationsWithoutShapes"},
-      {.energyWeight = "log", .sampFrac = 1.0, .logWeightBase = 3.6, .enableEtaBounds = false},
-      app // TODO: Remove me once fixed
-      ));
-
-  app->Add(new JOmniFactoryGeneratorT<CalorimeterClusterShape_factory>(
-      "EcalEndcapPSplitMergeClusters",
-      {"EcalEndcapPSplitMergeClustersWithoutShapes",
-       "EcalEndcapPSplitMergeClusterLinksWithoutShapes"},
-      {"EcalEndcapPSplitMergeClusters", "EcalEndcapPSplitMergeClusterLinks",
-       "EcalEndcapPSplitMergeClusterAssociations"},
-      {.energyWeight = "log", .logWeightBase = 3.6}, app));
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterMergeSplitter_factory>(
-      "LFHCALSplitMergeProtoClusters",
-      {"LFHCALTrackClusterMatches", "LFHCALClusters", "CalorimeterTrackProjections"},
-      {"LFHCALSplitMergeProtoClusters", "LFHCALTrackSplitMergeProtoClusterLinks"},
-      {.minSigCut                    = -2.0,
-       .avgEP                        = 0.50,
-       .sigEP                        = 0.25,
-       .drAdd                        = 0.30,
-       .surfaceToUse                 = 1,
-       .transverseEnergyProfileScale = 1.0},
-      app // TODO: remove me once fixed
-      ));
-
-  app->Add(new JOmniFactoryGeneratorT<CalorimeterClusterRecoCoG_factory>(
-      "LFHCALSplitMergeClustersWithoutShapes",
-      {"LFHCALSplitMergeProtoClusters", "LFHCALRawHitLinks", "LFHCALRawHitAssociations"},
-      {"LFHCALSplitMergeClustersWithoutShapes", "LFHCALSplitMergeClusterLinksWithoutShapes",
-       "LFHCALSplitMergeClusterAssociationsWithoutShapes"},
-      {.energyWeight = "log", .sampFrac = 1.0, .logWeightBase = 4.5, .enableEtaBounds = false},
-      app // TODO: Remove me once fixed
-      ));
-
-  app->Add(new JOmniFactoryGeneratorT<CalorimeterClusterShape_factory>(
-      "LFHCALSplitMergeClusters",
-      {"LFHCALSplitMergeClustersWithoutShapes", "LFHCALSplitMergeClusterLinksWithoutShapes"},
-      {"LFHCALSplitMergeClusters", "LFHCALSplitMergeClusterLinks",
-       "LFHCALSplitMergeClusterAssociations"},
-      {.longitudinalShowerInfoAvailable = true, .energyWeight = "log", .logWeightBase = 4.5}, app));
+    app->Add(new JOmniFactoryGeneratorT<CalorimeterClusterShape_factory>(
+        name + "SplitMergeClusters",
+        {name + "SplitMergeClustersWithoutShapes", name + "SplitMergeClusterLinksWithoutShapes"},
+        {name + "SplitMergeClusters", name + "SplitMergeClusterLinks",
+         name + "SplitMergeClusterAssociations"},
+        {.longitudinalShowerInfoAvailable = calo.longitudinalShowerInfoAvailable,
+         .energyWeight                    = "log",
+         .logWeightBase                   = calo.logWeightBase},
+        app));
+  }
 
   // --------------------------------------------------------------------
   // PFA (0b) connection: promote track-protocluster links
   // --------------------------------------------------------------------
 
-  // backward -----------------------------------------------------------
+  for (const auto& calo : splitMergeCalos) {
+    const auto& name = calo.name;
 
-  app->Add(new JOmniFactoryGeneratorT<TrackProtoClusterMatchPromoter_factory>(
-      "EcalEndcapNTrackSplitMergeClusterMatches",
-      {"EcalEndcapNTrackSplitMergeProtoClusterLinks", "EcalEndcapNSplitMergeProtoClusters",
-       "EcalEndcapNSplitMergeClusters"},
-      {"EcalEndcapNTrackSplitMergeClusterMatches"}, {}, app));
-
-  app->Add(new JOmniFactoryGeneratorT<TrackProtoClusterMatchPromoter_factory>(
-      "HcalEndcapNTrackSplitMergeClusterMatches",
-      {"HcalEndcapNTrackSplitMergeProtoClusterLinks", "HcalEndcapNSplitMergeProtoClusters",
-       "HcalEndcapNSplitMergeClusters"},
-      {"HcalEndcapNTrackSplitMergeClusterMatches"}, {}, app));
-
-  // central ------------------------------------------------------------
-
-  app->Add(new JOmniFactoryGeneratorT<TrackProtoClusterMatchPromoter_factory>(
-      "HcalBarrelTrackSplitMergeClusterMatches",
-      {"HcalBarrelTrackSplitMergeProtoClusterLinks", "HcalBarrelSplitMergeProtoClusters",
-       "HcalBarrelSplitMergeClusters"},
-      {"HcalBarrelTrackSplitMergeClusterMatches"}, {}, app));
-
-  // forward ------------------------------------------------------------
-
-  app->Add(new JOmniFactoryGeneratorT<TrackProtoClusterMatchPromoter_factory>(
-      "EcalEndcapPTrackSplitMergeClusterMatches",
-      {"EcalEndcapPTrackSplitMergeProtoClusterLinks", "EcalEndcapPSplitMergeProtoClusters",
-       "EcalEndcapPSplitMergeClusters"},
-      {"EcalEndcapPTrackSplitMergeClusterMatches"}, {}, app));
-
-  app->Add(new JOmniFactoryGeneratorT<TrackProtoClusterMatchPromoter_factory>(
-      "LFHCALTrackSplitMergeClusterMatches",
-      {"LFHCALTrackSplitMergeProtoClusterLinks", "LFHCALSplitMergeProtoClusters",
-       "LFHCALSplitMergeClusters"},
-      {"LFHCALTrackSplitMergeClusterMatches"}, {}, app));
+    app->Add(new JOmniFactoryGeneratorT<TrackProtoClusterMatchPromoter_factory>(
+        name + "TrackSplitMergeClusterMatches",
+        {name + "TrackSplitMergeProtoClusterLinks", name + "SplitMergeProtoClusters",
+         name + "SplitMergeClusters"},
+        {name + "TrackSplitMergeClusterMatches"}, {}, app));
+  }
 
   // --------------------------------------------------------------------
   // PFA (1a) arbitration: apply track correction to clusters
   // --------------------------------------------------------------------
 
-  std::vector<uint32_t> systemIDs{
-      103, //< EEEMCal ID
-      113, //< NHCal ID
-      101, //< BIC ID
-      111, //< BHCal ID
-      102, //< FEMC ID
-      116, //< LFHCAL ID
-      115  //< FHCal Insert ID
-  };
+  std::vector<uint32_t> systemIDs;
+  std::vector<std::string> subDividedProjections;
+  for (const auto& calo : subtractionCalos) {
+    systemIDs.push_back(calo.systemID);
+    subDividedProjections.push_back(calo.projections);
+  }
 
   auto subDivideBySystemID =
       [systemIDs](const edm4eic::TrackSegment& projection) -> std::vector<int> {
@@ -345,87 +257,20 @@ void InitPlugin(JApplication* app) {
 
   app->Add(new JOmniFactoryGeneratorT<SubDivideCollection_factory<edm4eic::TrackSegment>>(
       "EndcapPBarrelEndcapNCalorimeterTrackProjections", {"CalorimeterTrackProjections"},
-      {"EcalEndcapNCalorimeterTrackProjections", "HcalEndcapNCalorimeterTrackProjections",
-       "EcalBarrelCalorimeterTrackProjections", "HcalBarrelCalorimeterTrackProjections",
-       "EcalEndcapPCalorimeterTrackProjections", "LFHCALTrackProjections",
-       "HcalEndcapPInsertCalorimeterTrackProjections"},
-      {.function = subDivideBySystemID}, app));
+      subDividedProjections, {.function = subDivideBySystemID}, app));
 
-  // backward -----------------------------------------------------------
+  for (const auto& calo : subtractionCalos) {
+    const auto& name = calo.name;
 
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterSubtractor_factory>(
-      "EcalEndcapNRemnantClusters",
-      {"EcalEndcapNTrackClusterMatches", "EcalEndcapNClusters",
-       "EcalEndcapNCalorimeterTrackProjections"},
-      {"EcalEndcapNRemnantClusters", "EcalEndcapNExpectedClusters",
-       "EcalEndcapNTrackExpectedClusterLinks", "EcalEndcapNTrackExpectedClusterMatches"},
-      {.energyFractionToSubtract = 1.0, .defaultPDG = 211, .surfaceToUse = 1},
-      app // TODO: remove me once fixed
-      ));
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterSubtractor_factory>(
-      "HcalEndcapNRemnantClusters",
-      {"HcalEndcapNTrackClusterMatches", "HcalEndcapNClusters",
-       "HcalEndcapNCalorimeterTrackProjections"},
-      {"HcalEndcapNRemnantClusters", "HcalEndcapNExpectedClusters",
-       "HcalEndcapNTrackExpectedClusterLinks", "HcalEndcapNTrackExpectedClusterMatches"},
-      {.energyFractionToSubtract = 1.0, .defaultPDG = 211, .surfaceToUse = 1},
-      app // TODO: remove me once fixed
-      ));
-
-  // central ------------------------------------------------------------
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterSubtractor_factory>(
-      "EcalBarrelRemnantClusters",
-      {"EcalBarrelTrackClusterMatches", "EcalBarrelClusters",
-       "EcalBarrelCalorimeterTrackProjections"},
-      {"EcalBarrelRemnantClusters", "EcalBarrelExpectedClusters",
-       "EcalBarrelTrackExpectedClusterLinks", "EcalBarrelTrackExpectedClusterMatches"},
-      {.energyFractionToSubtract = 1.0, .defaultPDG = 211, .surfaceToUse = 1},
-      app // TODO: remove me once fixed
-      ));
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterSubtractor_factory>(
-      "HcalBarrelRemnantClusters",
-      {"HcalBarrelTrackClusterMatches", "HcalBarrelClusters",
-       "HcalBarrelCalorimeterTrackProjections"},
-      {"HcalBarrelRemnantClusters", "HcalBarrelExpectedClusters",
-       "HcalBarrelTrackExpectedClusterLinks", "HcalBarrelTrackExpectedClusterMatches"},
-      {.energyFractionToSubtract = 1.0, .defaultPDG = 211, .surfaceToUse = 1},
-      app // TODO: remove me once fixed
-      ));
-
-  // forward ------------------------------------------------------------
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterSubtractor_factory>(
-      "EcalEndcapPRemnantClusters",
-      {"EcalEndcapPTrackClusterMatches", "EcalEndcapPClusters",
-       "EcalEndcapPCalorimeterTrackProjections"},
-      {"EcalEndcapPRemnantClusters", "EcalEndcapPExpectedClusters",
-       "EcalEndcapPTrackExpectedClusterLinks", "EcalEndcapPTrackExpectedClusterMatches"},
-      {.energyFractionToSubtract = 1.0, .defaultPDG = 211, .surfaceToUse = 1},
-      app // TODO: remove me once fixed
-      ));
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterSubtractor_factory>(
-      "LFHCALRemnantClusters",
-      {"LFHCALTrackClusterMatches", "LFHCALClusters", "LFHCALTrackProjections"},
-      {"LFHCALRemnantClusters", "LFHCALExpectedClusters", "LFHCALTrackExpectedClusterLinks",
-       "LFHCALTrackExpectedClusterMatches"},
-      {.energyFractionToSubtract = 1.0, .defaultPDG = 211, .surfaceToUse = 1},
-      app // TODO: remove me once fixed
-      ));
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterSubtractor_factory>(
-      "HcalEndcapPInsertRemnantClusters",
-      {"HcalEndcapPInsertTrackClusterMatches", "HcalEndcapPInsertClusters",
-       "HcalEndcapPInsertCalorimeterTrackProjections"},
-      {"HcalEndcapPInsertRemnantClusters", "HcalEndcapPInsertExpectedClusters",
-       "HcalEndcapPInsertTrackExpectedClusterLinks",
-       "HcalEndcapPInsertTrackExpectedClusterMatches"},
-      {.energyFractionToSubtract = 1.0, .defaultPDG = 211, .surfaceToUse = 1},
-      app // TODO: remove me once fixed
-      ));
+    app->Add(new JOmniFactoryGeneratorT<TrackClusterSubtractor_factory>(
+        name + "RemnantClusters",
+        {name + "TrackClusterMatches", name + "Clusters", calo.projections},
+        {name + "RemnantClusters", name + "ExpectedClusters", name + "TrackExpectedClusterLinks",
+         name + "TrackExpectedClusterMatches"},
+        {.energyFractionToSubtract = 1.0, .defaultPDG = 211, .surfaceToUse = 1},
+        app // TODO: remove me once fixed
+        ));
+  }
 
   // --------------------------------------------------------------------
   // PFA (1b) arbitration: form charged candidates
