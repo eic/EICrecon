@@ -386,8 +386,8 @@ void CKFTracking::process(const Input& input, const Output& output) const {
         track_parameter.getLoc().a / edm4eic::unit::mm * Acts::UnitConstants::mm; // cylinder radius
     params(Acts::eBoundLoc1) =
         track_parameter.getLoc().b / edm4eic::unit::mm * Acts::UnitConstants::mm; // cylinder length
-    params(Acts::eBoundPhi)    = track_parameter.getPhi();
-    params(Acts::eBoundTheta)  = track_parameter.getTheta();
+    params(Acts::eBoundPhi)   = track_parameter.getPhi();
+    params(Acts::eBoundTheta) = track_parameter.getTheta();
     params(Acts::eBoundQOverP) =
         track_parameter.getQOverP() * edm4eic::unit::GeV / Acts::UnitConstants::GeV;
     params(Acts::eBoundTime) =
