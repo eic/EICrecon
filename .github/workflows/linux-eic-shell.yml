@@ -342,6 +342,57 @@ jobs:
         clang_tidy_fixes: clang_tidy_fixes.yaml
         request_changes: true
         suggestions_per_comment: 10
+    # When a pull request changes the plugin or the clang-tidy configuration, show what the
+    # eicrecon-* checks find in all files (pull requests otherwise only get comments on changed lines)
+    - name: Check for changes to the clang-tidy plugin
+      id: plugin
+      if: ${{ github.event_name == 'pull_request' }}
+      run: |
+        if git diff --quiet ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} -- src/tools/clang-tidy .clang-tidy ; then
+          echo "changed=false" >> $GITHUB_OUTPUT
+        else
+          echo "changed=true" >> $GITHUB_OUTPUT
+        fi
+    - name: Run eicrecon-* checks with fixes on all files
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
+      if: ${{ steps.plugin.outputs.changed == 'true' }}
+      with:
+        organization: "${{ env.organization }}"
+        platform-release: "${{ env.platform }}:${{ env.release }}"
+        run: |
+          run-clang-tidy -quiet -j $(getconf _NPROCESSORS_ONLN) -p build -extra-arg='-std=c++20' -load $PWD/build-tidy/libEICreconTidy.so -checks='-*,eicrecon-*' -fix > eicrecon_checks.log 2>&1 || true
+    - name: Summarize eicrecon-* findings and suggested fixes
+      if: ${{ steps.plugin.outputs.changed == 'true' }}
+      run: |
+        git diff -- src > eicrecon_checks_fixes.patch
+        git checkout -- src
+        (grep -E 'warning: .*\[eicrecon-' eicrecon_checks.log || true) | sed "s#^$PWD/##" | sort -u > eicrecon_checks_findings.txt
+        {
+          echo "### eicrecon-* clang-tidy checks on all files"
+          echo "$(wc -l < eicrecon_checks_findings.txt) diagnostics, $(grep -c '^@@' eicrecon_checks_fixes.patch || true) hunks with suggested fixes."
+          echo "<details><summary>Diagnostics</summary>"
+          echo
+          echo '```'
+          cat eicrecon_checks_findings.txt
+          echo '```'
+          echo "</details>"
+          echo "<details><summary>Suggested fixes</summary>"
+          echo
+          echo '```diff'
+          cat eicrecon_checks_fixes.patch
+          echo '```'
+          echo "</details>"
+        } >> $GITHUB_STEP_SUMMARY
+    - name: Upload eicrecon-* findings and suggested fixes
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      if: ${{ steps.plugin.outputs.changed == 'true' }}
+      with:
+        name: eicrecon-checks
+        path: |
+          eicrecon_checks_findings.txt
+          eicrecon_checks_fixes.patch
+          eicrecon_checks.log
+        if-no-files-found: ignore
 
   iwyu:
     runs-on: ubuntu-24.04
