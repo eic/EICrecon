@@ -7,6 +7,7 @@
     * [Use docker](howto/use_docker.md)
     * [Use singularity](howto/use_singularity.md)
     * [Visualize Callgraph](howto/visualize_callgraph.md)
+    * [Benchmark a single algorithm](howto/benchmark_algorithms.md)
 * Design
     * [Flags&Env](design/common_flags_env.md)
     * [Cmake](design/cmake.md)
