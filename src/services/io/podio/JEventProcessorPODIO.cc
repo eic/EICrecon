@@ -20,6 +20,7 @@
 #include <exception>
 #include <format>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
