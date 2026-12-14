@@ -21,7 +21,6 @@
 # DD4hep              |   Geometry framework
 # ROOT                |   CERN ROOT
 # spdlog              |   Formatting library
-# IRT                 |   Indirect Ray Tracing library
 # IRT2                |   Indirect Ray Tracing library
 # ==============================================================
 #
@@ -67,7 +66,6 @@ set(Eigen3_VERSION_MIN 3.3)
 set(FastJet_VERSION_MIN 3)
 set(FastJetContrib_VERSION_MIN 1.46)
 set(fmt_VERSION_MIN 9.0.0)
-set(IRT_VERSION_MIN 1.0.5)
 set(IRT2_VERSION_MIN 2.2.0)
 set(JANA_VERSION_MIN 2026.02.0)
 set(onnxruntime_MIN_VERSION 1.17)

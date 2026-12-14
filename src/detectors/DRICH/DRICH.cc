@@ -4,35 +4,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2024, Dmitry Kalinkin
 
-#include <DD4hep/DetElement.h>
-#include <DD4hep/Detector.h>
 #include <Evaluator/DD4hepUnits.h>
-#include <JANA/JApplication.h>
 #include <JANA/JApplicationFwd.h>
 #include <JANA/Utils/JTypeInfo.h>
-#include <functional>
-#include <map>
-#include <memory>
 #include <string>
 #include <utility>
-#include <variant>
 #include <vector>
 
 // algorithm configurations
 #include "algorithms/digi/PhotoMultiplierHitDigiConfig.h"
-#include "algorithms/pid/IrtCherenkovParticleIDConfig.h"
-#include "algorithms/pid/MergeParticleIDConfig.h"
-#include "algorithms/tracking/TrackPropagationConfig.h"
 #include "extensions/jana/JOmniFactoryGeneratorT.h"
 // factories
 #include "factories/digi/PhotoMultiplierHitDigi_factory.h"
-#include "factories/pid/IrtCherenkovParticleID_factory.h"
-#include "factories/pid/MergeCherenkovParticleID_factory.h"
-#include "factories/pid/MergeTrack_factory.h"
-#include "factories/pid/RichTrack_factory.h"
-#include "services/geometry/richgeo/ActsGeo.h"
-#include "services/geometry/richgeo/RichGeo.h"
-#include "services/geometry/richgeo/RichGeo_service.h"
 
 extern "C" {
 void InitPlugin(JApplication* app) {
@@ -64,88 +47,11 @@ void InitPlugin(JApplication* app) {
                                 {650, 0.20}, {700, 0.15}, {750, 0.12}, {800, 0.08}, {850, 0.06},
                                 {900, 0.04}, {1000, 0.00}};
 
-  // Track propagation
-  TrackPropagationConfig aerogel_track_cfg;
-  TrackPropagationConfig gas_track_cfg;
-
-  // get RICH geo service
-  auto richGeoSvc       = app->GetService<RichGeo_service>();
-  const auto* dd4hepGeo = richGeoSvc->GetDD4hepGeo();
-  if (dd4hepGeo->world().children().contains("DRICH")) {
-    const auto* actsGeo          = richGeoSvc->GetActsGeo("DRICH");
-    auto aerogel_tracking_planes = actsGeo->TrackingPlanes(richgeo::kAerogel, 5);
-    auto aerogel_track_point_cut = actsGeo->TrackPointCut(richgeo::kAerogel);
-    auto gas_tracking_planes     = actsGeo->TrackingPlanes(richgeo::kGas, 10);
-    auto gas_track_point_cut     = actsGeo->TrackPointCut(richgeo::kGas);
-    auto filter_surface          = gas_tracking_planes.back();
-    // track propagation to each radiator
-    aerogel_track_cfg.filter_surfaces.push_back(filter_surface);
-    aerogel_track_cfg.target_surfaces = aerogel_tracking_planes;
-    aerogel_track_cfg.track_point_cut = aerogel_track_point_cut;
-    gas_track_cfg.filter_surfaces.push_back(filter_surface);
-    gas_track_cfg.target_surfaces = gas_tracking_planes;
-    gas_track_cfg.track_point_cut = gas_track_point_cut;
-  }
-
-  // IRT PID
-  IrtCherenkovParticleIDConfig irt_cfg;
-  // - refractive index interpolation
-  irt_cfg.numRIndexBins = 100;
-  // - aerogel
-  irt_cfg.radiators.insert({"Aerogel", RadiatorConfig{}});
-  irt_cfg.radiators.at("Aerogel").referenceRIndex = 1.0260;
-  irt_cfg.radiators.at("Aerogel").attenuation     = 48; // [mm]
-  irt_cfg.radiators.at("Aerogel").smearingMode    = "gaussian";
-  irt_cfg.radiators.at("Aerogel").smearing        = 2e-3; // [radians]
-  // - gas
-  irt_cfg.radiators.insert({"Gas", RadiatorConfig{}});
-  irt_cfg.radiators.at("Gas").referenceRIndex = 1.00076;
-  irt_cfg.radiators.at("Gas").attenuation     = 0; // [mm]
-  irt_cfg.radiators.at("Gas").smearingMode    = "gaussian";
-  irt_cfg.radiators.at("Gas").smearing        = 5e-3; // [radians]
-  // - PDG list
-  irt_cfg.pdgList.insert(irt_cfg.pdgList.end(), {11, 211, 321, 2212});
-  // - cheat modes
-  irt_cfg.cheatPhotonVertex = false;
-  irt_cfg.cheatTrueRadiator = false;
-
-  // Merge PID from radiators
-  MergeParticleIDConfig merge_cfg;
-  merge_cfg.mergeMode = MergeParticleIDConfig::kAddWeights;
-
   // wiring between factories and data ///////////////////////////////////////
 
   // digitization
   app->Add(new JOmniFactoryGeneratorT<PhotoMultiplierHitDigi_factory>(
       "DRICHRawHits", {"EventHeader", "DRICHHits"},
       {"DRICHRawHits", "DRICHRawHitsLinks", "DRICHRawHitsAssociations"}, digi_cfg, app));
-
-  // charged particle tracks
-  app->Add(new JOmniFactoryGeneratorT<RichTrack_factory>(
-      "DRICHAerogelTracks",
-      {"CentralCKFTracks", "CentralCKFActsTrackStates", "CentralCKFActsTracks"},
-      {"DRICHAerogelTracks"}, aerogel_track_cfg, app));
-  app->Add(new JOmniFactoryGeneratorT<RichTrack_factory>(
-      "DRICHGasTracks", {"CentralCKFTracks", "CentralCKFActsTrackStates", "CentralCKFActsTracks"},
-      {"DRICHGasTracks"}, gas_track_cfg, app));
-
-  app->Add(new JOmniFactoryGeneratorT<MergeTrack_factory>("DRICHMergedTracks",
-                                                          {"DRICHAerogelTracks", "DRICHGasTracks"},
-                                                          {"DRICHMergedTracks"}, {}, app));
-
-  // PID algorithm
-  app->Add(new JOmniFactoryGeneratorT<IrtCherenkovParticleID_factory>(
-      "DRICHIrtCherenkovParticleID",
-      {"DRICHAerogelTracks", "DRICHGasTracks", "DRICHMergedTracks", "DRICHRawHits",
-       "DRICHRawHitsLinks", "DRICHRawHitsAssociations"},
-      {"DRICHAerogelIrtCherenkovParticleID", "DRICHGasIrtCherenkovParticleID"}, irt_cfg, app));
-
-  // merge aerogel and gas PID results
-  app->Add(new JOmniFactoryGeneratorT<MergeCherenkovParticleID_factory>(
-      "DRICHMergedIrtCherenkovParticleID",
-      {"DRICHAerogelIrtCherenkovParticleID", "DRICHGasIrtCherenkovParticleID"},
-      {"DRICHMergedIrtCherenkovParticleID"}, merge_cfg, app));
-
-  // clang-format on
 }
 }

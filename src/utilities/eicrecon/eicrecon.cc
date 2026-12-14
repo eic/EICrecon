@@ -26,7 +26,6 @@ std::vector<std::string> EICRECON_DEFAULT_PLUGINS = {
     "reco",
     "tracking",
     "particle_flow",
-    "pid",
     "global_pid_lut",
     "EEMC",
     "BEMC",

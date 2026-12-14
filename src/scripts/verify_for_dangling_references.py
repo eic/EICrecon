@@ -13,8 +13,6 @@ import uproot
 # Branches with known dangling collectionID references. These are still
 # reported (as KNOWN) but do not contribute to the non-zero exit code.
 KNOWN_ISSUES = {
-    "_DRICHAerogelIrtCherenkovParticleID_chargedParticle",
-    "_DRICHGasIrtCherenkovParticleID_chargedParticle",
     "_DRICHRawHitsAssociations_simHit",
     "_DRICHRawHitsLinks_to",
     "_EcalBarrelImagingClusters_clusters",
