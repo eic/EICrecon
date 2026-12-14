@@ -9,7 +9,6 @@
 #include <DD4hep/Readout.h>
 #include <DD4hep/Segmentations.h>
 #include <DD4hep/Shapes.h>
-#include <DD4hep/VolumeManager.h>
 #include <DD4hep/Volumes.h>
 #include <DD4hep/detail/DetectorInterna.h>
 #include <DD4hep/detail/SegmentationsInterna.h>
@@ -243,11 +242,10 @@ public:
 
     detector->endDocument();
 
-    // NONE flag avoids auto-scanning; addSubdetector passes the correct Readout.
-    dd4hep::VolumeManager vm(*detector, "tracking", detector->world(), dd4hep::Readout(),
-                             dd4hep::VolumeManager::NONE);
-    vm.addSubdetector(det, readoutMPGD);
-    vm.addSubdetector(caloroc_det, readoutCALOROC);
+    // Do not create a standalone dd4hep::VolumeManager in this test.
+    // A VolumeManager handle does not own its underlying object; if it is not registered
+    // with the Detector it can leak. Rely on the Detector-owned volumeManager() that is
+    // set up during geometry/service initialization instead.
 
     m_detector = std::move(detector);
 
