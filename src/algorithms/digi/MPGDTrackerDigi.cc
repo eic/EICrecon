@@ -131,6 +131,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <tuple>
 #include <utility>
@@ -906,11 +907,14 @@ bool MPGDTrackerDigi::cCoalesceExtend(const Input& input, int& idx,
   // ***** FLAG CASES W/ UNEXPECTED OUTCOME
   flagUnexpected(header, 0, (tRef.rMin() + tRef.rMax()) / 2, sim_hit, lpini, lpend, lpos, lmom);
   // ***** UPDATE (local position <lpos>, DoF)
-  double DoF2 = 0, dir = 0;
+  double DoF2 = 0;
+  double dir  = 0;
+  const std::span<double, 3> lposUpdated(lpos, 3);
   for (int i = 0; i < 3; i++) {
-    double neu = (gsl::at(lpini, i) + gsl::at(lpend, i)) / 2, alt = lpos[i];
-    lpos[i]  = neu;
-    double d = neu - alt;
+    const double neu        = (gsl::at(lpini, i) + gsl::at(lpend, i)) / 2;
+    const double alt        = gsl::at(lposUpdated, i);
+    gsl::at(lposUpdated, i) = neu;
+    double d                = neu - alt;
     dir += d * gsl::at(lmom, i);
     DoF2 += d * d;
   }
@@ -1076,11 +1080,14 @@ bool MPGDTrackerDigi::bCoalesceExtend(const Input& input, int& idx,
   // ***** FLAG CASES W/ UNEXPECTED OUTCOME
   flagUnexpected(header, 1, 0, sim_hit, lpini, lpend, lpos, lmom);
   // ***** UPDATE (local position <lpos>, DoF)
-  double DoF2 = 0, dir = 0;
+  double DoF2 = 0;
+  double dir  = 0;
+  const std::span<double, 3> lposUpdated(lpos, 3);
   for (int i = 0; i < 3; i++) {
-    double neu = (gsl::at(lpini, i) + gsl::at(lpend, i)) / 2, alt = lpos[i];
-    lpos[i]  = neu;
-    double d = neu - alt;
+    const double neu        = (gsl::at(lpini, i) + gsl::at(lpend, i)) / 2;
+    const double alt        = gsl::at(lposUpdated, i);
+    gsl::at(lposUpdated, i) = neu;
+    double d                = neu - alt;
     dir += d * gsl::at(lmom, i);
     DoF2 += d * d;
   }
