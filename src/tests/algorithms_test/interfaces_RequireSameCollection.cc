@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <edm4eic/ClusterCollection.h>
 #include <edm4eic/TrackClusterMatchCollection.h>
+#include <podio/ObjectID.h>
 #include <stdexcept>
 
 #include "algorithms/interfaces/RequireSameCollection.h"
