@@ -232,7 +232,9 @@ void InitPlugin(JApplication* app) {
   // so the cluster collection, output and calo_id are paired in one place.
   struct MatchedCalo {
     std::string name;
-    std::string factoryPrefix; // empty: <name>TrackClusterMatches
+    // empty: <name>TrackClusterMatches. The default member initializer is needed for
+    // designated initialization without -Wmissing-designated-field-initializers.
+    std::string factoryPrefix{}; // NOLINT(readability-redundant-member-init)
   };
   const std::vector<MatchedCalo> matchedCalos{
       // forward
