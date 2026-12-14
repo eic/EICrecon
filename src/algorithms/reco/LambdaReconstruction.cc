@@ -6,6 +6,7 @@
 #include <edm4eic/Cluster.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4eic/Vertex.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector3f.h>
 #include <stdint.h>
 #include <algorithm>
@@ -62,9 +63,12 @@ bool LambdaReconstruction::reconstruct_from_triplet(
   const auto rg1 = g1_in.getClusters(0).getPosition();
   const auto rg2 = g2_in.getClusters(0).getPosition();
 
-  xn.SetXYZ(rn.x * dd4hep::mm, rn.y * dd4hep::mm, rn.z * dd4hep::mm);
-  x1.SetXYZ(rg1.x * dd4hep::mm, rg1.y * dd4hep::mm, rg1.z * dd4hep::mm);
-  x2.SetXYZ(rg2.x * dd4hep::mm, rg2.y * dd4hep::mm, rg2.z * dd4hep::mm);
+  xn.SetXYZ(rn.x / edm4eic::unit::mm * dd4hep::mm, rn.y / edm4eic::unit::mm * dd4hep::mm,
+            rn.z / edm4eic::unit::mm * dd4hep::mm);
+  x1.SetXYZ(rg1.x / edm4eic::unit::mm * dd4hep::mm, rg1.y / edm4eic::unit::mm * dd4hep::mm,
+            rg1.z / edm4eic::unit::mm * dd4hep::mm);
+  x2.SetXYZ(rg2.x / edm4eic::unit::mm * dd4hep::mm, rg2.y / edm4eic::unit::mm * dd4hep::mm,
+            rg2.z / edm4eic::unit::mm * dd4hep::mm);
 
   xn.RotateY(-m_cfg.globalToProtonRotation);
   x1.RotateY(-m_cfg.globalToProtonRotation);

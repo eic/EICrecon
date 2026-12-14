@@ -16,6 +16,7 @@
 
 #include <Evaluator/DD4hepUnits.h>
 #include <algorithms/logger.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector3d.h>
 #include <podio/ObjectID.h>
 #include <podio/detail/Link.h>
@@ -80,8 +81,9 @@ void PhotoMultiplierHitDigi::process(const PhotoMultiplierHitDigi::Input& input,
     // pixel gap cuts
     if (m_cfg.enablePixelGaps) {
       auto pos = sim_hit.getPosition();
-      if (!m_PixelGapMask(
-              id, dd4hep::Position(pos.x * dd4hep::mm, pos.y * dd4hep::mm, pos.z * dd4hep::mm))) {
+      if (!m_PixelGapMask(id, dd4hep::Position(pos.x / edm4eic::unit::mm * dd4hep::mm,
+                                               pos.y / edm4eic::unit::mm * dd4hep::mm,
+                                               pos.z / edm4eic::unit::mm * dd4hep::mm))) {
         continue;
       }
     }
