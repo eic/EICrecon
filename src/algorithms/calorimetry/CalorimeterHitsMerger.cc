@@ -136,20 +136,19 @@ void CalorimeterHitsMerger::process(const CalorimeterHitsMerger::Input& input,
     const auto pos = alignment.worldToLocal(dd4hep::Position(gpos.x(), gpos.y(), gpos.z()));
     debug("{}, {}", volman.lookupDetElement(ref_id).path(), volman.lookupDetector(ref_id).path());
     // sum energy
-    float energy      = 0.;
-    float energyError = 0.;
-    float time        = 0;
-    float timeError   = 0;
+    float energy       = 0.;
+    float energyError2 = 0.;
+    float time         = 0;
+    float timeError2   = 0;
     for (auto ix : ixs) {
       auto hit = (*in_hits)[ix];
       energy += hit.getEnergy();
-      energyError += hit.getEnergyError() * hit.getEnergyError();
+      energyError2 += hit.getEnergyError() * hit.getEnergyError();
       time += hit.getTime();
-      timeError += hit.getTimeError() * hit.getTimeError();
+      timeError2 += hit.getTimeError() * hit.getTimeError();
     }
-    energyError = sqrt(energyError);
-    time /= ixs.size();
-    timeError = sqrt(timeError) / ixs.size();
+    float energyError = sqrt(energyError2) / ixs.size();
+    float timeError = sqrt(timeError2) / ixs.size();
 
     const auto href = (*in_hits)[ixs.front()];
 
