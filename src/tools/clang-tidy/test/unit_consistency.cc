@@ -9,11 +9,14 @@
 #include <algorithm>
 #include <cmath>
 
+template <typename T> constexpr T square(T x) { return x * x; }
+
 struct Config {
   double maxVertexX  = 80 * dd4hep::mm;
   double minMomentum = 100 * edm4eic::unit::MeV;
   double timeWindow  = 10 * edm4eic::unit::ns;
   double badMixed    = 5 * dd4hep::mm / edm4eic::unit::ns; // warn
+  float errorScale   = 3.;
 };
 
 double f(const edm4hep::MCParticle& p, const edm4eic::Cluster& cl,
@@ -67,6 +70,11 @@ double f(const edm4hep::MCParticle& p, const edm4eic::Cluster& cl,
   double ok12           = v.x * toDD;
   bool ok13             = ok12 < cfg.maxVertexX;
   bool bad13            = ok12 < 5 * edm4eic::unit::mm; // warn
+  double ok14           = square(toDD * cfg.errorScale) * square(v.x);
+  bool ok15             = ok14 < square(cfg.maxVertexX);
+  bool bad14            = ok14 < cfg.maxVertexX;                   // warn
+  bool bad15            = square(v.x) < 5 * edm4eic::unit::mm;     // warn
+  double bad16          = toDD * cfg.errorScale * cfg.minMomentum; // warn
 
   // --- sinks ---
   dd4hep::Position bad12(v.x, v.y, v.z); // warn
@@ -78,7 +86,7 @@ double f(const edm4hep::MCParticle& p, const edm4eic::Cluster& cl,
   out.setEnergy(pmag);
   out.setTime(hit.getTime() + 1 * edm4eic::unit::ns);
 
-  return bad1 + bad8 + ok1 + ok2 + ok3 + x + tof + speed +
-         (bad2 || bad3 || bad4 || bad5 || bad6 || bad7 || bad9 || bad10 || bad11 || bad13 || ok13 ||
-          ok4 || ok5 || ok6 || ok7 || ok8 || ok9 || ok10);
+  return bad1 + bad8 + bad16 + ok1 + ok2 + ok3 + x + tof + speed +
+         (bad2 || bad3 || bad4 || bad5 || bad6 || bad7 || bad9 || bad10 || bad11 || bad13 ||
+          bad14 || bad15 || ok13 || ok15 || ok4 || ok5 || ok6 || ok7 || ok8 || ok9 || ok10);
 }
