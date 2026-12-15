@@ -29,7 +29,7 @@ Enforces the unit system policy in `AGENTS.md`. Every value gets a tag: for each
 | numeric literal | compatible with anything |
 | anything else (function parameters, most calls, geometry values) | unknown: never reported |
 
-Tags follow `*`, `/`, `sqrt`, `pow`, `abs`, `hypot`, `min`, `max`, and are propagated within a
+Tags follow `*`, `/`, `sqrt`, `square`, `pow`, `abs`, `hypot`, `min`, `max`, and are propagated within a
 function through initialisations, assignments, array elements and vector components. Members of
 configuration structs get the tag of their default member initialiser.
 
@@ -37,7 +37,8 @@ Diagnostics:
 
 - **product mixes unit systems**: e.g. `hit.getPosition().x * dd4hep::mm`. Use the conversion
   idiom `value / edm4eic::unit::mm * dd4hep::mm`. Pure conversion factors such as
-  `Acts::UnitConstants::mm / edm4eic::unit::mm` are accepted, also when stored in a variable.
+  `Acts::UnitConstants::mm / edm4eic::unit::mm` are accepted, also when stored in a variable or
+  scaled by a dimensionless value (`toActs * m_cfg.hitErrorScale`).
 - **sum, comparison or assignment of values with different units**: different systems
   (`pmag < m_cfg.minMomentum` with a default in `dd4hep::GeV`) or different dimensions
   (`hit.getTime() > 5 * edm4eic::unit::mm`).

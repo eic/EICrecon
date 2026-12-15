@@ -454,12 +454,39 @@ namespace {
       return false;
     }
 
-    /// Tag for a variable initialised with the expression: only conversion factors may keep
-    /// factors of several systems
+    /// Value without units: a literal, or a known value in which all units cancel
+    bool isDimensionless(const Expr* expr) {
+      const UnitTag tag = eval(expr);
+      return tag.kind == UnitTag::Literal || isPure(tag);
+    }
+
+    /// Conversion factor, possibly scaled by dimensionless values, e.g.
+    /// `Acts::UnitConstants::mm / edm4eic::unit::mm * m_cfg.scale`
+    bool isScaledUnit(const Expr* expr) {
+      if (isUnitOnly(expr)) {
+        return true;
+      }
+      const auto* binary = dyn_cast_or_null<BinaryOperator>(strip(expr));
+      if (binary == nullptr) {
+        return false;
+      }
+      const Op op = classify(binary->getOpcode());
+      if (op != Op::Mul && op != Op::Div) {
+        return false;
+      }
+      const bool lhs = isScaledUnit(binary->getLHS());
+      const bool rhs = isScaledUnit(binary->getRHS());
+      return (lhs && rhs) || (lhs && isDimensionless(binary->getRHS())) ||
+             (rhs && isDimensionless(binary->getLHS()));
+    }
+
+    /// Tag for a variable initialised with the expression, or for the argument of a power: only
+    /// conversion factors may keep factors of several systems
     UnitTag evalInit(const Expr* init) {
       const UnitTag tag = evalRaw(init);
-      return (isMixed(tag) && !(isConversion(tag) && isUnitOnly(init))) ? makeTag(UnitTag::Unknown)
-                                                                        : tag;
+      return (isMixed(tag) && !(isConversion(tag) && isScaledUnit(init)))
+                 ? makeTag(UnitTag::Unknown)
+                 : tag;
     }
 
     UnitTag globalTag(const ValueDecl* decl) {
@@ -667,13 +694,14 @@ namespace {
       if (callee == nullptr || callee->getIdentifier() == nullptr || call->getNumArgs() == 0) {
         return makeTag(UnitTag::Unknown);
       }
-      enum class Kind { None, Same, Sqrt, Pow, Pure };
+      enum class Kind { None, Same, Sqrt, Square, Pow, Pure };
       const Kind kind = llvm::StringSwitch<Kind>(callee->getName())
                             .Cases("abs", "fabs", "hypot", "min", "max", "fmin", "fmax", "copysign",
                                    "fmod", Kind::Same)
                             .Cases("clamp", "magnitude", "magnitudeTransverse",
                                    "magnitudeLongitudinal", "norm", Kind::Same)
                             .Case("sqrt", Kind::Sqrt)
+                            .Case("square", Kind::Square)
                             .Case("pow", Kind::Pow)
                             .Cases("sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp",
                                    "log", "log10", Kind::Pure)
@@ -684,9 +712,11 @@ namespace {
       case Kind::Same:
         return joinArgs(call->arguments());
       case Kind::Sqrt:
-        return scale(eval(call->getArg(0)), 1, 2);
+        return scale(evalInit(call->getArg(0)), 1, 2);
+      case Kind::Square:
+        return scale(evalInit(call->getArg(0)), 2, 1);
       case Kind::Pow: {
-        const UnitTag base = eval(call->getArg(0));
+        const UnitTag base = evalInit(call->getArg(0));
         if (!isKnown(base) || isPure(base)) {
           return base;
         }
@@ -1132,7 +1162,7 @@ namespace {
       if (is_product && !parent_is_product && m_report) {
         const auto* expr  = cast<Expr>(stmt);
         const UnitTag tag = evalRaw(expr);
-        if (isMixed(tag) && !(isConversion(tag) && isUnitOnly(expr))) {
+        if (isMixed(tag) && !(isConversion(tag) && isScaledUnit(expr))) {
           report(expr->getExprLoc(), productFix(expr),
                  "product mixes unit systems (%0); convert with 'value / <unit of source "
                  "system> * <unit of target system>'",
