@@ -4,6 +4,8 @@
 #include "CKFTracking.h"
 
 #include <Acts/Definitions/Algebra.hpp>
+#include <Acts/Definitions/ParticleData.hpp>
+#include <Acts/Definitions/PdgParticle.hpp>
 #include <Acts/Definitions/TrackParametrization.hpp>
 #include <Acts/Definitions/Units.hpp>
 #include <Acts/Utilities/MathHelpers.hpp>
@@ -130,13 +132,8 @@ private:
   template <std::size_t N>
   static void calibrateImpl(const edm4eic::Measurement2D& meas2D,
                             Acts::VectorMultiTrajectory::TrackStateProxy& trackState) {
-#if Acts_VERSION_MAJOR > 45 || (Acts_VERSION_MAJOR == 45 && Acts_VERSION_MINOR >= 2)
     Acts::Vector<N> loc       = Acts::Vector<N>::Zero();
     Acts::SquareMatrix<N> cov = Acts::SquareMatrix<N>::Zero();
-#else
-    Acts::ActsVector<N> loc       = Acts::ActsVector<N>::Zero();
-    Acts::ActsSquareMatrix<N> cov = Acts::ActsSquareMatrix<N>::Zero();
-#endif
     // Bound parameters that make up the calibrated measurement, in storage order
     constexpr auto indices = []() {
       std::array<uint8_t, N> idx{static_cast<uint8_t>(Acts::eBoundLoc0),
@@ -212,12 +209,7 @@ public:
       : m_cfg(cfg), m_log(std::move(log)) {}
 
   Result operator()(const TrackProxy& track, const TrackStateProxy& trackState) const {
-#if Acts_VERSION_MAJOR >= 45
     if (!trackState.typeFlags().hasMeasurement() || !trackState.hasFiltered()) {
-#else
-    if (!trackState.typeFlags().test(Acts::TrackStateFlag::MeasurementFlag) ||
-        !trackState.hasFiltered()) {
-#endif
       return Result::Continue;
     }
 
@@ -326,6 +318,17 @@ void CKFTracking::init() {
   }
   m_measurementSelector.emplace(Acts::MeasurementSelector::Config(selector_cuts));
 
+  const auto abs_pdg =
+      Acts::makeAbsolutePdgParticle(static_cast<Acts::PdgParticle>(m_cfg.particleHypothesisPdg));
+  if (!Acts::findMass(abs_pdg).has_value() || !Acts::findCharge(abs_pdg).has_value()) {
+    throw std::runtime_error(std::format("CKF particle hypothesis PDG {} is not known to Acts",
+                                         m_cfg.particleHypothesisPdg));
+  }
+  m_particleHypothesis.emplace(abs_pdg);
+  debug("CKF particle hypothesis: PDG {}, mass {} GeV, |charge| {}", static_cast<int>(abs_pdg),
+        m_particleHypothesis->mass() / Acts::UnitConstants::GeV,
+        m_particleHypothesis->absoluteCharge());
+
   m_trackFinderFunc = CKFTracking::makeCKFTrackingFunction(
       m_geoSvc->trackingGeometry(), m_geoSvc->getFieldProvider(), acts_logger());
 
@@ -387,11 +390,7 @@ void CKFTracking::process(const Input& input, const Output& output) const {
     params(Acts::eBoundQOverP) = track_parameter.getQOverP() / Acts::UnitConstants::GeV;
     params(Acts::eBoundTime)   = track_parameter.getTime() * Acts::UnitConstants::ns;
 
-#if Acts_VERSION_MAJOR > 45 || (Acts_VERSION_MAJOR == 45 && Acts_VERSION_MINOR >= 1)
     Acts::BoundMatrix cov = Acts::BoundMatrix::Zero();
-#else
-    Acts::BoundSquareMatrix cov = Acts::BoundSquareMatrix::Zero();
-#endif
     for (std::size_t i = 0; const auto& [a, x] : edm4eic_indexed_units) {
       for (std::size_t j = 0; const auto& [b, y] : edm4eic_indexed_units) {
         cov(a, b) = track_parameter.getCovariance()(i, j) * x * y;
@@ -410,7 +409,7 @@ void CKFTracking::process(const Input& input, const Output& output) const {
         perigee_pos.z * Acts::UnitConstants::mm));
 
     // Create parameters
-    acts_init_trk_params.emplace_back(pSurface, params, cov, Acts::ParticleHypothesis::pion());
+    acts_init_trk_params.emplace_back(pSurface, params, cov, *m_particleHypothesis);
   }
 
   //// Construct a perigee surface as the target surface
