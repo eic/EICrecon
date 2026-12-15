@@ -94,9 +94,10 @@ public:
       FactoryCallStats& fcallstats1 = factory_stats[nametag1];
       FactoryCallStats& fcallstats2 = factory_stats[nametag2];
 
-      auto delta_t_ms = std::chrono::duration_cast<std::chrono::milliseconds>(stack[i].end_time -
-                                                                              stack[i].start_time)
-                            .count();
+      // fractional milliseconds: most factory calls take well under 1 ms
+      const double delta_t_ms =
+          std::chrono::duration<double, std::milli>(stack[i].end_time - stack[i].start_time)
+              .count();
       fcallstats1.time_waiting += delta_t_ms;
       fcallstats2.time_waited_on += delta_t_ms;
 
