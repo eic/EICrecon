@@ -158,7 +158,7 @@ namespace {
       const UnitTag& system = isSystemOnly(a) ? a : b;
       const UnitTag& other  = isSystemOnly(a) ? b : a;
       const bool same       = other.kind == UnitTag::Literal || isPure(other) ||
-                        (systemOf(other) && *systemOf(other) == *systemOf(system));
+                              (systemOf(other) && *systemOf(other) == *systemOf(system));
       return same ? system : makeTag(UnitTag::Unknown);
     }
     UnitTag result = makeTag(UnitTag::Known);
