@@ -27,7 +27,13 @@ Enforces the unit system policy in `AGENTS.md`. Every value gets a tag: for each
 | angles (`rad`, `mrad`, `deg`), elementary charge | dimensionless (1 in all systems) |
 | EDM accessors and members with a conventional unit (`getPosition()`, `getEnergy()`, `getTime()`, ...) | EDM, by name |
 | numeric literal | compatible with anything |
-| anything else (function parameters, most calls, geometry values) | unknown: never reported |
+| call of a function whose body is visible (inline, `constexpr`, template, same file) | tag of the returned expression, evaluated with the tags of the arguments |
+| call of a free function without visible body, with arguments of one unit system | that system, dimension unknown |
+| anything else (function parameters, other calls, geometry values) | unknown: never reported |
+
+A value with a known system and unknown dimension is only compared by system: it is reported when
+it meets a value of another system in a sum, comparison, assignment, EDM setter or DD4hep call.
+In a product with a unit of another system it becomes unknown, since that may be a conversion.
 
 Tags follow `*`, `/`, `sqrt`, `square`, `pow`, `abs`, `hypot`, `min`, `max`, and are propagated within a
 function through initialisations, assignments, array elements and vector components. Members of
