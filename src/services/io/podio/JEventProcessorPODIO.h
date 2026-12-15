@@ -64,8 +64,9 @@ public:
   }
 
 protected:
-  /// Create a writer for the given output file using the configured backend and compression
-  podio::Writer MakeWriter(const std::string& output_file) const;
+  /// Create a writer for the given output file and lowercase backend name using the configured
+  /// compression
+  podio::Writer MakeWriter(const std::string& output_file, const std::string& backend_lower) const;
 
   /// Propagate all non-"events" frames from any JEventSourcePODIO input source(s)
   /// to the output file.

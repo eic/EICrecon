@@ -609,18 +609,15 @@ void JEventProcessorPODIO::Init() {
   m_log->info("Using '{}' backend for output file: {}", backend_lower, m_output_file);
 
   try {
-    m_writer = std::make_unique<podio::Writer>(MakeWriter(m_output_file));
+    m_writer = std::make_unique<podio::Writer>(MakeWriter(m_output_file, backend_lower));
   } catch (const std::exception& e) {
     throw std::runtime_error(
         std::format("Failed to create writer with backend '{}': {}", backend_lower, e.what()));
   }
 }
 
-podio::Writer JEventProcessorPODIO::MakeWriter(const std::string& output_file) const {
-  std::string backend_lower = m_output_backend;
-  std::ranges::transform(backend_lower, backend_lower.begin(),
-                         [](unsigned char c) { return std::tolower(c); });
-
+podio::Writer JEventProcessorPODIO::MakeWriter(const std::string& output_file,
+                                               const std::string& backend_lower) const {
   if (m_output_compression < 0) {
     return podio::makeWriter(output_file, backend_lower);
   }
