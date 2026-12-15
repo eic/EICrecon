@@ -8,7 +8,7 @@
 #include <edm4eic/Vertex.h>
 #include <edm4eic/unit_system.h>
 #include <edm4hep/Vector3f.h>
-#include <stdint.h>
+#include <cstdint>
 #include <algorithm>
 #include <array>
 #include <cmath>
