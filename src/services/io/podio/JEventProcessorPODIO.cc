@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <exception>
 #include <format>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
