@@ -38,6 +38,12 @@ public:
   void init() final;
   void process(const Input&, const Output&) const final;
 
+  /// Integral of a normal distribution N(mean, sd) from low_lim to up_lim.
+  /// For sd <= 0 the distribution is treated as a point at mean: the result is 1 if
+  /// low_lim < mean <= up_lim and 0 otherwise. This half-open interval convention keeps
+  /// adjacent intervals additive.
+  static float integralGaus(float mean, float sd, float low_lim, float up_lim);
+
 private:
   void findAllNeighborsInSensor(const dd4hep::rec::CellID testCellID,
                                 std::unordered_set<dd4hep::rec::CellID>& tested_cells,
@@ -49,7 +55,6 @@ private:
   float energyAtCell(const double xDimension, const double yDimension,
                      const dd4hep::Position localPos, const dd4hep::Position hitPos,
                      const float edep) const;
-  static float integralGaus(float mean, float sd, float low_lim, float up_lim);
   dd4hep::Position cell2LocalPosition(const dd4hep::rec::CellID& cell) const;
   static dd4hep::Position global2Local(const dd4hep::Position& globalPosition,
                                        const TGeoHMatrix* transform);

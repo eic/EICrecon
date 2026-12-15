@@ -128,7 +128,7 @@ void MPGDHitReconstruction::process(const Input& input, const Output& output) co
         }
         if (nDims != currentNDims) {
           critical(
-              R"(RawHits from "{}" readout have different #dims: cellID 0x{:0>16x} = %u, cellID 0x{:0>16x} = %u.)",
+              R"(RawHits from "{}" readout have different #dims: cellID 0x{:0>16x} = {}, cellID 0x{:0>16x} = {}.)",
               m_cfg.readout, prvID, currentNDims, cID, nDims);
           throw std::runtime_error("Inconsistent RawHits");
         }
