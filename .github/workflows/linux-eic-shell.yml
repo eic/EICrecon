@@ -1409,17 +1409,21 @@ jobs:
         detector_config: [craterlake]
     steps:
     - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
+      if: github.event_name != 'merge_group'
     - name: Download one-stage artifact
+      if: github.event_name != 'merge_group'
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
         path: one_stage/
     - name: Download two-stage artifact
+      if: github.event_name != 'merge_group'
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
         path: two_stage/
     - name: Compare one-stage and two-stage artifacts
+      if: github.event_name != 'merge_group'
       uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
@@ -1434,6 +1438,7 @@ jobs:
           mv capybara-reports two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_1stage_2stage
           touch .two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_1stage_2stage
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      if: github.event_name != 'merge_group'
       with:
         name: two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_1stage_2stage.capy
         path: |
