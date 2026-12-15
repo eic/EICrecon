@@ -11,6 +11,13 @@
 
 template <typename T> constexpr T square(T x) { return x * x; }
 
+double opaque(double x);
+inline double twice(double x) { return 2 * x; }
+inline double toDD4hep(double x) {
+  const double scaled = x / edm4eic::unit::mm;
+  return scaled * dd4hep::mm;
+}
+
 struct Config {
   double maxVertexX  = 80 * dd4hep::mm;
   double minMomentum = 100 * edm4eic::unit::MeV;
@@ -76,6 +83,31 @@ double f(const edm4hep::MCParticle& p, const edm4eic::Cluster& cl,
   bool bad15            = square(v.x) < 5 * edm4eic::unit::mm;     // warn
   double bad16          = toDD * cfg.errorScale * cfg.minMomentum; // warn
 
+  // --- function calls: visible bodies are evaluated ---
+  bool ok16  = twice(v.x) < 5 * edm4eic::unit::mm;
+  bool bad17 = twice(v.x) < cfg.maxVertexX; // warn
+  bool bad18 = twice(v.x) < cfg.timeWindow; // warn
+  bool ok17  = toDD4hep(v.x) < cfg.maxVertexX;
+  bool bad19 = toDD4hep(v.x) < 5 * edm4eic::unit::mm; // warn
+  // --- function calls: without a body the result stays in the system of the arguments ---
+  bool ok18   = opaque(v.x) < cfg.minMomentum;
+  bool bad20  = opaque(v.x) < cfg.maxVertexX; // warn
+  bool ok19   = opaque(geom) < cfg.maxVertexX;
+  double ok20 = opaque(v.x) / edm4eic::unit::mm * dd4hep::mm;
+  double ok21 = opaque(v.x);
+  ok21        = opaque(v.y) + v.z;
+  bool ok22   = ok21 < 5 * edm4eic::unit::mm;
+  bool bad21  = ok21 < cfg.maxVertexX;               // warn
+  dd4hep::Position bad22(opaque(v.x), 0, 0);         // warn
+  bool bad23 = opaque(v.x * mom.x) < cfg.maxVertexX; // warn
+
+  // --- covariances ---
+  const auto cov = cl.getPositionError();
+  double ok24    = square(toDD * cfg.errorScale) * std::max(cov.xx, cov.yy);
+  bool ok25      = ok24 < square(cfg.maxVertexX);
+  bool bad24     = cov.xx < 5 * edm4eic::unit::mm; // warn
+  bool bad25     = ok24 < cfg.maxVertexX;          // warn
+
   // --- sinks ---
   dd4hep::Position bad12(v.x, v.y, v.z); // warn
   dd4hep::Position ok11(v.x / edm4eic::unit::mm * dd4hep::mm, v.y / edm4eic::unit::mm * dd4hep::mm,
@@ -86,7 +118,9 @@ double f(const edm4hep::MCParticle& p, const edm4eic::Cluster& cl,
   out.setEnergy(pmag);
   out.setTime(hit.getTime() + 1 * edm4eic::unit::ns);
 
-  return bad1 + bad8 + bad16 + ok1 + ok2 + ok3 + x + tof + speed +
+  return bad1 + bad8 + bad16 + ok20 + bad22.x() + ok1 + ok2 + ok3 + x + tof + speed +
          (bad2 || bad3 || bad4 || bad5 || bad6 || bad7 || bad9 || bad10 || bad11 || bad13 ||
-          bad14 || bad15 || ok13 || ok15 || ok4 || ok5 || ok6 || ok7 || ok8 || ok9 || ok10);
+          bad14 || bad15 || bad17 || bad18 || bad19 || bad20 || bad21 || bad23 || bad24 || bad25 ||
+          ok16 || ok17 || ok18 || ok19 || ok22 || ok25 || ok13 || ok15 || ok4 || ok5 || ok6 ||
+          ok7 || ok8 || ok9 || ok10);
 }

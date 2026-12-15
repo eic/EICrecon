@@ -9,7 +9,9 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <string>
 
 namespace eicrecon::tidy {
 
@@ -19,6 +21,7 @@ struct UnitTag {
   enum Kind : std::uint8_t {
     Unset,   ///< not yet computed (during the fixed-point iteration)
     Literal, ///< bare numeric literal: compatible with anything
+    System,  ///< unit system known (marked in the exponents), dimension unknown
     Known,   ///< exponents are meaningful (all zero: dimensionless)
     Unknown, ///< cannot be determined
   };
@@ -34,7 +37,7 @@ struct UnitTag {
 };
 
 /// Tracks unit system and dimension of values through expressions, initialisations and
-/// assignments within a function, and reports
+/// assignments within a function, and through calls of functions with a visible body, and reports
 ///  - products that leave factors of more than one unit system (e.g. an EDM length times
 ///    dd4hep::mm, which is not the conversion idiom `x / edm4eic::unit::mm * dd4hep::mm`),
 ///  - sums, comparisons and assignments of values with different tags (e.g. an EDM length
@@ -69,6 +72,8 @@ public:
     return m_inserter.createIncludeInsertion(file, header);
   }
   llvm::DenseMap<const clang::ValueDecl*, UnitTag>& globals() { return m_globals; }
+  std::map<std::string, UnitTag>& calls() { return m_calls; }
+  int& callDepth() { return m_call_depth; }
 
 private:
   bool m_strict;
@@ -76,6 +81,9 @@ private:
   clang::tidy::utils::IncludeInserter m_inserter;
   /// Tags of unit constants, namespace-scope constants and class members (per translation unit)
   llvm::DenseMap<const clang::ValueDecl*, UnitTag> m_globals;
+  /// Tags of the values returned by functions with a visible body, by function and argument tags
+  std::map<std::string, UnitTag> m_calls;
+  int m_call_depth = 0;
 };
 
 } // namespace eicrecon::tidy

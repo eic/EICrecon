@@ -63,6 +63,27 @@ namespace {
     return n;
   }
   bool isKnown(const UnitTag& tag) { return tag.kind == UnitTag::Known; }
+  /// Value in a known unit system with unknown dimension, e.g. the result of an opaque function
+  /// called with arguments of one system
+  bool isSystemOnly(const UnitTag& tag) { return tag.kind == UnitTag::System; }
+  UnitTag makeSystemTag(int system) {
+    UnitTag tag;
+    tag.kind                     = UnitTag::System;
+    tag.exponents[system * NDIM] = 1;
+    return tag;
+  }
+  /// The single unit system of a value, if it has units of exactly one system
+  std::optional<int> systemOf(const UnitTag& tag) {
+    if ((!isKnown(tag) && !isSystemOnly(tag)) || numSystems(tag) != 1) {
+      return std::nullopt;
+    }
+    for (int s = 0; s < NSYS; ++s) {
+      if (hasSystem(tag, s)) {
+        return s;
+      }
+    }
+    return std::nullopt;
+  }
   bool isPure(const UnitTag& tag) { return isKnown(tag) && numSystems(tag) == 0; }
   bool isMixed(const UnitTag& tag) { return isKnown(tag) && numSystems(tag) > 1; }
 
@@ -86,6 +107,9 @@ namespace {
   std::string toString(const UnitTag& tag) {
     static const char* const system_names[NSYS] = {"EDM", "DD4hep", "Acts"};
     static const char* const dim_names[NDIM]    = {"length", "time", "energy", "magnetic field"};
+    if (isSystemOnly(tag)) {
+      return std::string(system_names[*systemOf(tag)]) + " units of unknown dimension";
+    }
     if (!isKnown(tag)) {
       return "unknown";
     }
@@ -128,6 +152,14 @@ namespace {
     }
     if (a.kind == UnitTag::Literal && b.kind == UnitTag::Literal) {
       return a;
+    }
+    if (isSystemOnly(a) || isSystemOnly(b)) {
+      // stays in the system unless units of another system enter (possibly a conversion)
+      const UnitTag& system = isSystemOnly(a) ? a : b;
+      const UnitTag& other  = isSystemOnly(a) ? b : a;
+      const bool same       = other.kind == UnitTag::Literal || isPure(other) ||
+                        (systemOf(other) && *systemOf(other) == *systemOf(system));
+      return same ? system : makeTag(UnitTag::Unknown);
     }
     UnitTag result = makeTag(UnitTag::Known);
     for (std::size_t i = 0; i < result.exponents.size(); ++i) {
@@ -180,6 +212,8 @@ namespace {
         .Cases("position", "vertex", "endpoint", "referencepoint", "local", "dimension", "loc",
                Dims{1, 0, 0, 0})
         .Cases("pathlength", "length", "radius", Dims{1, 0, 0, 0})
+        // covariance of a position (Cov2f, Cov3f, CovDiag3f)
+        .Case("positionerror", Dims{2, 0, 0, 0})
         .Cases("energy", "momentum", "momentumatendpoint", "edep", "mass", "energyerror",
                Dims{0, 0, 1, 0})
         .Cases("time", "timeerror", Dims{0, 1, 0, 0})
@@ -389,6 +423,12 @@ namespace {
     int m_depth    = 0;
 
     bool differ(const UnitTag& a, const UnitTag& b) const {
+      if (isSystemOnly(a) || isSystemOnly(b)) {
+        // dimension unknown: only the unit systems can be compared
+        const auto system_a = systemOf(a);
+        const auto system_b = systemOf(b);
+        return system_a && system_b && *system_a != *system_b;
+      }
       if (!isKnown(a) || !isKnown(b) || a == b) {
         return false;
       }
@@ -408,6 +448,17 @@ namespace {
       }
       if (b.kind == UnitTag::Literal || a == b) {
         return a;
+      }
+      if (isSystemOnly(a) || isSystemOnly(b)) {
+        const UnitTag& system = isSystemOnly(a) ? a : b;
+        const UnitTag& other  = isSystemOnly(a) ? b : a;
+        if (!m_check.strict() && isPure(other)) {
+          return system;
+        }
+        if (systemOf(other) && *systemOf(other) == *systemOf(system)) {
+          return isKnown(other) ? other : system;
+        }
+        return makeTag(UnitTag::Unknown);
       }
       if (!m_check.strict() && isPure(a)) {
         return b;
@@ -558,7 +609,12 @@ namespace {
         }
         const auto* record = dyn_cast<CXXRecordDecl>(field->getParent());
         if (isEdmRecord(record)) {
-          if (record->getName().starts_with("Vector")) {
+          // components have the unit of the vector; position covariances have one unit for
+          // all components (not Cov4f and Cov6f, which mix dimensions)
+          if (record->getName().starts_with("Vector") ||
+              llvm::StringSwitch<bool>(record->getName())
+                  .Cases("Cov2f", "Cov3f", "CovDiag3f", true)
+                  .Default(false)) {
             return eval(member->getBase());
           }
           if (auto dims = edmDims(field->getName())) {
@@ -685,7 +741,79 @@ namespace {
       case Kind::Pure:
         return makeTag(UnitTag::Known);
       default:
+        return evalBody(method, call);
+      }
+    }
+
+    /// Tag of the value returned by a call of a function whose body is visible: the body is
+    /// analysed with the tags of the arguments bound to the parameters.
+    UnitTag evalBody(const FunctionDecl* callee, const CallExpr* call) {
+      static constexpr int max_call_depth = 4;
+      const FunctionDecl* definition      = nullptr;
+      if (!callee->hasBody(definition) || definition == nullptr ||
+          definition->isDependentContext() || definition->isVariadic() ||
+          definition->isInStdNamespace() || !definition->getReturnType()->isFloatingType() ||
+          definition->getNumParams() != call->getNumArgs() ||
+          m_check.callDepth() >= max_call_depth) {
         return makeTag(UnitTag::Unknown);
+      }
+      std::string key(reinterpret_cast<const char*>(&definition), sizeof(definition));
+      llvm::SmallVector<UnitTag, 4> args;
+      for (const Expr* arg : call->arguments()) {
+        const UnitTag tag = evalInit(arg);
+        if (tag.kind == UnitTag::Unset) {
+          return tag;
+        }
+        args.push_back(tag);
+        key.push_back(static_cast<char>(tag.kind));
+        key.append(reinterpret_cast<const char*>(tag.exponents.data()), tag.exponents.size());
+      }
+      auto& cache = m_check.calls();
+      if (auto it = cache.find(key); it != cache.end()) {
+        return it->second;
+      }
+      cache[key] = makeTag(UnitTag::Unknown); // recursion guard
+      Analyzer body(m_check, m_context);
+      for (unsigned i = 0; i < definition->getNumParams(); ++i) {
+        body.m_vars[definition->getParamDecl(i)] = args[i];
+      }
+      ++m_check.callDepth();
+      const UnitTag tag = body.returnTag(definition->getBody());
+      --m_check.callDepth();
+      cache[key] = tag;
+      return tag;
+    }
+
+    /// Common tag of the values returned from a function body
+    UnitTag returnTag(const Stmt* body) {
+      static constexpr int max_passes = 32;
+      for (int iteration = 0; iteration < max_passes; ++iteration) {
+        m_changed = false;
+        visit(body, false);
+        if (!m_changed) {
+          break;
+        }
+      }
+      UnitTag result = makeTag(UnitTag::Literal);
+      bool found     = false;
+      collectReturns(body, result, found);
+      return (found && result.kind != UnitTag::Unset) ? result : makeTag(UnitTag::Unknown);
+    }
+
+    void collectReturns(const Stmt* stmt, UnitTag& result, bool& found) {
+      if (stmt == nullptr || isa<LambdaExpr>(stmt)) {
+        return;
+      }
+      if (const auto* ret = dyn_cast<ReturnStmt>(stmt)) {
+        if (ret->getRetValue() != nullptr) {
+          result =
+              found ? join(result, evalInit(ret->getRetValue())) : evalInit(ret->getRetValue());
+          found = true;
+        }
+        return;
+      }
+      for (const Stmt* child : stmt->children()) {
+        collectReturns(child, result, found);
       }
     }
 
@@ -730,8 +858,35 @@ namespace {
       case Kind::Pure:
         return makeTag(UnitTag::Known);
       default:
+        break;
+      }
+      const FunctionDecl* definition = nullptr;
+      if (callee->hasBody(definition) && !callee->isInStdNamespace()) {
+        return evalBody(callee, call);
+      }
+      // No visible body. A function without object state that is called with values of one
+      // unit system returns a value in that system, of unknown dimension.
+      if (const auto* method = dyn_cast<CXXMethodDecl>(callee);
+          (method != nullptr && !method->isStatic()) || isa<CXXOperatorCallExpr>(call) ||
+          !callee->getReturnType()->isFloatingType()) {
         return makeTag(UnitTag::Unknown);
       }
+      std::optional<int> system;
+      for (const Expr* arg : call->arguments()) {
+        const UnitTag tag = eval(arg);
+        if (tag.kind == UnitTag::Unset) {
+          return tag;
+        }
+        if (tag.kind == UnitTag::Literal || isPure(tag)) {
+          continue;
+        }
+        const auto arg_system = systemOf(tag);
+        if (!arg_system || (system && *system != *arg_system)) {
+          return makeTag(UnitTag::Unknown);
+        }
+        system = arg_system;
+      }
+      return system ? makeSystemTag(*system) : makeTag(UnitTag::Unknown);
     }
 
     /// Local variable that an assignment target or output argument refers to
@@ -775,6 +930,22 @@ namespace {
         if (current.kind == UnitTag::Unset) {
           current   = tag;
           m_changed = true;
+        }
+        return;
+      }
+      if (tag.kind != UnitTag::Unknown && (isSystemOnly(tag) || isSystemOnly(current))) {
+        // Unset -> Literal -> dimensionless -> System -> Known: only move forward
+        const bool forward =
+            isSystemOnly(tag)
+                ? (current.kind == UnitTag::Unset || current.kind == UnitTag::Literal ||
+                   (isPure(current) && !m_check.strict()))
+                : (systemOf(tag) && *systemOf(tag) == *systemOf(current));
+        if (forward) {
+          current   = tag;
+          m_changed = true;
+        } else if (m_report && differ(current, tag)) {
+          m_check.diag(loc, "'%0' holds a value in %1 but is assigned a value in %2")
+              << var->getName() << toString(current) << toString(tag);
         }
         return;
       }
@@ -986,7 +1157,7 @@ namespace {
         return;
       }
       const UnitTag tag = eval(arg);
-      if (isKnown(tag) && !isPure(tag) && !hasSystem(tag, DD4HEP)) {
+      if (((isKnown(tag) && !isPure(tag)) || isSystemOnly(tag)) && !hasSystem(tag, DD4HEP)) {
         std::optional<Fix> fix;
         if (const auto dim = singleDimension(tag, EDM);
             dim && dim->exponent == 1 && baseUnit(dim->dimension) != nullptr) {
