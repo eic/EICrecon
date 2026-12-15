@@ -8,4 +8,4 @@ jobs:
   comment:
     permissions:
       pull-requests: write
-    uses: eic/actions/.github/workflows/fork-pr-comment.yml@main
+    uses: eic/actions/.github/workflows/fork-pr-comment.yml@d5559717e6b71e2826e3ed0ba59b8b5c481d5ad2
