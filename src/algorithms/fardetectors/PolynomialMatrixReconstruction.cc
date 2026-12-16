@@ -228,7 +228,7 @@ void eicrecon::PolynomialMatrixReconstruction::process(
         goodHit2 = true;
       } else {
         goodHit2 = false;
-}
+      }
     }
     if (system == m_hit1_system && layer == m_cfg.hit1layer) {
 
