@@ -224,11 +224,7 @@ void eicrecon::PolynomialMatrixReconstruction::process(
       goodHit[1].y =
           gpos.y(); //pos0.y() - temporarily changing to global to solve the local coordinate issue
       goodHit[1].z = gpos.z(); //         - which is unique to the Roman pots situation
-      if (numGoodHits2 == 1) {
-        goodHit2 = true;
-      } else {
-        goodHit2 = false;
-      }
+      goodHit2 = numGoodHits2 == 1;
     }
     if (system == m_hit1_system && layer == m_cfg.hit1layer) {
 
