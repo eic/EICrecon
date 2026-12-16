@@ -91,8 +91,6 @@ public:
   double pathLength(double x, double y) const;
 
   /// path lengths at dca between two helices
-  /// Lengths are in dd4hep units (dd4hep::cm = 1), like the rest of Helix; the defaults are
-  /// 10 um and 10 cm.
   std::pair<double, double> pathLengths(const Helix&, double minStepSize = 10 * dd4hep::um,
                                         double minRange = 10 * dd4hep::cm) const;
 
