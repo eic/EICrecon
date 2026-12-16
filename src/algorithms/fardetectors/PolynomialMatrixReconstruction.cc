@@ -226,8 +226,9 @@ void eicrecon::PolynomialMatrixReconstruction::process(
       goodHit[1].z = gpos.z(); //         - which is unique to the Roman pots situation
       if (numGoodHits2 == 1) {
         goodHit2 = true;
-      } else
+      } else {
         goodHit2 = false;
+}
     }
     if (system == m_hit1_system && layer == m_cfg.hit1layer) {
 
