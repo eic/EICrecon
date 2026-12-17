@@ -65,9 +65,8 @@ std::vector<int> HungarianAlgorithm::solve(const Eigen::MatrixXd& cost_matrix) {
   return assignment;
 }
 
-std::cout << "Entering reduceRows()" << std::endl;
-
 void HungarianAlgorithm::reduceRows(Eigen::MatrixXd& cost) {
+std::cout << "Entering reduceRows()" << std::endl;
   const int rows = cost.rows();
   const int cols = cost.cols();
 
@@ -89,9 +88,8 @@ void HungarianAlgorithm::reduceRows(Eigen::MatrixXd& cost) {
   }
 }
 
-std::cout << "Entering reduceColumns()" << std::endl;
-
 void HungarianAlgorithm::reduceColumns(Eigen::MatrixXd& cost) {
+std::cout << "Entering reduceColumns()" << std::endl;
   const int rows = cost.rows();
   const int cols = cost.cols();
 
@@ -116,12 +114,11 @@ void HungarianAlgorithm::reduceColumns(Eigen::MatrixXd& cost) {
 
 //NEW coverZeros section
 
-std::cout << "Entering coverZeros()" << std::endl;
-
 int HungarianAlgorithm::coverZeros(
     const Eigen::MatrixXd& cost,
     std::vector<bool>& row_covered,
     std::vector<bool>& col_covered) {
+std::cout << "Entering coverZeros()" << std::endl;
 
     const int n = cost.rows();
 
@@ -204,6 +201,8 @@ int HungarianAlgorithm::coverZeros(
         }
     }
 
+    std::cout << "Number of covering lines: "
+	    << num_lines << std::endl;
     return num_lines;
 }
 
@@ -249,10 +248,9 @@ int HungarianAlgorithm::coverZeros(const Eigen::MatrixXd& cost, std::vector<bool
 }
 */
 
-std::cout << "Entering createZeros()" << std::endl;
-
 void HungarianAlgorithm::createZeros(Eigen::MatrixXd& cost, const std::vector<bool>& row_covered,
                                      const std::vector<bool>& col_covered) {
+std::cout << "Entering createZeros" << std::endl;
   const int n = cost.rows();
 
   // Find minimum uncovered value
@@ -294,8 +292,8 @@ void HungarianAlgorithm::createZeros(Eigen::MatrixXd& cost, const std::vector<bo
   }
 }
 
-std::cout << "Entering findAssignment()" << std::endl;
 std::vector<int> HungarianAlgorithm::findAssignment(const Eigen::MatrixXd& cost) {
+std::cout << "Entering findAssignment" << std::endl;
   const int n = cost.rows();
   std::vector<int> assignment(n, -1);
 
@@ -308,10 +306,10 @@ std::vector<int> HungarianAlgorithm::findAssignment(const Eigen::MatrixXd& cost)
   return assignment;
 }
 
-std::cout << "Entering tryAssign()" << std::endl;
-
 bool HungarianAlgorithm::tryAssign(int row, const Eigen::MatrixXd& cost,
                                    std::vector<int>& assignment, std::vector<bool>& visited) {
+
+std::cout << "Entering tryAssign()" << std::endl;
   const int n = cost.cols();
 
   for (int col = 0; col < n; col++) {
