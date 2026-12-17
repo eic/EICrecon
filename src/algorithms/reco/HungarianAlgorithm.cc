@@ -66,7 +66,7 @@ std::vector<int> HungarianAlgorithm::solve(const Eigen::MatrixXd& cost_matrix) {
 }
 
 void HungarianAlgorithm::reduceRows(Eigen::MatrixXd& cost) {
-std::cout << "Entering reduceRows()" << std::endl;
+  std::cout << "Entering reduceRows()" << std::endl;
   const int rows = cost.rows();
   const int cols = cost.cols();
 
@@ -89,7 +89,7 @@ std::cout << "Entering reduceRows()" << std::endl;
 }
 
 void HungarianAlgorithm::reduceColumns(Eigen::MatrixXd& cost) {
-std::cout << "Entering reduceColumns()" << std::endl;
+  std::cout << "Entering reduceColumns()" << std::endl;
   const int rows = cost.rows();
   const int cols = cost.cols();
 
@@ -111,99 +111,92 @@ std::cout << "Entering reduceColumns()" << std::endl;
   }
 }
 
-
 //NEW coverZeros section
 
-int HungarianAlgorithm::coverZeros(
-    const Eigen::MatrixXd& cost,
-    std::vector<bool>& row_covered,
-    std::vector<bool>& col_covered) {
-std::cout << "Entering coverZeros()" << std::endl;
+int HungarianAlgorithm::coverZeros(const Eigen::MatrixXd& cost, std::vector<bool>& row_covered,
+                                   std::vector<bool>& col_covered) {
+  std::cout << "Entering coverZeros()" << std::endl;
 
-    const int n = cost.rows();
+  const int n = cost.rows();
 
-    std::fill(row_covered.begin(), row_covered.end(), false);
-    std::fill(col_covered.begin(), col_covered.end(), false);
+  std::fill(row_covered.begin(), row_covered.end(), false);
+  std::fill(col_covered.begin(), col_covered.end(), false);
 
-    // Step 1: Find a maximum matching
-    std::vector<int> assignment(n, -1);
+  // Step 1: Find a maximum matching
+  std::vector<int> assignment(n, -1);
 
-    for (int row = 0; row < n; row++) {
-        std::vector<bool> visited(n, false);
-        tryAssign(row, cost, assignment, visited);
+  for (int row = 0; row < n; row++) {
+    std::vector<bool> visited(n, false);
+    tryAssign(row, cost, assignment, visited);
+  }
+
+  // Step 2: Construct the reverse matching
+  std::vector<int> col_assignment(n, -1);
+
+  for (int row = 0; row < n; row++) {
+    if (assignment[row] != -1) {
+      col_assignment[assignment[row]] = row;
     }
+  }
 
-    // Step 2: Construct the reverse matching
-    std::vector<int> col_assignment(n, -1);
+  // Step 3: Find alternating paths from unmatched rows
+  std::vector<bool> reachable_rows(n, false);
+  std::vector<bool> reachable_cols(n, false);
 
-    for (int row = 0; row < n; row++) {
-        if (assignment[row] != -1) {
-            col_assignment[assignment[row]] = row;
-        }
+  std::vector<int> queue;
+
+  // Start with all unmatched rows
+  for (int row = 0; row < n; row++) {
+    if (assignment[row] == -1) {
+      reachable_rows[row] = true;
+      queue.push_back(row);
     }
+  }
 
-    // Step 3: Find alternating paths from unmatched rows
-    std::vector<bool> reachable_rows(n, false);
-    std::vector<bool> reachable_cols(n, false);
-
-    std::vector<int> queue;
-
-    // Start with all unmatched rows
-    for (int row = 0; row < n; row++) {
-        if (assignment[row] == -1) {
-            reachable_rows[row] = true;
-            queue.push_back(row);
-        }
-    }
-
-    // Traverse alternating paths
-    for (size_t q = 0; q < queue.size(); q++) {
-        int row = queue[q];
-
-        for (int col = 0; col < n; col++) {
-
-            // Follow unmatched zero edges
-            if (cost(row, col) == 0 &&
-                assignment[row] != col &&
-                !reachable_cols[col]) {
-
-                reachable_cols[col] = true;
-
-                // Follow the matched edge back to its row
-                int matched_row = col_assignment[col];
-
-                if (matched_row != -1 &&
-                    !reachable_rows[matched_row]) {
-
-                    reachable_rows[matched_row] = true;
-                    queue.push_back(matched_row);
-                }
-            }
-        }
-    }
-
-    // Step 4: Construct the minimum vertex cover
-    int num_lines = 0;
-
-    for (int row = 0; row < n; row++) {
-        row_covered[row] = !reachable_rows[row];
-
-        if (row_covered[row]) {
-            num_lines++;
-        }
-    }
+  // Traverse alternating paths
+  for (size_t q = 0; q < queue.size(); q++) {
+    int row = queue[q];
 
     for (int col = 0; col < n; col++) {
-        col_covered[col] = reachable_cols[col];
 
-        if (col_covered[col]) {
-            num_lines++;
+      // Follow unmatched zero edges
+      if (cost(row, col) == 0 && assignment[row] != col && !reachable_cols[col]) {
+
+        reachable_cols[col] = true;
+
+        // Follow the matched edge back to its row
+        int matched_row = col_assignment[col];
+
+        if (matched_row != -1 && !reachable_rows[matched_row]) {
+
+          reachable_rows[matched_row] = true;
+          queue.push_back(matched_row);
         }
+      }
     }
+  }
 
-    std::cout << "Number of covering lines: "
-	    << num_lines << std::endl;
-    return num_lines;
+  // Step 4: Construct the minimum vertex cover
+  int num_lines = 0;
+
+  for (int row = 0; row < n; row++) {
+    row_covered[row] = !reachable_rows[row];
+
+    if (row_covered[row]) {
+      num_lines++;
+    }
+  }
+
+  for (int col = 0; col < n; col++) {
+    col_covered[col] = reachable_cols[col];
+
+    if (col_covered[col]) {
+      num_lines++;
+    }
+  }
+
+  std::cout << "Number of covering lines: " << num_lines << std::endl;
+  return num_lines;
 }
 
 /*
@@ -250,7 +243,7 @@ int HungarianAlgorithm::coverZeros(const Eigen::MatrixXd& cost, std::vector<bool
 
 void HungarianAlgorithm::createZeros(Eigen::MatrixXd& cost, const std::vector<bool>& row_covered,
                                      const std::vector<bool>& col_covered) {
-std::cout << "Entering createZeros" << std::endl;
+  std::cout << "Entering createZeros" << std::endl;
   const int n = cost.rows();
 
   // Find minimum uncovered value
@@ -293,7 +286,7 @@ std::cout << "Entering createZeros" << std::endl;
 }
 
 std::vector<int> HungarianAlgorithm::findAssignment(const Eigen::MatrixXd& cost) {
-std::cout << "Entering findAssignment" << std::endl;
+  std::cout << "Entering findAssignment" << std::endl;
   const int n = cost.rows();
   std::vector<int> assignment(n, -1);
 
@@ -309,7 +302,7 @@ std::cout << "Entering findAssignment" << std::endl;
 bool HungarianAlgorithm::tryAssign(int row, const Eigen::MatrixXd& cost,
                                    std::vector<int>& assignment, std::vector<bool>& visited) {
 
-std::cout << "Entering tryAssign()" << std::endl;
+  std::cout << "Entering tryAssign()" << std::endl;
   const int n = cost.cols();
 
   for (int col = 0; col < n; col++) {
