@@ -78,12 +78,14 @@ public:
     std::vector<std::size_t> sim_hit_indices;
   };
 
-  // set `m_VisitAllRngPixels`, a visitor to run an action (type
-  // `function<void(cellID)>`) on a selection of random CellIDs; must be
-  // defined externally, since this would be detector-specific
-  void SetVisitRngCellIDs(std::function<void(std::function<void(CellIDType)>, float)> visitor) {
-    m_VisitRngCellIDs = visitor;
-  }
+  // a visitor that runs an action (type `function<void(cellID)>`) on a selection of random
+  // CellIDs, drawn with the given uniform [0,1) random source; must be defined externally,
+  // since this would be detector-specific
+  using RngCellIDVisitor =
+      std::function<void(std::function<void(CellIDType)>, float, const std::function<double()>&)>;
+
+  // set `m_VisitRngCellIDs`
+  void SetVisitRngCellIDs(RngCellIDVisitor visitor) { m_VisitRngCellIDs = std::move(visitor); }
 
   // set `m_PixelGapMask`, which takes `cellID` and MC hit position, returning
   // true if the hit position is on a pixel, or false if on a pixel gap; must be
@@ -94,9 +96,11 @@ public:
 
 protected:
   // visitor of all possible CellIDs (set with SetVisitRngCellIDs)
-  std::function<void(std::function<void(CellIDType)>, float)> m_VisitRngCellIDs =
-      [](std::function<void(CellIDType)> /* visitor_action */,
-         float /* p */) { /* default no-op */ };
+  RngCellIDVisitor m_VisitRngCellIDs = [](std::function<void(CellIDType)> /* visitor_action */,
+                                          float /* p */,
+                                          const std::function<double()>& /* uniform01 */) {
+    /* default no-op */
+  };
 
   // pixel gap mask
   std::function<bool(CellIDType, dd4hep::Position)> m_PixelGapMask =
