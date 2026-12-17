@@ -25,6 +25,7 @@ private:
   ParameterRef<double> m_variance{this, "variance", config().variance};
   ParameterRef<double> m_alpha{this, "alpha", config().alpha};
   ParameterRef<double> m_scale{this, "scale", config().scale};
+  ParameterRef<std::size_t> m_burnInSamples{this, "burnInSamples", config().burnInSamples};
 
   Service<AlgorithmsInit_service> m_algorithmsInit{this};
 
