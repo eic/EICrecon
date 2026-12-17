@@ -161,6 +161,9 @@ void SimCalorimeterHitProcessor::process(const SimCalorimeterHitProcessor::Input
                      std::unordered_map<uint64_t /* cellID */, HitContributionAccumulator>>
       hit_map;
 
+  // Per-event (process()-local) cache of contributing MCParticle -> primary lookups
+  truth::PrimaryParticleCache primary_cache(m_cfg.promptDecayPDGs);
+
   for (const auto& ih : *in_hits) {
     // the cell ID of the new superhit we are making
     const uint64_t newhit_cellID =
@@ -173,7 +176,7 @@ void SimCalorimeterHitProcessor::process(const SimCalorimeterHitProcessor::Input
         m_attenuationReferencePosition ? get_attenuation(ih.getPosition().z) : 1.;
     // Use primary particle (traced back through parents) to group contributions
     for (const auto& contrib : ih.getContributions()) {
-      edm4hep::MCParticle primary = truth::primaryFrom(contrib, m_cfg.promptDecayPDGs);
+      const edm4hep::MCParticle primary = primary_cache.primaryFrom(contrib);
       const double propagationTime =
           m_attenuationReferencePosition
               ? std::abs(m_attenuationReferencePosition.value() - ih.getPosition().z) *

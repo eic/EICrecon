@@ -9,13 +9,13 @@
  */
 
 #include <Evaluator/DD4hepUnits.h>
+#include <algorithms/logger.h>
 #include <edm4hep/CaloHitContribution.h>
 #include <edm4hep/MCParticle.h>
 #include <edm4hep/RawCalorimeterHit.h>
 #include <edm4hep/SimCalorimeterHit.h>
 #include <edm4hep/Vector3f.h>
 #include <edm4hep/utils/vector_utils.h>
-#include <gsl/pointers>
 #include <podio/LinkNavigator.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
@@ -25,6 +25,7 @@
 #include <Eigen/SVD>
 #include <algorithm>
 #include <cmath>
+#include <gsl/pointers>
 #include <map>
 #include <new>
 #include <tuple>
@@ -45,6 +46,8 @@ void ImagingClusterReco::process(const Input& input, const Output& output) const
 
   // Check if truth associations are possible
   const truth::EventLinkNavigator<edm4eic::MCRecoCalorimeterHitLinkCollection> link_nav(mchitlinks);
+  // Per-event (process()-local) cache of contributing MCParticle -> primary lookups
+  truth::PrimaryParticleCache primary_cache(m_cfg.promptDecayPDGs);
   const bool do_assoc = link_nav.enabled();
   if (!do_assoc) {
     debug("Provided MCRecoCalorimeterHitLink collection is empty. No truth associations "
@@ -75,7 +78,7 @@ void ImagingClusterReco::process(const Input& input, const Output& output) const
 
     // If sim hits are available, associate cluster with MCParticle
     if (do_assoc) {
-      associate_mc_particles(cl, mchitassociations, link_nav, links, associations);
+      associate_mc_particles(cl, mchitassociations, link_nav, links, associations, primary_cache);
     }
   }
 
@@ -239,7 +242,8 @@ void ImagingClusterReco::associate_mc_particles(
     [[maybe_unused]] const edm4eic::MCRecoCalorimeterHitAssociationCollection* mchitassociations,
     const truth::EventLinkNavigator<edm4eic::MCRecoCalorimeterHitLinkCollection>& link_nav,
     edm4eic::MCRecoClusterParticleLinkCollection* links,
-    edm4eic::MCRecoClusterParticleAssociationCollection* assocs) const {
+    edm4eic::MCRecoClusterParticleAssociationCollection* assocs,
+    truth::PrimaryParticleCache& primary_cache) const {
   // --------------------------------------------------------------------------
   // Association Logic
   // --------------------------------------------------------------------------
@@ -279,12 +283,14 @@ void ImagingClusterReco::associate_mc_particles(
         // --------------------------------------------------------------------
         // grab primary responsible for contribution & increment relevant sum
         // --------------------------------------------------------------------
-        edm4hep::MCParticle primary = truth::primaryFrom(contrib, m_cfg.promptDecayPDGs);
-        mapMCParToContrib[primary] += contrib.getEnergy();
+        const edm4hep::MCParticle primary = primary_cache.primaryFrom(contrib);
+        auto& contributed                 = mapMCParToContrib[primary];
+        contributed += contrib.getEnergy();
 
-        trace("Identified primary: id = {}, pid = {}, total energy = {}, contributed = {}",
-              primary.getObjectID().index, primary.getPDG(), primary.getEnergy(),
-              mapMCParToContrib[primary]);
+        if (level() <= algorithms::LogLevel::kTrace) {
+          trace("Identified primary: id = {}, pid = {}, total energy = {}, contributed = {}",
+                primary.getObjectID().index, primary.getPDG(), primary.getEnergy(), contributed);
+        }
       }
     }
   }

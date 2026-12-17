@@ -86,7 +86,8 @@ private:
             const edm4eic::MCRecoCalorimeterHitAssociationCollection* mchitassociations,
             const truth::EventLinkNavigator<edm4eic::MCRecoCalorimeterHitLinkCollection>& link_nav,
             edm4eic::MCRecoClusterParticleLinkCollection* links,
-            edm4eic::MCRecoClusterParticleAssociationCollection* assocs) const;
+            edm4eic::MCRecoClusterParticleAssociationCollection* assocs,
+            truth::PrimaryParticleCache& primary_cache) const;
 };
 
 } // namespace eicrecon

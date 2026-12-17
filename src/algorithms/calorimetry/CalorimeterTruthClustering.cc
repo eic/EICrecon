@@ -35,6 +35,9 @@ void CalorimeterTruthClustering::process(const CalorimeterTruthClustering::Input
 
   const auto navigator = podio::LinkNavigator(*hitLinks);
 
+  // Per-event (process()-local) cache of contributing MCParticle -> primary lookups
+  truth::PrimaryParticleCache primary_cache(m_cfg.promptDecayPDGs);
+
   // Map mc track ID to protoCluster index
   std::map<int32_t, int32_t> protoIndex;
 
@@ -52,8 +55,8 @@ void CalorimeterTruthClustering::process(const CalorimeterTruthClustering::Input
       // Loop through contributions, create a protocluster for each contributing primary
       for (const auto& contrib : simHit.getContributions()) {
 
-        edm4hep::MCParticle primary = truth::primaryFrom(contrib, m_cfg.promptDecayPDGs);
-        const auto trackID          = primary.getObjectID().index;
+        const edm4hep::MCParticle primary = primary_cache.primaryFrom(contrib);
+        const auto trackID                = primary.getObjectID().index;
         // Create a new protocluster if we don't have one for this primary
         if (!protoIndex.contains(trackID)) {
           clusters->create();
