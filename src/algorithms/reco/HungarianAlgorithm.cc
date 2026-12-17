@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <vector>
+#include <iostream>
 
 namespace eicrecon {
 
@@ -64,6 +65,8 @@ std::vector<int> HungarianAlgorithm::solve(const Eigen::MatrixXd& cost_matrix) {
   return assignment;
 }
 
+std::cout << "Entering reduceRows()" << std::endl;
+
 void HungarianAlgorithm::reduceRows(Eigen::MatrixXd& cost) {
   const int rows = cost.rows();
   const int cols = cost.cols();
@@ -85,6 +88,8 @@ void HungarianAlgorithm::reduceRows(Eigen::MatrixXd& cost) {
     }
   }
 }
+
+std::cout << "Entering reduceColumns()" << std::endl;
 
 void HungarianAlgorithm::reduceColumns(Eigen::MatrixXd& cost) {
   const int rows = cost.rows();
@@ -110,6 +115,8 @@ void HungarianAlgorithm::reduceColumns(Eigen::MatrixXd& cost) {
 
 
 //NEW coverZeros section
+
+std::cout << "Entering coverZeros()" << std::endl;
 
 int HungarianAlgorithm::coverZeros(
     const Eigen::MatrixXd& cost,
@@ -241,6 +248,9 @@ int HungarianAlgorithm::coverZeros(const Eigen::MatrixXd& cost, std::vector<bool
   return num_covered;
 }
 */
+
+std::cout << "Entering createZeros()" << std::endl;
+
 void HungarianAlgorithm::createZeros(Eigen::MatrixXd& cost, const std::vector<bool>& row_covered,
                                      const std::vector<bool>& col_covered) {
   const int n = cost.rows();
@@ -284,6 +294,7 @@ void HungarianAlgorithm::createZeros(Eigen::MatrixXd& cost, const std::vector<bo
   }
 }
 
+std::cout << "Entering findAssignment()" << std::endl;
 std::vector<int> HungarianAlgorithm::findAssignment(const Eigen::MatrixXd& cost) {
   const int n = cost.rows();
   std::vector<int> assignment(n, -1);
@@ -296,6 +307,8 @@ std::vector<int> HungarianAlgorithm::findAssignment(const Eigen::MatrixXd& cost)
 
   return assignment;
 }
+
+std::cout << "Entering tryAssign()" << std::endl;
 
 bool HungarianAlgorithm::tryAssign(int row, const Eigen::MatrixXd& cost,
                                    std::vector<int>& assignment, std::vector<bool>& visited) {
