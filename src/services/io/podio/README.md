@@ -96,28 +96,8 @@ TaggerCalorimeter2HitsContributions  vector<edm4hep::CaloHitContributionData>
 ...
 ~~~
 
-### Include/exclude collection lists for reading and writing
-You may speed up how fast events are read in if you are only interested in certain collections
-by configuring the include and exclude lists. For example if you are only interested in the
-_MCParticles_ collection then do this:
-~~~
-eicrecon -Ppodio:input_include_collections=MCParticles infile.root
-~~~
-
-You may also specify multiple collections using a comma separated list:
-~~~
-eicrecon -Ppodio:input_include_collections=MCParticles,EcalEndcapNHits infile.root
-~~~
-
-Specify a list of collections to exclude like this:
-~~~
-eicrecon -Ppodio:input_exclude_collections=MCParticles,EcalEndcapNHits infile.root
-~~~
-
-You may specify both an include list and an exclude list.
-
-
-Similar to the input, you may also specify which collections to write out using the
+### Collections to write
+You may specify which collections to write out using the
 _podio:output_collections_ and _podio:output_exclude_collections_ configuration
 parameters. To add collections on top of the default _podio:output_collections_ list
 without re-specifying the whole list, use _podio:output_include_collections_:
@@ -134,48 +114,3 @@ eicrecon -Ppodio:run_forever=1 infile.root
 ~~~
 Note that with this option set, only the first file will be read repeatedly. Any additional
 files given on the command line will be ignored.
-
-### Extra copy
-One my specify that an additional copy of the output root file be made at the very
-end of processing. The second file will have the same name as the first, but the
-directory for this second copy may be specified like this:
-~~~
-eicrecon -Ppodio:output_file=myfile1.root -Ppodio:output_file_copy_dir=/path/to/copydir infile.root
-~~~
-The above will result in a file _myfile1.root_ in the local directory and another copy
-at _/path/to/copydir/myfile1.root_ .
-
-### Merging in background events
-One may specify a background event file that will have 1 or more events read and
-merged into the primary event as it is read in. This is controlled by the
-_podio:background_filename_ and _podio:num_background_events_ configuration
-parameters.
-
-Example: The command below will read in the primary (signal) events from _inputfile.root_
-and for each signal event, it will add objects from 3 events from the file _background.root_
-file.
-~~~
-eicrecon inputfile.root -Ppodio:background_filename=background.root -Ppodio:num_background_events=3
-~~~
-
-*NOTES:*
-
-* The objects from the background events file will not be written to the output file (if
-specified). Only objects from the primary input file and reconstructed values will be.
-(This may change in the near future.)
-* The background events will be recycled as needed so that the number of events in the
-background file may be smaller than the number of events in the primary input file.
-* This is implemented by opening _num_background_events_ instances of the background
-events file. This not terribly efficient and will work fine up to about
-_num_background_events_ <= 10. For values much larger than that, you
-
-### Technical notes
-
-
-* This uses a code generator to generate some routines that can take a class name
-in the form of a string and then call a templated function which can then use
-that class. This is only possible for the limited number of data types defined
-in the edm4hep data model. The code generation is done based on filenames it
-finds matching the pattern _${EDM4HEP_ROOT}/include/edm4hep/*Collection.h_ . Thus,
-if the model is updated, this will need to be recompiled, but it should automatically
-find the classes defined in the updated model.
