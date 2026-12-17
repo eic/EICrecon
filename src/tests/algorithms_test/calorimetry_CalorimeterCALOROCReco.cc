@@ -331,6 +331,41 @@ TEST_CASE("CalorimeterCALOROCReco: NpeHit without ADC hit is dropped",
 }
 
 // ────────────────────────────────────────────────────────────────────────────────
+// Test 5b: Several NpeHits in one cell give one reconstructed hit (issue #3331)
+// ────────────────────────────────────────────────────────────────────────────────
+TEST_CASE("CalorimeterCALOROCReco: several NpeHits in one cell give one hit",
+          "[CalorimeterCALOROCReco][Matching]") {
+
+  const std::string lut_path =
+      std::filesystem::temp_directory_path() / "caloroc_test_lut_multinpe.txt";
+  write_lut_file(lut_path);
+
+  eicrecon::CalorimeterCALOROCReco algo("CALOROCRecoMultiNpe");
+  algo.applyConfig(make_cfg(lut_path));
+  algo.init();
+
+  const uint64_t cellID = make_cell_id();
+
+  edm4eic::RawCALOROCHitCollection adc_coll;
+  make_raw_hit(adc_coll, cellID, 0, 0, 100, 50, 512); // npe = 100
+
+  // e.g. two primaries, or two time bins, in the same cell
+  edm4hep::SimCalorimeterHitCollection npe_coll;
+  edm4hep::CaloHitContributionCollection contribs_coll;
+  make_npe_hit(npe_coll, contribs_coll, cellID, {0.F, 0.F, 0.F}, {40.F});
+  make_npe_hit(npe_coll, contribs_coll, cellID, {0.F, 0.F, 0.F}, {20.F});
+
+  auto recohits = std::make_unique<edm4eic::CalorimeterHitCollection>();
+  auto rawhits  = std::make_unique<edm4hep::RawCalorimeterHitCollection>();
+
+  algo.process({&npe_coll, &adc_coll, nullptr}, {recohits.get(), rawhits.get(), nullptr, nullptr});
+
+  REQUIRE(recohits->size() == 1);
+  REQUIRE(rawhits->size() == 1);
+  REQUIRE_THAT((*recohits)[0].getEnergy(), Catch::Matchers::WithinAbs(100.0, 1e-4));
+}
+
+// ────────────────────────────────────────────────────────────────────────────────
 // Test 6: Configurable arrival-time decoding
 // ────────────────────────────────────────────────────────────────────────────────
 TEST_CASE("CalorimeterCALOROCReco: configurable arrival-time decoding",
