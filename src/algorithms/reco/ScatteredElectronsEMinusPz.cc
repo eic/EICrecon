@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// Copyright (C) 2024 Daniel Brandenburg, Dmitry Kalinkin
+// Copyright (C) 2024 - 2026 Daniel Brandenburg, Dmitry Kalinkin, Stephen Maple
 
 #include <Math/GenVector/LorentzVector.h>
 #include <Math/GenVector/PxPyPzM4D.h>
 #include <Math/Vector4Dfwd.h>
+#include <edm4eic/Cluster.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4hep/Vector3f.h>
-#include <fmt/core.h>
+#include <edm4hep/utils/vector_utils.h>
 #include <podio/ObjectID.h>
+#include <podio/RelationRange.h>
+#include <algorithm>
+#include <cmath>
 #include <functional>
-#include <gsl/pointers>
-#include <map>
+#include <iterator>
+#include <optional>
+#include <tuple>
 #include <utility>
+#include <vector>
 
 #include "algorithms/reco/ScatteredElectronsEMinusPz.h"
 #include "algorithms/reco/ScatteredElectronsEMinusPzConfig.h"
@@ -20,6 +26,71 @@ using ROOT::Math::PxPyPzEVector;
 using ROOT::Math::PxPyPzMVector;
 
 namespace eicrecon {
+
+namespace {
+
+  /**
+   * @brief Fraction of energy in an eta-phi cone carried by the leading cluster of a particle
+   *
+   * @param rcp     - particle whose leading cluster defines the cone axis
+   * @param rcparts - particles whose clusters are summed within the cone
+   * @param cone_R  - eta-phi cone radius
+   * @return leading cluster energy divided by the total cluster energy in the cone
+   */
+  double calc_isolation(const edm4eic::ReconstructedParticle& rcp,
+                        const edm4eic::ReconstructedParticleCollection& rcparts, double cone_R) {
+
+    std::optional<edm4eic::Cluster> lead_cluster;
+    double max_energy = -1.0;
+
+    for (const auto& cluster : rcp.getClusters()) {
+      if (cluster.getEnergy() > max_energy) {
+        max_energy   = cluster.getEnergy();
+        lead_cluster = cluster;
+      }
+    }
+
+    // If no clusters are associated with the reconstructed particle, return 0
+    if (!lead_cluster.has_value()) {
+      return 0.0;
+    }
+
+    const auto& lead_pos = lead_cluster->getPosition();
+    double lead_eta      = edm4hep::utils::eta(lead_pos);
+    double lead_phi      = edm4hep::utils::angleAzimuthal(lead_pos);
+
+    const double cone_R2 = cone_R * cone_R;
+
+    // Sum energy within cone centred on lead cluster
+    double isolation_energy = 0.0;
+
+    for (const auto& other_rcp : rcparts) {
+      // Note: other_rcp will also iterate over the rcp passed to calc_isolation(), if
+      // rcp is part of the rcparts collection
+      for (const auto& other_cluster : other_rcp.getClusters()) {
+
+        const auto& other_pos = other_cluster.getPosition();
+        double other_eta      = edm4hep::utils::eta(other_pos);
+        double other_phi      = edm4hep::utils::angleAzimuthal(other_pos);
+
+        double d_eta = other_eta - lead_eta;
+        double d_phi = std::remainder(other_phi - lead_phi, 2 * M_PI);
+
+        // Check if the cluster is within the isolation cone
+        if (d_eta * d_eta + d_phi * d_phi < cone_R2) {
+          isolation_energy += other_cluster.getEnergy();
+        }
+      }
+    }
+
+    // Avoid division by zero
+    if (isolation_energy <= 0) {
+      return 0.0;
+    }
+    return lead_cluster->getEnergy() / isolation_energy;
+  }
+
+} // namespace
 
 /**
    * @brief Initialize the ScatteredElectronsEMinusPz Algorithm
@@ -41,10 +112,10 @@ void ScatteredElectronsEMinusPz::process(const ScatteredElectronsEMinusPz::Input
   static const auto m_electron = m_particleSvc.particle(11).mass;
   static const auto m_pion     = m_particleSvc.particle(211).mass;
 
-  // this map will store intermediate results
-  // so that we can sort them before filling output
-  // collection
-  std::map<double, edm4eic::ReconstructedParticle, std::greater<>> scatteredElectronsMap;
+  // intermediate results (E-Pz, candidate), sorted before filling the output
+  // collection; a vector (not a map keyed by E-Pz) so that candidates with
+  // equal E-Pz are not silently dropped
+  std::vector<std::pair<double, edm4eic::ReconstructedParticle>> scatteredElectrons;
 
   out_electrons->setSubsetCollection();
 
@@ -59,6 +130,12 @@ void ScatteredElectronsEMinusPz::process(const ScatteredElectronsEMinusPz::Input
 
   for (const auto& e : *rcele) {
     // Do not cut on charge to account for charge-symmetric background
+
+    // Cut on isolation
+    double isolation = calc_isolation(e, *rcparts, m_cfg.isolationR);
+    if (isolation < m_cfg.minIsolationEnergyFraction) {
+      continue;
+    }
 
     // reset the HadronicFinalState
     vHadronicFinalState.SetCoordinates(0, 0, 0, 0);
@@ -96,14 +173,22 @@ void ScatteredElectronsEMinusPz::process(const ScatteredElectronsEMinusPz::Input
           e.getMomentum().z);
 
     // Store the result of this calculation
-    scatteredElectronsMap[EPz] = e;
+    if (!std::isfinite(EPz)) {
+      debug("Skipping electron candidate (index {}) with non-finite E-Pz = {}",
+            e.getObjectID().index, EPz);
+      continue;
+    }
+    scatteredElectrons.emplace_back(EPz, e);
   } // electron loop
+
+  // descending in E-Pz; stable so that ties keep the input order
+  std::ranges::stable_sort(scatteredElectrons, std::greater<>{},
+                           [](const auto& kv) { return kv.first; });
 
   trace("Selecting candidates with {} < E-Pz < {}", m_cfg.minEMinusPz, m_cfg.maxEMinusPz);
 
   bool first = true;
-  // map defined with std::greater<> will be iterated in descending order by the key
-  for (auto kv : scatteredElectronsMap) {
+  for (const auto& kv : scatteredElectrons) {
 
     double EMinusPz = kv.first;
     // Do not save electron candidates that
@@ -122,7 +207,7 @@ void ScatteredElectronsEMinusPz::process(const ScatteredElectronsEMinusPz::Input
       first = false;
     }
     out_electrons->push_back(kv.second);
-  } // reverse loop on scatteredElectronsMap
+  } // loop over candidates in descending E-Pz
 }
 
 } // namespace eicrecon

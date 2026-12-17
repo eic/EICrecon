@@ -71,6 +71,8 @@ public:
         if constexpr (!IsOptional) {
           throw JException("JOmniFactory: Failed to get collection %s: %s",
                            this->collection_names[0].c_str(), e.what());
+        } else {
+          m_data = nullptr;
         }
       }
     }
@@ -99,6 +101,8 @@ public:
         if constexpr (!IsOptional) {
           throw JException("JOmniFactory: Failed to get collection %s: %s",
                            this->collection_names[0].c_str(), e.what());
+        } else {
+          m_data = nullptr;
         }
       }
     }
@@ -327,12 +331,7 @@ public:
       auto it = fields.find(this->m_name);
       if (it != fields.end()) {
         const auto& value_str = it->second;
-        if constexpr (10000 * JVersion::major + 100 * JVersion::minor + 1 * JVersion::patch <
-                      20102) {
-          m_data = JParameterManager::Parse<T>(value_str);
-        } else {
-          JParameterManager::Parse(value_str, m_data);
-        }
+        JParameterManager::Parse(value_str, m_data);
       }
     }
   };
@@ -412,9 +411,6 @@ public:
 private:
   // App belongs on JMultifactory, it is just missing temporarily
   JApplication* m_app;
-
-  // Plugin name belongs on JMultifactory, it is just missing temporarily
-  std::string m_plugin_name;
 
   // Prefix for parameters and loggers, derived from plugin name and tag in PreInit().
   std::string m_prefix;
@@ -570,9 +566,7 @@ public:
 
   JApplication* GetApplication() { return m_app; }
 
-  void SetPluginName(std::string plugin_name) { m_plugin_name = plugin_name; }
-
-  std::string GetPluginName() { return m_plugin_name; }
+  // GetPluginName() and SetPluginName() are inherited from JComponent
 
   inline std::string GetPrefix() { return m_prefix; }
 
