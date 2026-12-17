@@ -1010,7 +1010,7 @@ jobs:
 
           # Start eicrecon in managed mode (background)
           $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{env.JANA_OPTIONS_GUN}} \
-            -Ppodio:managed_socket_path=${SOCKET_PATH} &
+            -Ppodio:managed_socket_path=${SOCKET_PATH} -Pnthreads=4 &
           EICRECON_PID=$!
           echo "Started eicrecon (PID ${EICRECON_PID}) in managed ZMQ mode"
 
@@ -1060,9 +1060,19 @@ jobs:
           reader = get_reader('${OUTPUT_FILE}')
           print(len(reader.get('events')))
           ") || { echo "ERROR: Failed to read output file"; exit 1; }
-          echo "Event count in output file: ${EVENT_COUNT}"
+          INPUT_COUNT=$(python3 -c "
+          from podio.reading import get_reader
+          reader = get_reader('${INPUT_FILE}')
+          print(len(reader.get('events')))
+          ") || { echo "ERROR: Failed to read input file"; exit 1; }
+          echo "Event count in output file: ${EVENT_COUNT} (input: ${INPUT_COUNT})"
           if [ -z "${EVENT_COUNT}" ] || [ "${EVENT_COUNT}" -le 0 ]; then
             echo "ERROR: Output file contains no events (got '${EVENT_COUNT}')"
+            exit 1
+          fi
+          # With nthreads > 1, events still in flight when the last one is emitted must be kept
+          if [ "${EVENT_COUNT}" -ne "${INPUT_COUNT}" ]; then
+            echo "ERROR: Output has ${EVENT_COUNT} events, input has ${INPUT_COUNT}"
             exit 1
           fi
           echo "SUCCESS: Managed ZMQ mode produced ${EVENT_COUNT} events"
