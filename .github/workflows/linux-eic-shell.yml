@@ -278,7 +278,10 @@ jobs:
     - name: Check for pragma once in changed files
       if: ${{ github.event_name == 'pull_request' }}
       run: |
-        missing_pragma_headers=$(git diff --diff-filter=AM --name-only ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} | grep "\.h$" | xargs -n 1 -r grep -L 'pragma once')
+        # separate command so that a failing git diff fails the check instead of yielding no files;
+        # NUL-delimited so that any file name is handled
+        git diff -z --diff-filter=AM --name-only ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} -- '*.h' > "${RUNNER_TEMP}/changed_headers"
+        missing_pragma_headers=$(xargs -0 -r grep -L 'pragma once' -- < "${RUNNER_TEMP}/changed_headers")
         test -z "${missing_pragma_headers}"
     - name: Check for pragma once in all files
       if: ${{ github.event_name == 'push' || github.event_name == 'schedule' }}

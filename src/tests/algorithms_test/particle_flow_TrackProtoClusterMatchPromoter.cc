@@ -158,16 +158,18 @@ TEST_CASE("the TrackProtoClusterMatchPromoter algorithm runs", "[TrackProtoClust
   auto output_reco = std::make_tuple(reco_coll.get(), par_link_coll.get(), par_assoc_coll.get());
   algo_reco.process(input_reco, output_reco);
 
-  // output for next two tests
+  // output for next two tests (each SECTION reruns this setup, so run the promoter here)
   auto reco_match_coll = std::make_unique<edm4eic::TrackClusterMatchCollection>();
+  algo_promote.process({proto_link_coll.get(), proto_coll.get(), clust_coll.get()},
+                       {reco_match_coll.get()});
 
   SECTION("algorithm produces correct number of outputs") {
-    algo_promote.process({proto_link_coll.get(), proto_coll.get(), clust_coll.get()},
-                         {reco_match_coll.get()});
     REQUIRE(reco_match_coll->size() == clust_match_coll->size());
   }
 
   SECTION("algorithm correctly matches clusters to tracks") {
+    REQUIRE(!reco_match_coll->empty());
+    REQUIRE(reco_match_coll->size() == clust_match_coll->size());
     for (std::size_t idx = 0; idx < reco_match_coll->size(); ++idx) {
       REQUIRE((*reco_match_coll)[idx].getCluster() == (*clust_match_coll)[idx].getCluster());
       REQUIRE((*reco_match_coll)[idx].getTrack() == (*clust_match_coll)[idx].getTrack());
