@@ -98,10 +98,19 @@ void FarDetectorTrackerCluster::ClusterHits(
     dd4hep::Position localPos = {0, 0, 0};
     float weightSum           = 0;
 
-    float t0      = 0;
-    auto maxIndex = ROOT::VecOps::ArgMax(e * available);
+    float t0 = 0;
+    // Highest-energy hit among the available ones (first one on ties). ArgMax(e * available)
+    // returned an already used hit when all available hits have edep <= 0: infinite loop.
+    std::size_t maxIndex = 0;
+    bool found           = false;
+    for (std::size_t i = 0; i < e.size(); ++i) {
+      if (available[i] && (!found || e[i] > e[maxIndex])) {
+        maxIndex = i;
+        found    = true;
+      }
+    }
 
-    available[maxIndex] = 0;
+    available[maxIndex] = false;
 
     ROOT::VecOps::RVec<unsigned long> clusterList = {maxIndex};
     ROOT::VecOps::RVec<float> clusterT;
