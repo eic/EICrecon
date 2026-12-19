@@ -12,6 +12,7 @@
 #include <podio/Writer.h>
 #include <podio/podioVersion.h>
 #if podio_VERSION >= PODIO_VERSION(1, 10, 0)
+#include <Compression.h>
 #include <podio/ROOTWriteOptions.h>
 #endif
 #include <algorithm>
@@ -587,7 +588,8 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "podio:output_compression", m_output_compression,
       "ROOT compression setting (100 * algorithm + level) for 'root' and 'rntuple' output "
       "backends, e.g. 101 (zlib), 207 (LZMA), 404 (LZ4), 505 (ZSTD), 0 (uncompressed). "
-      "Negative (default) keeps the podio writer default.");
+      "Negative (default) uses 505 for 'root' (requires podio >= 1.10) and the podio writer "
+      "default for 'rntuple'.");
 
   output_collections.insert(output_collections.end(), output_include_collections.begin(),
                             output_include_collections.end());
@@ -619,16 +621,25 @@ void JEventProcessorPODIO::Init() {
 
 podio::Writer JEventProcessorPODIO::MakeWriter(const std::string& output_file,
                                                const std::string& backend_lower) const {
-  if (m_output_compression < 0) {
+  int compression = m_output_compression;
+#if podio_VERSION >= PODIO_VERSION(1, 10, 0)
+  // TTree output otherwise gets ROOT's compiled default (zlib level 1), use the same default as
+  // RNTuple output instead
+  if (compression < 0 && backend_lower == "root") {
+    compression = ROOT::RCompressionSetting::EDefaults::kUseGeneralPurpose;
+  }
+#endif
+
+  if (compression < 0) {
     return podio::makeWriter(output_file, backend_lower);
   }
 
-  m_log->info("Using ROOT compression setting {}", m_output_compression);
+  m_log->info("Using ROOT compression setting {}", compression);
 
 #if podio_VERSION >= PODIO_VERSION(1, 10, 0)
   return podio::WriterFor{output_file}
       .withType(backend_lower)
-      .withOptions(podio::ROOTWriteOptions{.compressionSettings = m_output_compression})
+      .withOptions(podio::ROOTWriteOptions{.compressionSettings = compression})
       .create();
 #else
   throw std::runtime_error("Setting podio:output_compression requires podio >= 1.10");
