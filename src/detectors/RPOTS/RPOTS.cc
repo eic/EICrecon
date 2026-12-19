@@ -133,12 +133,12 @@ void InitPlugin(JApplication* app) {
                    .local_y_slope_offset = 0.00498786, //-0.003212011,
 
                }},
-          .hit1minZ = 32541.0,
-          .hit1maxZ = 32554.0,
-          .hit2minZ = 34239.0,
-          .hit2maxZ = 34252.0,
+          .hit1detector = "ForwardRomanPot_Station_1",
+          .hit1layer    = 0,
+          .hit2detector = "ForwardRomanPot_Station_2",
+          .hit2layer    = 0,
 
-          .readout = "ForwardRomanPotRecHits",
+          .readout = "ForwardRomanPotHits",
       },
       app));
 
@@ -165,12 +165,12 @@ void InitPlugin(JApplication* app) {
                                       .nomMomentum = 41.0,
 
                                   }},
-          .hit1minZ            = 32541.0,
-          .hit1maxZ            = 32554.0,
-          .hit2minZ            = 34239.0,
-          .hit2maxZ            = 34252.0,
+          .hit1detector        = "ForwardRomanPot_Station_1",
+          .hit1layer           = 0,
+          .hit2detector        = "ForwardRomanPot_Station_2",
+          .hit2layer           = 0,
 
-          .readout = "ForwardRomanPotRecHits",
+          .readout = "ForwardRomanPotHits",
       },
       app));
 

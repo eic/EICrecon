@@ -23,6 +23,8 @@ ParticleSvc::Particle& ParticleSvc::particle(int pdg) const {
 }
 
 const ParticleSvc::ParticleMap& ParticleSvc::getDefaultParticleMap() {
+  // Positional initializers keep this table compact and its columns aligned.
+  // NOLINTBEGIN(modernize-use-designated-initializers)
   static const ParticleMap kParticleMap{
       // clang-format off
     {           0, {           0,   0,   0.0           , "unknown" }},
@@ -32,7 +34,7 @@ const ParticleSvc::ParticleMap& ParticleSvc::getDefaultParticleMap() {
     {         -13, {         -13,   1,   0.105658357   , "mu+" }},
     {          22, {          22,   0,   0.0           , "gamma" }},
     {         111, {         111,   0,   0.1349766     , "p0" }},
-    {         113, {         111,   0,   0.76850       , "rho(770)^0" }},
+    {         113, {         113,   0,   0.76850       , "rho(770)^0" }},
     {         115, {         115,   0,   1.31800       , "a_2(1320)^0" }},
     {         211, {         211,   1,   0.1395701     , "pi+" }},
     {        -211, {        -211,  -1,   0.1395701     , "pi-" }},
@@ -61,7 +63,7 @@ const ParticleSvc::ParticleMap& ParticleSvc::getDefaultParticleMap() {
     {         333, {         333,   0,   1.01940       , "phi(1020)" }},
     {         335, {         335,   0,   1.52500       , "f'_2(1525)" }},
     {         411, {         411,   1,   1.86930       , "D+" }},
-    {        -411, {         411,  -1,   1.86930       , "D-" }},
+    {        -411, {        -411,  -1,   1.86930       , "D-" }},
     {         413, {         413,   1,   2.01000       , "D*(2010)^+" }},
     {        -413, {        -413,  -1,   2.01000       , "D*(2010)^-" }},
     {         415, {         415,   1,   2.46000       , "D*_2(2460)^+" }},
@@ -265,6 +267,7 @@ const ParticleSvc::ParticleMap& ParticleSvc::getDefaultParticleMap() {
     {  1000020040, {  1000020040,   2,   3.72742       , "Alpha" }},
       // clang-format on
   };
+  // NOLINTEND(modernize-use-designated-initializers)
   return kParticleMap;
 }
 

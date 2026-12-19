@@ -6,8 +6,11 @@
 
 #include <DD4hep/Alignments.h>
 #include <DD4hep/DetElement.h>
+#include <DD4hep/IDDescriptor.h>
 #include <DD4hep/Objects.h>
+#include <DD4hep/Readout.h>
 #include <DD4hep/VolumeManager.h>
+#include <DDSegmentation/BitFieldCoder.h>
 #include <Evaluator/DD4hepUnits.h>
 #include <Math/GenVector/Cartesian3D.h>
 #include <Math/GenVector/DisplacementVector3D.h>
@@ -28,7 +31,21 @@
 
 namespace eicrecon {
 
-void eicrecon::PolynomialMatrixReconstruction::init() {}
+void eicrecon::PolynomialMatrixReconstruction::init() {
+  try {
+    m_id_dec     = m_detector->readout(m_cfg.readout).idSpec().decoder();
+    m_system_idx = m_id_dec->index("system");
+    m_layer_idx  = m_id_dec->index("layer");
+  } catch (...) {
+    error("Failed to load ID decoder for {}", m_cfg.readout);
+    throw std::runtime_error(std::format("Failed to load ID decoder for {}", m_cfg.readout));
+  }
+  m_hit1_system = m_detector->detector(m_cfg.hit1detector).id();
+  m_hit2_system = m_detector->detector(m_cfg.hit2detector).id();
+  debug("Selecting hits from {} (system {}) layer {} and {} (system {}) layer {}",
+        m_cfg.hit1detector, m_hit1_system, m_cfg.hit1layer, m_cfg.hit2detector, m_hit2_system,
+        m_cfg.hit2layer);
+}
 
 void eicrecon::PolynomialMatrixReconstruction::process(
     const PolynomialMatrixReconstruction::Input& input,
@@ -179,7 +196,9 @@ void eicrecon::PolynomialMatrixReconstruction::process(
 
   for (const auto& h : *rechits) {
 
-    auto cellID = h.getCellID();
+    auto cellID       = h.getCellID();
+    const auto system = m_id_dec->get(cellID, m_system_idx);
+    const auto layer  = m_id_dec->get(cellID, m_layer_idx);
     // The actual hit position in Global Coordinates
     auto gpos = m_converter->position(cellID);
     // local positions
@@ -196,7 +215,7 @@ void eicrecon::PolynomialMatrixReconstruction::process(
     trace("gpos.z() = {}, gpos.x() = {}, gpos.y() = {}, E_dep = {}", gpos.z(), gpos.x(), gpos.y(),
           h.getEdep());
 
-    if (gpos.z() > m_cfg.hit2minZ && gpos.z() < m_cfg.hit2maxZ) {
+    if (system == m_hit2_system && layer == m_cfg.hit2layer) {
 
       trace("[gpos.x(), gpos.y(), gpos.z()] = {}, {}, {};  E_dep = {} MeV", gpos.x(), gpos.y(),
             gpos.z(), h.getEdep() * 1000);
@@ -205,12 +224,9 @@ void eicrecon::PolynomialMatrixReconstruction::process(
       goodHit[1].y =
           gpos.y(); //pos0.y() - temporarily changing to global to solve the local coordinate issue
       goodHit[1].z = gpos.z(); //         - which is unique to the Roman pots situation
-      if (numGoodHits2 == 1) {
-        goodHit2 = true;
-      } else
-        goodHit2 = false;
+      goodHit2     = numGoodHits2 == 1;
     }
-    if (gpos.z() > m_cfg.hit1minZ && gpos.z() < m_cfg.hit1maxZ) {
+    if (system == m_hit1_system && layer == m_cfg.hit1layer) {
 
       trace("[gpos.x(), gpos.y(), gpos.z()] = {}, {}, {};  E_dep = {} MeV", gpos.x(), gpos.y(),
             gpos.z(), h.getEdep() * 1000);
