@@ -42,6 +42,8 @@ private:
                                                                  FactoryT::config().ghostMaxRap};
   typename FactoryT::template ParameterRef<double> m_ghostArea{this, "ghostArea",
                                                                FactoryT::config().ghostArea};
+  typename FactoryT::template ParameterRef<double> m_ghostMaxEtaBar{
+      this, "ghostMaxEtaBar", FactoryT::config().ghostMaxEtaBar};
   typename FactoryT::template ParameterRef<int> m_numGhostRepeat{this, "numGhostRepeat",
                                                                  FactoryT::config().numGhostRepeat};
   typename FactoryT::template ParameterRef<std::string> m_jetAlgo{this, "jetAlgo",
