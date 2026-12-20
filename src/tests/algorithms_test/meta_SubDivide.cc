@@ -30,18 +30,18 @@ struct Wrapper {
 
 TEST_CASE("RangeSplit works with double values", "[SubDivideFunctors]") {
   RangeSplit<Chain<&Dummy::getDValue>> split({{0.0, 4.5}, {5.0, 10.0}});
-  const Dummy d1{.value=0, .fvalue=0.0f, .dvalue=3.5};
-  const Dummy d2{.value=0, .fvalue=0.0f, .dvalue=7.0};
+  const Dummy d1{.value = 0, .fvalue = 0.0f, .dvalue = 3.5};
+  const Dummy d2{.value = 0, .fvalue = 0.0f, .dvalue = 7.0};
   REQUIRE(split(d1) == std::vector<std::size_t>{0});
   REQUIRE(split(d2) == std::vector<std::size_t>{1});
 }
 
 TEST_CASE("RangeSplit excludes boundaries", "[SubDivideFunctors]") {
   RangeSplit<Chain<&Dummy::getDValue>> split({{0.0, 4.0}, {5.0, 10.0}});
-  const Dummy d1{.value=0, .fvalue=0.0f, .dvalue=0.0};
-  const Dummy d2{.value=0, .fvalue=0.0f, .dvalue=4.0};
-  const Dummy d3{.value=0, .fvalue=0.0f, .dvalue=5.0};
-  const Dummy d4{.value=0, .fvalue=0.0f, .dvalue=10.0};
+  const Dummy d1{.value = 0, .fvalue = 0.0f, .dvalue = 0.0};
+  const Dummy d2{.value = 0, .fvalue = 0.0f, .dvalue = 4.0};
+  const Dummy d3{.value = 0, .fvalue = 0.0f, .dvalue = 5.0};
+  const Dummy d4{.value = 0, .fvalue = 0.0f, .dvalue = 10.0};
   REQUIRE(split(d1).empty());
   REQUIRE(split(d2).empty());
   REQUIRE(split(d3).empty());
@@ -50,26 +50,26 @@ TEST_CASE("RangeSplit excludes boundaries", "[SubDivideFunctors]") {
 
 TEST_CASE("RangeSplit works with chained accessors", "[SubDivideFunctors]") {
   RangeSplit<Chain<&Wrapper::getDummy, &Dummy::getDValue>> split({{0.0, 5.0}, {5.0, 10.0}});
-  const Wrapper w1{.value=0, .dummy=Dummy{0, 0.0f, 3.5}};
-  const Wrapper w2{.value=0, .dummy=Dummy{0, 0.0f, 7.0}};
+  const Wrapper w1{.value = 0, .dummy = Dummy{0, 0.0f, 3.5}};
+  const Wrapper w2{.value = 0, .dummy = Dummy{0, 0.0f, 7.0}};
   REQUIRE(split(w1) == std::vector<std::size_t>{0});
   REQUIRE(split(w2) == std::vector<std::size_t>{1});
 }
 
 TEST_CASE("ValueSplit with single member function", "[SubDivideFunctors]") {
   ValueSplit<&Wrapper::getValue> split({{1}, {2}});
-  const Wrapper o1{.value=1, .dummy=Dummy{4, 0.0f, 0.0}};
-  const Wrapper o2{.value=2, .dummy=Dummy{-3, 0.0f, 0.0}};
+  const Wrapper o1{.value = 1, .dummy = Dummy{4, 0.0f, 0.0}};
+  const Wrapper o2{.value = 2, .dummy = Dummy{-3, 0.0f, 0.0}};
   REQUIRE(split(o1) == std::vector<std::size_t>{0});
   REQUIRE(split(o2) == std::vector<std::size_t>{1});
 }
 
 TEST_CASE("Edge cases: empty ranges and values not matching", "[SubDivideFunctors]") {
   RangeSplit<Chain<&Dummy::getDValue>> split({});
-  const Dummy d{.value=0, .fvalue=0.0f, .dvalue=42.0};
+  const Dummy d{.value = 0, .fvalue = 0.0f, .dvalue = 42.0};
   REQUIRE(split(d).empty());
 
   ValueSplit<&Wrapper::getValue> splitV({{1}, {2}});
-  const Wrapper w{.value=42, .dummy=Dummy{0, 0.0f, 0.0}};
+  const Wrapper w{.value = 42, .dummy = Dummy{0, 0.0f, 0.0}};
   REQUIRE(splitV(w).empty());
 }
