@@ -15,6 +15,7 @@
 #include "factories/digi/SiliconTrackerDigi_factory.h"
 #include "factories/fardetectors/MatrixTransferStatic_factory.h"
 #include "factories/tracking/TrackerHitReconstruction_factory.h"
+#include "factories/reco/TransformLocalFFFrameToLabFrame_factory.h"
 
 extern "C" {
 void InitPlugin(JApplication* app) {
@@ -65,13 +66,17 @@ void InitPlugin(JApplication* app) {
 
           }},
 
-          .hit1minZ = 25490.0,
-          .hit1maxZ = 25512.0,
-          .hit2minZ = 27012.0,
-          .hit2maxZ = 27035.0,
+          .hit1detector = "ForwardOffMTracker_station_1",
+          .hit1layer    = 1,
+          .hit2detector = "ForwardOffMTracker_station_4",
+          .hit2layer    = 1,
 
-          .readout = "ForwardOffMTrackerRecHits",
+          .readout = "ForwardOffMTrackerHits",
       },
       app));
+
+  app->Add(new JOmniFactoryGeneratorT<TransformLocalFFFrameToLabFrame_factory>(
+      "ForwardOffMRecLabFrameParticles", {"ForwardOffMRecParticles"},
+      {"ForwardOffMRecLabFrameParticles"}, {}, app));
 }
 }

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <functional>
 #include <vector>
+
 namespace eicrecon {
 
 template <class T> struct SubDivideCollectionConfig {

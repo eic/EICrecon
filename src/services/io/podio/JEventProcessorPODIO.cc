@@ -10,14 +10,17 @@
 #include <podio/CollectionBase.h>
 #include <podio/Frame.h>
 #include <podio/Writer.h>
+#include <podio/podioVersion.h>
+#if podio_VERSION >= PODIO_VERSION(1, 10, 0)
+#include <Compression.h>
+#include <podio/ROOTWriteOptions.h>
+#endif
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <exception>
 #include <format>
-#include <functional>
-#include <iterator>
-#include <regex>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
@@ -57,7 +60,7 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       // Truth record
       "MCParticles",
       "MCBeamElectrons",
-      "MCBeamProtons",
+      "MCBeamHadrons",
       "MCScatteredElectrons",
       "MCScatteredProtons",
       "MCParticlesHeadOnFrameNoBeamFX",
@@ -67,8 +70,10 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "CentralTrackerTruthSeeds",
       "B0TrackerTruthSeedParameters",
       "B0TrackerTruthSeeds",
+      "CentralCalorimeterRecHits",
       "CentralTrackingRecHits",
       "CentralTrackingRawHitLinks",
+      "CentralTrackingCalorimeterRecHits",
       "CentralTrackingRawHitAssociations",
       "CentralTrackSeeds",
       "CentralTrackSeedParameters",
@@ -121,11 +126,6 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "TOFBarrelADCTDC",
       "TOFEndcapADCTDC",
 
-      "TOFBarrelRawHitLinks",
-      "TOFBarrelRawHitAssociations",
-      "TOFEndcapRawHitLinks",
-      "TOFEndcapRawHitAssociations",
-
       "CombinedTOFTruthSeededParticleIDs",
       "CombinedTOFParticleIDs",
 
@@ -140,14 +140,15 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "DRICHTruthSeededParticleIDs",
       "DRICHParticleIDs",
       "DRICHTracks",
+      "DRICHIrtRadiatorInfo",
+      "DRICHIrtParticles",
 
       // PFRICH
-      "RICHEndcapNRawHits",
-      "RICHEndcapNRawHitsLinks",
-      "RICHEndcapNRawHitsAssociations",
       "RICHEndcapNTruthSeededParticleIDs",
       "RICHEndcapNParticleIDs",
       "PFRICHTracks",
+      "PFRICHIrtRadiatorInfo",
+      "PFRICHIrtParticles",
 
       // MPGD
       "MPGDBarrelRecHits",
@@ -219,8 +220,10 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "ForwardOffMTrackerRecHits",
 
       "ForwardRomanPotRecParticles",
+      "ForwardRomanPotRecLabFrameParticles",
       "ForwardRomanPotStaticRecParticles",
       "ForwardOffMRecParticles",
+      "ForwardOffMRecLabFrameParticles",
 
       "ForwardRomanPotHits",
       "ForwardRomanPotRawHits",
@@ -250,6 +253,9 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "MCNonScatteredElectronLinks",              // Remove if/when used internally
       "MCNonScatteredElectronAssociations",       // Remove if/when used internally
       "ReconstructedBreitFrameParticles",
+
+      // Truthiness (reconstructed <-> truth comparisons)
+      "Truthiness",
 
       "ReconstructedNeutralParticles",
       "ReconstructedNeutralParticleLinks",
@@ -338,7 +344,8 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "InclusiveKinematicseSigma", // Deprecated, use ESigma
       "InclusiveKinematicsESigma",
       "InclusiveKinematicsElectron",
-      "InclusiveKinematicsTruth",
+      "InclusiveKinematicsTruth", // Deprecated, use TruthBare
+      "InclusiveKinematicsTruthBare",
       "GeneratedJets",
       "GeneratedChargedJets",
       "GeneratedCentauroJets",
@@ -353,7 +360,6 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "SecondaryVerticesHelix",
       "PrimaryVerticesAMVF",
       "SecondaryVerticesAMVF",
-      "BarrelClusters",
       "HadronicFinalState",
 
       // Track projections
@@ -388,6 +394,8 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "EcalBarrelImagingRawHitLinks",
       "EcalBarrelImagingRawHitAssociations",
       "EcalBarrelImagingRecHits",
+      "EcalBarrelImaging1stLayerRecHits",
+      "EcalBarrelImagingTrackerRecHits",
       "EcalBarrelImagingClusters",
       "EcalBarrelImagingClusterLinks",
       "EcalBarrelImagingClusterAssociations",
@@ -477,8 +485,10 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "ReconstructedB0EcalNeutrals",
       "ReconstructedEcalEndcapPNeutrals",
       "ReconstructedLFHCALNeutrals",
-      "ReconstructedLambdas",
-      "ReconstructedLambdaDecayProductsCM",
+      "ReconstructedLambdaCandidates",
+      "ReconstructedLambdaCandidateDecayProductsCM",
+      "ReconstructedChargedLambdas",
+      "ReconstructedTruthSeededChargedLambdas",
 
       // DIRC
       "DIRCRawHits",
@@ -487,7 +497,7 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
 
       "EcalEndcapPTrackClusterMatches",
       "LFHCALTrackClusterMatches",
-      "HcalEndcapPInsertClusterMatches",
+      "HcalEndcapPInsertTrackClusterMatches",
       "EcalBarrelTrackClusterMatches",
       "HcalBarrelTrackClusterMatches",
       "EcalEndcapNTrackClusterMatches",
@@ -553,7 +563,6 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "BarrelChargedCandidateParticlesAlpha",
       "BarrelNeutralCandidateParticlesAlpha",
       "EndcapPChargedCandidateParticlesAlpha",
-      "EndcapPInsertChargedCandidateParticlesAlpha",
       "EndcapPNeutralCandidateParticlesAlpha",
   };
   std::vector<std::string> output_include_collections; // appended to output_collections
@@ -575,6 +584,12 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
   japp->SetDefaultParameter(
       "podio:output_backend", m_output_backend,
       "Output backend: 'root' for TTree (default) or 'rntuple' for RNTuple format");
+  japp->SetDefaultParameter(
+      "podio:output_compression", m_output_compression,
+      "ROOT compression setting (100 * algorithm + level) for 'root' and 'rntuple' output "
+      "backends, e.g. 101 (zlib), 207 (LZMA), 404 (LZ4), 505 (ZSTD), 0 (uncompressed). "
+      "Negative (default) uses 505 for 'root' (requires podio >= 1.10) and the podio writer "
+      "default for 'rntuple'.");
 
   output_collections.insert(output_collections.end(), output_include_collections.begin(),
                             output_include_collections.end());
@@ -596,13 +611,39 @@ void JEventProcessorPODIO::Init() {
 
   m_log->info("Using '{}' backend for output file: {}", backend_lower, m_output_file);
 
-  // Create writer using podio::makeWriter
   try {
-    m_writer = std::make_unique<podio::Writer>(podio::makeWriter(m_output_file, backend_lower));
+    m_writer = std::make_unique<podio::Writer>(MakeWriter(m_output_file, backend_lower));
   } catch (const std::exception& e) {
     throw std::runtime_error(
         std::format("Failed to create writer with backend '{}': {}", backend_lower, e.what()));
   }
+}
+
+podio::Writer JEventProcessorPODIO::MakeWriter(const std::string& output_file,
+                                               const std::string& backend_lower) const {
+  int compression = m_output_compression;
+#if podio_VERSION >= PODIO_VERSION(1, 10, 0)
+  // TTree output otherwise gets ROOT's compiled default (zlib level 1), use the same default as
+  // RNTuple output instead
+  if (compression < 0 && backend_lower == "root") {
+    compression = ROOT::RCompressionSetting::EDefaults::kUseGeneralPurpose;
+  }
+#endif
+
+  if (compression < 0) {
+    return podio::makeWriter(output_file, backend_lower);
+  }
+
+  m_log->info("Using ROOT compression setting {}", compression);
+
+#if podio_VERSION >= PODIO_VERSION(1, 10, 0)
+  return podio::WriterFor{output_file}
+      .withType(backend_lower)
+      .withOptions(podio::ROOTWriteOptions{.compressionSettings = compression})
+      .create();
+#else
+  throw std::runtime_error("Setting podio:output_compression requires podio >= 1.10");
+#endif
 }
 
 void JEventProcessorPODIO::FindCollectionsToWrite(const std::shared_ptr<const JEvent>& event) {
@@ -622,36 +663,17 @@ void JEventProcessorPODIO::FindCollectionsToWrite(const std::shared_ptr<const JE
     m_log->debug("Persisting podio types from includes list");
 
     // We match up the include list with what is actually present in the event
-    std::set<std::string> all_collections_set =
-        std::set<std::string>(all_collections.begin(), all_collections.end());
+    std::set<std::string> all_collections_set(all_collections.begin(), all_collections.end());
+    auto [matched, unmatched_patterns] =
+        MatchCollections(all_collections_set, m_output_collections, m_output_exclude_collections);
 
-    // Turn regexes among output collections into actual collection names
-    std::set<std::string> matching_collections_set;
-    std::vector<std::regex> output_collections_regex(m_output_collections.size());
-    std::ranges::transform(m_output_collections, output_collections_regex.begin(),
-                           [](const std::string& r) { return std::regex(r); });
-    std::ranges::copy_if(all_collections_set,
-                         std::inserter(matching_collections_set, matching_collections_set.end()),
-                         [&](const std::string& c) {
-                           return std::ranges::any_of(
-                               output_collections_regex,
-
-                               [&](const std::regex& r) { return std::regex_match(c, r); });
-                         });
-
-    for (const auto& col : matching_collections_set) {
-      if (m_output_exclude_collections.find(col) == m_output_exclude_collections.end()) {
-        // Included and not excluded
-        if (all_collections_set.find(col) == all_collections_set.end()) {
-          // Included, but not a valid PODIO type
-          m_log->warn("Explicitly included collection '{}' not present in factory set, omitting.",
-                      col);
-        } else {
-          // Included, not excluded, and a valid PODIO type
-          m_collections_to_write.push_back(col);
-          m_log->debug("Persisting collection '{}'", col);
-        }
-      }
+    for (const auto& entry : unmatched_patterns) {
+      m_log->warn("Explicitly included collection '{}' not present in factory set, omitting.",
+                  entry);
+    }
+    for (const auto& col : matched) {
+      m_collections_to_write.push_back(col);
+      m_log->debug("Persisting collection '{}'", col);
     }
   }
 }
@@ -702,9 +724,15 @@ void JEventProcessorPODIO::Process(const std::shared_ptr<const JEvent>& event) {
   // it.
 
   // Activate factories.
+  // (iterate over a copy, since the list may be pruned concurrently after the first event)
+  std::vector<std::string> collections_to_activate;
+  {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    collections_to_activate = m_collections_to_write;
+  }
   std::vector<std::string> successful_collections;
   std::set<std::string> failed_collections;
-  for (const std::string& coll : m_collections_to_write) {
+  for (const std::string& coll : collections_to_activate) {
     try {
       m_log->trace("Ensuring factory for collection '{}' has been called.", coll);
       const auto* coll_ptr = event->GetCollectionBase(coll);
@@ -736,6 +764,21 @@ void JEventProcessorPODIO::Process(const std::shared_ptr<const JEvent>& event) {
   const auto* frame = event->GetSingle<podio::Frame>();
   {
     std::lock_guard<std::mutex> lock(m_mutex);
+    // Collections that are not in the frame at all (as opposed to empty) cannot be written.
+    // This happens when a factory can never run for this input, e.g. truth associations of a
+    // digitization factory whose raw hits are read from a digitization-only input file. Since
+    // the set of written collections is fixed by the first written event, omit them here.
+    if (!m_collections_to_write_pruned) {
+      std::erase_if(m_collections_to_write, [this, frame](const std::string& coll) {
+        if (frame->get(coll) == nullptr) {
+          m_log->warn("Omitting PODIO collection '{}' from output since it is not in the frame",
+                      coll);
+          return true;
+        }
+        return false;
+      });
+      m_collections_to_write_pruned = true;
+    }
     m_writer->writeFrame(*frame, "events", m_collections_to_write);
   }
 }

@@ -11,20 +11,21 @@
 #include <Acts/Utilities/Result.hpp>
 #include <edm4eic/Cov6f.h>
 #include <edm4eic/CovDiag3f.h>
-#include <edm4eic/EDM4eicVersion.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector2f.h>
 #include <edm4hep/Vector3f.h>
 #include <spdlog/common.h>
 #include <spdlog/logger.h>
 #include <spdlog/spdlog.h>
-#include <Eigen/Core>
 #include <Eigen/Geometry>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <numbers>
 #include <span>
+#include <stdexcept>
 #include <tuple>
 
 #include "extensions/spdlog/SpdlogToActs.h"
@@ -36,10 +37,12 @@
 #include <Acts/EventData/SeedContainer.hpp>
 #include <Acts/EventData/SeedProxy.hpp>
 #include <Acts/EventData/SpacePointColumns.hpp>
+#include <Acts/EventData/SpacePointColumnProxy.hpp>
 #include <Acts/EventData/SpacePointContainer.hpp>
 #include <Acts/EventData/SpacePointProxy.hpp>
 #include <Acts/EventData/Types.hpp>
 #include <Acts/Geometry/Extent.hpp>
+#include <Acts/Seeding/detail/CandidatesForMiddleSp.hpp>
 #include <Acts/Seeding/BroadTripletSeedFilter.hpp>
 #include <Acts/Seeding/CylindricalSpacePointKDTree.hpp>
 #include <Acts/Seeding/DoubletSeedFinder.hpp>
@@ -65,10 +68,12 @@ using TripletCandidate2                          = Acts::TripletCandidate;
 #include <Acts/EventData/SeedContainer2.hpp>
 #include <Acts/EventData/SeedProxy2.hpp>
 #include <Acts/EventData/SpacePointColumns.hpp>
+#include <Acts/EventData/SpacePointColumnProxy2.hpp>
 #include <Acts/EventData/SpacePointContainer2.hpp>
 #include <Acts/EventData/SpacePointProxy2.hpp>
 #include <Acts/EventData/Types.hpp>
 #include <Acts/Geometry/Extent.hpp>
+#include <Acts/Seeding2/detail/CandidatesForMiddleSp2.hpp>
 #include <Acts/Seeding2/BroadTripletSeedFilter.hpp>
 #include <Acts/Seeding2/CylindricalSpacePointKDTree.hpp>
 #include <Acts/Seeding2/DoubletSeedFinder.hpp>
@@ -92,7 +97,6 @@ using TripletCandidate2                          = Acts::TripletCandidate;
 
 namespace eicrecon {
 
-#if TRACKSEEDING_HAS_SEEDING2 || TRACKSEEDING_HAS_SEEDING
 namespace {
 
   /// Triplet-level cut on the r-z alignment of the two seed segments.
@@ -136,31 +140,16 @@ namespace {
   };
 
 } // namespace
-#endif
 
 void TrackSeeding::init() {
   // Step 1: Resolve Auto to specific method based on Acts version
   m_resolvedMethod = m_cfg.seedingMethod;
   if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Auto) {
-#if TRACKSEEDING_HAS_SEEDING2 || TRACKSEEDING_HAS_SEEDING
     // Prefer Seeding2 (modern API) when available
     m_resolvedMethod = TrackSeedingConfig::SeedingMethod::Seeding2;
-#elif TRACKSEEDING_HAS_ORTHOGONAL
-    m_resolvedMethod = TrackSeedingConfig::SeedingMethod::Orthogonal;
-#else
-#error "No seeding method available - check Acts version compatibility"
-#endif
   }
 
   // Step 2: Validate method availability
-#if !(TRACKSEEDING_HAS_SEEDING2 || TRACKSEEDING_HAS_SEEDING)
-  if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Seeding2) {
-    throw std::runtime_error("TrackSeeding: Seeding2 method not available in Acts " +
-                             std::to_string(Acts_VERSION_MAJOR) + "." +
-                             std::to_string(Acts_VERSION_MINOR) +
-                             ". Use seedingMethod='auto' or 'orthogonal'.");
-  }
-#endif
 #if !TRACKSEEDING_HAS_ORTHOGONAL
   if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Orthogonal) {
     throw std::runtime_error("TrackSeeding: Orthogonal method not available in Acts " +
@@ -171,7 +160,6 @@ void TrackSeeding::init() {
 #endif
 
   // Step 3: Initialize based on resolved method
-#if TRACKSEEDING_HAS_SEEDING2 || TRACKSEEDING_HAS_SEEDING
   if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Seeding2) {
     // Initialize Seeding2
 #if TRACKSEEDING_HAS_SEEDING2 && TRACKSEEDING_HAS_ORTHOGONAL
@@ -267,7 +255,6 @@ void TrackSeeding::init() {
     data.tripletFinder                    = Acts::TripletSeedFinder::create(
         Acts::TripletSeedFinder::DerivedConfig(tripletFinderConfig, m_cfg.bFieldInZ));
   }
-#endif
 
 #if TRACKSEEDING_HAS_ORTHOGONAL
   if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Orthogonal) {
@@ -357,7 +344,6 @@ void TrackSeeding::process(const Input& input, const Output& output) const {
   const auto [trk_hits]        = input;
   auto [trk_seeds, trk_params] = output;
 
-#if TRACKSEEDING_HAS_SEEDING2 || TRACKSEEDING_HAS_SEEDING
   if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Seeding2) {
     // Get Seeding2 data from variant or direct member
 #if TRACKSEEDING_HAS_SEEDING2 && TRACKSEEDING_HAS_ORTHOGONAL
@@ -565,9 +551,7 @@ void TrackSeeding::process(const Input& input, const Output& output) const {
       // Add seed to collection
       auto trk_seed = trk_seeds->create();
       trk_seed.setPerigee({0.F, 0.F, 0.F});
-#if EDM4EIC_VERSION_MAJOR > 8 || (EDM4EIC_VERSION_MAJOR == 8 && EDM4EIC_VERSION_MINOR > 5)
       trk_seed.setQuality(actsSeed.quality());
-#endif
       trk_seed.setParams(trackParams.value());
       for (std::size_t k = 0; k < 3; ++k) {
 #if TRACKSEEDING_HAS_SEEDING
@@ -579,7 +563,6 @@ void TrackSeeding::process(const Input& input, const Output& output) const {
       }
     }
   }
-#endif
 
 #if TRACKSEEDING_HAS_ORTHOGONAL
   if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Orthogonal) {
@@ -627,9 +610,7 @@ void TrackSeeding::process(const Input& input, const Output& output) const {
       // Add seed to collection
       auto trk_seed = trk_seeds->create();
       trk_seed.setPerigee({0.F, 0.F, 0.F});
-#if EDM4EIC_VERSION_MAJOR > 8 || (EDM4EIC_VERSION_MAJOR == 8 && EDM4EIC_VERSION_MINOR > 5)
       trk_seed.setQuality(seedToAdd.seedQuality());
-#endif
       trk_seed.setParams(trackParams.value());
       trk_seed.addToHits(*sps[0]->externalSpacePoint());
       trk_seed.addToHits(*sps[1]->externalSpacePoint());
@@ -707,7 +688,7 @@ std::optional<edm4eic::MutableTrackParameters> TrackSeeding::computeTrackParamet
   trackparam.setPhi(static_cast<float>(phi));                              // phi [rad]
   trackparam.setTheta(theta);                                              // theta [rad]
   trackparam.setQOverP(qOverP);                                            // Q/p [e/GeV]
-  trackparam.setTime(10);                                                  // time in ns
+  trackparam.setTime(0. * edm4eic::unit::ns);                              // time [ns]
   edm4eic::Cov6f cov;
   cov(0, 0) = std::pow(cfg.locaError / Acts::UnitConstants::mm, 2);   // loc0 variance in mm^2
   cov(1, 1) = std::pow(cfg.locbError / Acts::UnitConstants::mm, 2);   // loc1 variance in mm^2
@@ -720,7 +701,6 @@ std::optional<edm4eic::MutableTrackParameters> TrackSeeding::computeTrackParamet
   return trackparam;
 }
 
-#if TRACKSEEDING_HAS_SEEDING2 || TRACKSEEDING_HAS_SEEDING
 std::optional<edm4eic::MutableTrackParameters> TrackSeeding::estimateTrackParamsFromSeed(
     const std::array<std::array<float, 3>, 3>& spPositions, float vertexZ,
     float beamPosX [[maybe_unused]], float beamPosY [[maybe_unused]], float bFieldInZ,
@@ -738,7 +718,6 @@ std::optional<edm4eic::MutableTrackParameters> TrackSeeding::estimateTrackParams
 
   return computeTrackParametersFromFit(xyPositions, rzPositions, vertexZ, bFieldInZ, geoSvc, cfg);
 }
-#endif
 
 #if TRACKSEEDING_HAS_ORTHOGONAL
 std::vector<const eicrecon::SpacePoint*>

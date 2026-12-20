@@ -33,6 +33,11 @@ on:
         default: 'main'
         required: false
         type: string
+      clang-build-analyzer:
+        description: 'run ClangBuildAnalyzer (disables ccache)'
+        default: false
+        required: false
+        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
@@ -47,10 +52,11 @@ env:
   platform: ${{ inputs.platform || 'eic_xl' }}
   release: ${{ inputs.release || 'nightly' }}
   detector-version: ${{ inputs.detector-version || 'main' }}
+  clang-build-analyzer: ${{ github.event_name == 'workflow_dispatch' && inputs.clang-build-analyzer || github.event_name == 'schedule' }}
   clang-tidy-iwyu-CXX: clang++
   clang-tidy-iwyu-CMAKE_BUILD_TYPE: Debug
   # FIXME: FOFFMTRK has only 130 GeV matrix
-  JANA_OPTIONS: -PFOFFMTRK:ForwardOffMRecParticles:requireMatchingMatrix=false -Pjana:ticker_interval=60000 -Pjana:warmup_timeout=0 -Pjana:timeout=0 -Ppodio:output_backend=rntuple
+  JANA_OPTIONS: -PFOFFMTRK:ForwardOffMRecParticles:requireMatchingMatrix=false -Pjana:ticker_interval=500 -Pjana:show_ticker=0 -Pjana:warmup_timeout=0 -Pjana:timeout=0 -Ppodio:output_backend=rntuple
   JANA_OPTIONS_GUN: -PFOFFMTRK:ForwardOffMRecParticles:requireBeamProton=false -PRPOTS:ForwardRomanPotStaticRecParticles:requireBeamProton=false -PRPOTS:ForwardRomanPotRecParticles:requireBeamProton=false -PLOWQ2:TaggerTrackerTransportationPreML:requireBeamElectron=false -PLOWQ2:TaggerTrackerTransportationPostML:requireBeamElectron=false
   ASAN_OPTIONS: suppressions=${{ github.workspace }}/.github/asan.supp:malloc_context_size=20:detect_leaks=1:verify_asan_link_order=0:detect_stack_use_after_return=1:detect_odr_violation=1:new_delete_type_mismatch=0:intercept_tls_get_addr=0
   LSAN_OPTIONS: suppressions=${{ github.workspace }}/.github/lsan.supp
@@ -65,11 +71,13 @@ jobs:
     outputs:
       platform_json: ${{ steps.define.outputs.platform_json }}
       release_json: ${{ steps.define.outputs.release_json }}
+      clang_build_analyzer: ${{ steps.define.outputs.clang_build_analyzer }}
     steps:
     - id: define
       run: |
         echo "platform_json=[\"${{ env.platform }}\"]" >> $GITHUB_OUTPUT
         echo "release_json=[\"${{ env.release }}\"]" >> $GITHUB_OUTPUT
+        echo "clang_build_analyzer=${{ env.clang-build-analyzer }}" >> $GITHUB_OUTPUT
 
   build:
     runs-on: ubuntu-24.04
@@ -102,7 +110,7 @@ jobs:
             CXXFLAGS: -Werror -Wall -Wextra -Wundef -Wno-error=deprecated-declarations -Wno-error=maybe-uninitialized
           - CXX: clang++
             # TODO(#2524): remove -Wno-error=deprecated-declarations once seeding migrates to Acts Seeding2 (Acts v46 deprecations)
-            CXXFLAGS: -Werror -Wall -Wextra -Wundef -Wno-error=deprecated-declarations -ftime-trace
+            CXXFLAGS: -Werror -Wall -Wextra -Wundef -Wno-error=deprecated-declarations${{ needs.env.outputs.clang_build_analyzer == 'true' && ' -ftime-trace' || '' }}
           # include clang++ Debug with profile CXXFLAGS
           - CXX: clang++
             CMAKE_BUILD_TYPE: Debug
@@ -121,13 +129,13 @@ jobs:
             USE_TSAN: ON
           - CXX: clang++
             CMAKE_BUILD_TYPE: Release
-            release: 26.04.1-stable
+            release: 26.07.3-stable
           - CXX: clang++
             CMAKE_BUILD_TYPE: Release
-            release: 26.07.2-stable
+            release: 26.10.0-stable
       fail-fast: false
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         filter: "tree:0"
     - name: Prepare ccache timestamp
@@ -135,7 +143,7 @@ jobs:
       run: |
         echo "timestamp=$(date --iso-8601=minutes)" >> $GITHUB_OUTPUT
     - name: Retrieve ccache cache files
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: .ccache
         key: ccache-${{ matrix.CXX }}-${{ matrix.release }}-${{ matrix.CMAKE_BUILD_TYPE }}-${{matrix.USE_ASAN}}-${{matrix.USE_TSAN}}-${{ github.head_ref || github.ref_name }}-${{ steps.ccache_cache_timestamp.outputs.timestamp }}
@@ -155,9 +163,9 @@ jobs:
         echo "cache_dir=${{ github.workspace }}/.ccache" > ~/.ccache/ccache.conf
         echo "max_size=1500MB" >> ~/.ccache/ccache.conf
         echo "compression=true" >> ~/.ccache/ccache.conf
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
     - name: Build and install
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ matrix.release }}"
@@ -169,7 +177,7 @@ jobs:
           ccache --show-stats --verbose
           ccache --evict-older-than 7d
     - name: Analyze build
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       if: ${{contains(matrix.CXXFLAGS, '-ftime-trace')}}
       with:
         organization: "${{ env.organization }}"
@@ -181,7 +189,7 @@ jobs:
               | tee analysis-${{ matrix.CXX }}-eic-shell-${{ matrix.CMAKE_BUILD_TYPE }}-${{ env.platform }}-${{ matrix.release }}.txt
           fi
     - name: Upload build analysis
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       if: ${{contains(matrix.CXXFLAGS, '-ftime-trace')}}
       with:
         path: analysis-${{ matrix.CXX }}-eic-shell-${{ matrix.CMAKE_BUILD_TYPE }}-${{ env.platform }}-${{ matrix.release }}.txt
@@ -199,7 +207,7 @@ jobs:
           cat "$i"
         done
     - name: Check dynamic library loader paths
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ matrix.release }}"
@@ -225,26 +233,26 @@ jobs:
           fi
           echo "SUCCESS: All libraries have properly resolved symbols"
     - name: Run testsuite
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ matrix.release }}"
         run: |
           export LD_LIBRARY_PATH=$PWD/install/lib:$LD_LIBRARY_PATH
           export JANA_PLUGIN_PATH=$PWD/install/lib/EICrecon/plugins${JANA_PLUGIN_PATH:+:${JANA_PLUGIN_PATH}}
-          ctest --test-dir build -V ${{ matrix.USE_ASAN == 'ON' && '--exclude-regex ^t_algorithms_test$' || '' }}
+          ctest --test-dir build -V
     - name: Compress install directory
       run: tar -caf install.tar.zst install/
     - name: Upload install directory (ASAN)
       if: ${{ matrix.USE_ASAN == 'ON' && matrix.USE_TSAN == 'OFF' }}
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: install-${{ matrix.CXX }}-eic-shell-${{ matrix.CMAKE_BUILD_TYPE }}-${{ env.platform }}-${{ matrix.release }}-ASAN
         path: install.tar.zst
         if-no-files-found: error
     - name: Upload install directory (TSAN)
       if: ${{ matrix.USE_ASAN == 'OFF' && matrix.USE_TSAN == 'ON' }}
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: install-${{ matrix.CXX }}-eic-shell-${{ matrix.CMAKE_BUILD_TYPE }}-${{ env.platform }}-${{ matrix.release }}-TSAN
         path: install.tar.zst
@@ -255,7 +263,7 @@ jobs:
       run: tar -caf build.tar.zst build/
     - name: Upload build directory
       if: matrix.CXX == env.clang-tidy-iwyu-CXX && matrix.CMAKE_BUILD_TYPE == env.clang-tidy-iwyu-CMAKE_BUILD_TYPE
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: build-${{ matrix.CXX }}-eic-shell-${{ matrix.CMAKE_BUILD_TYPE }}-${{ env.platform }}-${{ matrix.release }}
         path: build.tar.zst
@@ -264,7 +272,7 @@ jobs:
   pragma:
     runs-on: ubuntu-slim
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         filter: "tree:0"
     - name: Check for pragma once in changed files
@@ -284,41 +292,41 @@ jobs:
       contents: write  # for peter-evans/create-pull-request to push fixes
       pull-requests: write  # for commenting and creating PRs
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         filter: "tree:0"
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
     - name: Configure CMake
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
         run: |
           CXX=${{ env.clang-tidy-iwyu-CXX }} cmake -B build -S . -DCMAKE_BUILD_TYPE=${{ env.clang-tidy-iwyu-CMAKE_BUILD_TYPE }}
     - name: Run clang-tidy on changed files
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       if: ${{ github.event_name == 'pull_request' }}
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
         run: |
-          git diff ${{ github.event.pull_request.head.sha }} ${{ github.event.pull_request.base.sha }} | clang-tidy-diff -p 1 -path build -quiet -export-fixes clang_tidy_fixes.yaml -extra-arg='-std=c++20' -clang-tidy-binary run-clang-tidy
+          git diff ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} | clang-tidy-diff -j $(getconf _NPROCESSORS_ONLN) -p 1 -path build -quiet -export-fixes clang_tidy_fixes.yaml -extra-arg='-std=c++20' -clang-tidy-binary run-clang-tidy
     - name: Run clang-tidy on all files
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       if: ${{ github.event_name == 'push' || github.event_name == 'schedule' }}
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
         run: |
-          run-clang-tidy -p build -export-fixes clang_tidy_fixes.yaml -extra-arg='-std=c++20'
+          run-clang-tidy -j $(getconf _NPROCESSORS_ONLN) -p build -export-fixes clang_tidy_fixes.yaml -extra-arg='-std=c++20'
     - name: Upload clang-tidy fixes as artifact
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: clang-tidy-fixes.yaml
         path: clang_tidy_fixes.yaml
         if-no-files-found: ignore
     - name: Suggest clang-tidy fixes as PR comments
-      uses: platisd/clang-tidy-pr-comments@v1.8.0
+      uses: platisd/clang-tidy-pr-comments@28cfb84edafa771c044bde7e4a2a3fae57463818  # v1.8.0
       if: ${{ github.event_name == 'pull_request' }}
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -332,19 +340,19 @@ jobs:
       contents: write  # for peter-evans/create-pull-request to push fixes
       pull-requests: write  # for commenting and creating PRs
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         filter: "tree:0"
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
     - name: Configure CMake
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
         run: |
           CXX=${{ env.clang-tidy-iwyu-CXX }} cmake -B build -S . -DCMAKE_BUILD_TYPE=${{ env.clang-tidy-iwyu-CMAKE_BUILD_TYPE }}
     - name: Run include-what-you-use (iwyu) on changed files
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       if: ${{ github.event_name == 'pull_request' }}
       with:
         organization: "${{ env.organization }}"
@@ -365,7 +373,7 @@ jobs:
             exit 1
           fi
     - name: Run include-what-you-use (iwyu) on all files
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       if: ${{ github.event_name == 'push' }}
       with:
         organization: "${{ env.organization }}"
@@ -377,7 +385,7 @@ jobs:
           git diff | tee iwyu_fixes.patch
     - name: Create Pull Request
       id: create-pull-request
-      uses: peter-evans/create-pull-request@v8
+      uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8.1.3
       if: ${{ github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' }}
       with:
         token: ${{ secrets.EIC_EICRECON_PULL_REQUESTS_READ_WRITE }}
@@ -400,7 +408,7 @@ jobs:
           [1]: https://github.com/peter-evans/create-pull-request
         assignees: ${{ github.event.pull_request.user.login }}
     - name: Upload iwyu patch as artifact
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: iwyu_fixes.patch
         path: iwyu_fixes.patch
@@ -417,11 +425,11 @@ jobs:
     permissions:
       statuses: write
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         filter: "tree:0"
     - name: Download build artifact
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: build-${{ env.clang-tidy-iwyu-CXX }}-eic-shell-${{ env.clang-tidy-iwyu-CMAKE_BUILD_TYPE }}-${{ env.platform }}-${{ env.release }}
         path: .
@@ -465,7 +473,7 @@ jobs:
           -instr-profile=src/tests/algorithms_test/algorithms_test.profdata \
           -output-dir=codecov_report -format=html \
           "${COV_OPTIONS[@]}"
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: codecov_report
         path: build/codecov_report/
@@ -475,7 +483,7 @@ jobs:
     outputs:
       hash: ${{ steps.detector-info.outputs.hash }}
     steps:
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
     - name: Get detector info
       id: detector-info
       run: |
@@ -497,22 +505,22 @@ jobs:
     steps:
     - name: Retrieve simulation files
       id: retrieve_simulation_files
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root
         key: sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root-${{ needs.detector-info.outputs.hash }}
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
       if: steps.retrieve_simulation_files.outputs.cache-hit != 'true'
     - name: Produce simulation files
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       if: steps.retrieve_simulation_files.outputs.cache-hit != 'true'
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
         setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
         run: |
-          npsim --compactFile ${DETECTOR_PATH}/${DETECTOR}_${{ matrix.detector_config }}.xml -G --random.seed 1 --gun.particle "${{ matrix.particle }}-" --gun.momentumMin "1*GeV" --gun.momentumMax "20*GeV" --gun.distribution "uniform" -N 100 --outputConfig.useRNTuple true --outputFile sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root -v WARNING
-    - uses: actions/upload-artifact@v7
+          npsim --numberOfThreads $(getconf _NPROCESSORS_ONLN) --compactFile ${DETECTOR_PATH}/${DETECTOR}_${{ matrix.detector_config }}.xml -G --random.seed 1 --random.enableEventSeed --gun.particle "${{ matrix.particle }}-" --gun.momentumMin "1*GeV" --gun.momentumMax "20*GeV" --gun.distribution "uniform" -N 100 --outputConfig.useRNTuple true --outputFile sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root -v WARNING
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root
         path: sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root
@@ -527,19 +535,19 @@ jobs:
         particle: [e]
         detector_config: [ip6_extended]
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         filter: "tree:0"
     - name: Retrieve simulation files
       id: retrieve_simulation_files
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: sim_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.edm4hep.rnt.root
         key: sim_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.edm4hep.rnt.root-${{ needs.detector-info.outputs.hash }}
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
       if: steps.retrieve_simulation_files.outputs.cache-hit != 'true'
     - name: Produce simulation files
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       if: steps.retrieve_simulation_files.outputs.cache-hit != 'true'
       with:
         organization: "${{ env.organization }}"
@@ -547,8 +555,8 @@ jobs:
         setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
         run: |
           python src/tests/LUMISPECCAL_test/TwoElectronsTopCAL.py genParticles.hepmc
-          npsim --compactFile ${DETECTOR_PATH}/${DETECTOR}_${{ matrix.detector_config }}.xml --inputFiles genParticles.hepmc --random.seed 1 --outputConfig.useRNTuple true --outputFile sim_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.edm4hep.rnt.root -N 100 -v WARNING
-    - uses: actions/upload-artifact@v7
+          npsim --numberOfThreads $(getconf _NPROCESSORS_ONLN) --compactFile ${DETECTOR_PATH}/${DETECTOR}_${{ matrix.detector_config }}.xml --inputFiles genParticles.hepmc --random.seed 1 --random.enableEventSeed --outputConfig.useRNTuple true --outputFile sim_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.edm4hep.rnt.root -N 100 -v WARNING
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: sim_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.edm4hep.rnt.root
         path: sim_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.edm4hep.rnt.root
@@ -573,14 +581,14 @@ jobs:
     steps:
     - name: Retrieve simulation files
       id: retrieve_simulation_files
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root
         key: sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root-${{ needs.detector-info.outputs.hash }}
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
       if: steps.retrieve_simulation_files.outputs.cache-hit != 'true'
     - name: Produce simulation files
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       if: steps.retrieve_simulation_files.outputs.cache-hit != 'true'
       with:
         organization: "${{ env.organization }}"
@@ -589,8 +597,8 @@ jobs:
         run: |
           did=epic:/EVGEN/DIS/pythia8.316-1.0/NC/noRad/ep/${{matrix.beam}}/q2_${{matrix.minq2}}to${{matrix.minq2}}0/pythia8.316-1.0_NC_noRad_ep_${{matrix.beam}}_q2_${{matrix.minq2}}to${{matrix.minq2}}0_run000.hepmc3.tree.root
           url=$(rucio replica list file --protocols root --pfns --rses isopenaccess $did | head -n 1)
-          npsim --compactFile ${DETECTOR_PATH}/${DETECTOR}_${{ matrix.detector_config }}.xml -N 100 --inputFiles ${url} --random.seed 1 --outputConfig.useRNTuple true --outputFile sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root -v WARNING
-    - uses: actions/upload-artifact@v7
+          npsim --numberOfThreads $(getconf _NPROCESSORS_ONLN) --compactFile ${DETECTOR_PATH}/${DETECTOR}_${{ matrix.detector_config }}.xml -N 100 --inputFiles ${url} --random.seed 1 --random.enableEventSeed --outputConfig.useRNTuple true --outputFile sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root -v WARNING
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root
         path: sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root
@@ -612,14 +620,14 @@ jobs:
     steps:
     - name: Retrieve simulation files
       id: retrieve_simulation_files
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root
         key: sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root-${{ needs.detector-info.outputs.hash }}
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
       if: steps.retrieve_simulation_files.outputs.cache-hit != 'true'
     - name: Produce simulation files
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       if: steps.retrieve_simulation_files.outputs.cache-hit != 'true'
       with:
         organization: "${{ env.organization }}"
@@ -627,8 +635,8 @@ jobs:
         setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
         run: |
           url=root://dtn2304.jlab.org:8443//jlab-osdf-ro/eic/EPIC/volatile/EVGEN/DIS/pythia6.428-1.0/NC/noRad/ep/${{matrix.beam}}/q2_${{matrix.minq2}}to${{matrix.minq2}}0/pythia6.428-1.0_NC_noRad_ep_${{matrix.beam}}_q2_${{matrix.minq2}}to${{matrix.minq2}}0_ab_run000.hepmc3.tree.root
-          npsim --compactFile ${DETECTOR_PATH}/${DETECTOR}_${{ matrix.detector_config }}.xml -N 100 --inputFiles ${url} --random.seed 1 --outputConfig.useRNTuple true --outputFile sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root -v WARNING
-    - uses: actions/upload-artifact@v7
+          npsim --numberOfThreads $(getconf _NPROCESSORS_ONLN) --compactFile ${DETECTOR_PATH}/${DETECTOR}_${{ matrix.detector_config }}.xml -N 100 --inputFiles ${url} --random.seed 1 --random.enableEventSeed --outputConfig.useRNTuple true --outputFile sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root -v WARNING
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root
         path: sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root
@@ -650,14 +658,14 @@ jobs:
     steps:
     - name: Retrieve simulation files
       id: retrieve_simulation_files
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: sim_dis_${{matrix.beam}}_minQ2=0_${{ matrix.detector_config }}.edm4hep.rnt.root
         key: sim_dis_${{matrix.beam}}_minQ2=0_${{ matrix.detector_config }}.edm4hep.rnt.root-${{ needs.detector-info.outputs.hash }}
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
       if: steps.retrieve_simulation_files.outputs.cache-hit != 'true'
     - name: Produce simulation files
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       if: steps.retrieve_simulation_files.outputs.cache-hit != 'true'
       with:
         organization: "${{ env.organization }}"
@@ -665,8 +673,8 @@ jobs:
         setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
         run: |
           url=root://dtn2304.jlab.org:8443//jlab-osdf-ro/eic/EPIC/volatile/EVGEN/SIDIS/pythia6-eic/1.0.0/${{matrix.beam}}/q2_0to1/pythia_ep_noradcor_${{matrix.beam}}_q2_0.000000001_1.0_run1.ab.hepmc3.tree.root
-          npsim --compactFile ${DETECTOR_PATH}/${DETECTOR}_${{ matrix.detector_config }}.xml -N 100 --inputFiles ${url} --random.seed 1 --outputConfig.useRNTuple true --outputFile sim_dis_${{matrix.beam}}_minQ2=0_${{ matrix.detector_config }}.edm4hep.rnt.root -v WARNING
-    - uses: actions/upload-artifact@v7
+          npsim --numberOfThreads $(getconf _NPROCESSORS_ONLN) --compactFile ${DETECTOR_PATH}/${DETECTOR}_${{ matrix.detector_config }}.xml -N 100 --inputFiles ${url} --random.seed 1 --random.enableEventSeed --outputConfig.useRNTuple true --outputFile sim_dis_${{matrix.beam}}_minQ2=0_${{ matrix.detector_config }}.edm4hep.rnt.root -v WARNING
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: sim_dis_${{matrix.beam}}_minQ2=0_${{ matrix.detector_config }}.edm4hep.rnt.root
         path: sim_dis_${{matrix.beam}}_minQ2=0_${{ matrix.detector_config }}.edm4hep.rnt.root
@@ -683,24 +691,26 @@ jobs:
         particle: [e]
         detector_config: [craterlake]
     steps:
-    - name: Checkout .github
-      uses: actions/checkout@v7
+    - name: Checkout .github and scripts
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
-        sparse-checkout: .github
+        sparse-checkout: |
+          .github
+          src/scripts
     - name: Download install directory
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: install-${{ matrix.CXX }}-eic-shell-Release-${{ env.platform }}-${{ env.release }}-ASAN
     - name: Unarchive install directory
       run: tar -xaf install.tar.zst
     - name: Download simulation input
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root
     - name: Setup cvmfs
-      uses: cvmfs-contrib/github-action-cvmfs@v5
+      uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
     - name: Run EICrecon (digitization)
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
@@ -709,16 +719,17 @@ jobs:
           export DETECTOR_CONFIG=${DETECTOR}_${{ matrix.detector_config }}
           export LD_LIBRARY_PATH=$PWD/install/lib:$LD_LIBRARY_PATH
           export JANA_PLUGIN_PATH=$PWD/install/lib/EICrecon/plugins${JANA_PLUGIN_PATH:+:${JANA_PLUGIN_PATH}}
-          $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{env.JANA_OPTIONS_GUN}} -Ppodio:output_collections=EventHeader,MCParticles,EcalBarrelScFiRawHits,EcalBarrelImagingRawHits -Ppodio:output_file=two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root -Pplugins=dump_flags,janadot -Pdump_flags:json=${{ matrix.particle }}_${{ matrix.detector_config }}_flags.json
+          $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{env.JANA_OPTIONS_GUN}} -Ppodio:output_collections="EventHeader,.*RawHits,.*PulsesWithNoise,MCBeamElectrons,MCBeamHadrons" -Ppodio:output_file=two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root -Pplugins=dump_flags,callgraph -Pdump_flags:json=${{ matrix.particle }}_${{ matrix.detector_config }}_flags.json
     - name: Upload digitization output
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
         path: two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
         if-no-files-found: error
     - name: Download previous raw artifact
+      if: github.event_name != 'merge_group'
       id: download_previous_raw_artifact
-      uses: dawidd6/action-download-artifact@v27
+      uses: dawidd6/action-download-artifact@a92c7ae74cf1df8810783758581e485ac3aaa309  # v28
       with:
         branch: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
         path: ref/
@@ -727,7 +738,8 @@ jobs:
         workflow_conclusion: "completed"
         if_no_artifact_found: warn
     - name: Compare raw output to previous artifacts
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      if: github.event_name != 'merge_group'
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
@@ -739,11 +751,15 @@ jobs:
           ln -sf ../two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root new_raw/
           # using nullglob to ensure ref/* does not fail
           shopt -s nullglob
+          # mark reports without a reference so that no delta is reported for them
+          compgen -G "ref/*two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root" > /dev/null || touch capybara-reports/no_reference
           capybara bara ref/*two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root new_raw/two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root \
             2>&1 | tee capybara-reports/capybara.log
+          python3 src/scripts/storage_map.py -o capybara-reports new_raw/two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root ref/*two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
           mv capybara-reports two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}
           touch .two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      if: github.event_name != 'merge_group'
       with:
         name: two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.capy
         path: |
@@ -752,7 +768,7 @@ jobs:
         if-no-files-found: error
         include-hidden-files: true
     - name: Run EICrecon (reconstruction)
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
@@ -761,16 +777,17 @@ jobs:
           export DETECTOR_CONFIG=${DETECTOR}_${{ matrix.detector_config }}
           export LD_LIBRARY_PATH=$PWD/install/lib:$LD_LIBRARY_PATH
           export JANA_PLUGIN_PATH=$PWD/install/lib/EICrecon/plugins${JANA_PLUGIN_PATH:+:${JANA_PLUGIN_PATH}}
-          $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{env.JANA_OPTIONS_GUN}} -Ppodio:output_collections=EcalBarrelClusters,EcalBarrelClusterAssociations -Ppodio:output_file=two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root -Pplugins=dump_flags,janadot -Pdump_flags:json=${{ matrix.particle }}_${{ matrix.detector_config }}_flags.json
+          $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{env.JANA_OPTIONS_GUN}} -Ppodio:output_file=two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root two_stage_raw_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root -Pplugins=dump_flags,callgraph -Pdump_flags:json=${{ matrix.particle }}_${{ matrix.detector_config }}_flags.json
     - name: Upload reconstruction output
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
         path: two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
         if-no-files-found: error
     - name: Download previous artifact
+      if: github.event_name != 'merge_group'
       id: download_previous_artifact
-      uses: dawidd6/action-download-artifact@v27
+      uses: dawidd6/action-download-artifact@a92c7ae74cf1df8810783758581e485ac3aaa309  # v28
       with:
         branch: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
         path: ref/
@@ -779,7 +796,8 @@ jobs:
         workflow_conclusion: "completed"
         if_no_artifact_found: warn
     - name: Compare to previous artifacts
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      if: github.event_name != 'merge_group'
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
@@ -791,11 +809,15 @@ jobs:
           ln -sf ../two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root new_rec/
           # using nullglob to ensure ref/* does not fail
           shopt -s nullglob
+          # mark reports without a reference so that no delta is reported for them
+          compgen -G "ref/*two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root" > /dev/null || touch capybara-reports/no_reference
           capybara bara ref/*two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root new_rec/two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root \
             2>&1 | tee capybara-reports/capybara.log
+          python3 src/scripts/storage_map.py -o capybara-reports new_rec/two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root ref/*two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
           mv capybara-reports two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}
           touch .two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      if: github.event_name != 'merge_group'
       with:
         name: two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.capy
         path: |
@@ -804,98 +826,6 @@ jobs:
         if-no-files-found: error
         include-hidden-files: true
 
-  eicrecon-test-plugins:
-    runs-on: ubuntu-24.04
-    needs:
-    - build
-    - npsim-gun
-    strategy:
-      matrix:
-        CXX: [clang++]
-        particle: [e]
-        detector_config: [craterlake]
-        test_plugins:
-        - geometry_navigation_test
-        - tracking_test
-        - track_propagation_test
-    steps:
-    - name: Checkout .github
-      uses: actions/checkout@v7
-      with:
-        sparse-checkout: .github
-    - name: Download install directory
-      uses: actions/download-artifact@v8
-      with:
-        name: install-${{ matrix.CXX }}-eic-shell-Release-${{ env.platform }}-${{ env.release }}-ASAN
-    - name: Unarchive install directory
-      run: tar -xaf install.tar.zst
-    - uses: actions/download-artifact@v8
-      with:
-        name: sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
-    - name: Run EICrecon
-      uses: eic/run-cvmfs-osg-eic-shell@main
-      with:
-        organization: "${{ env.organization }}"
-        platform-release: "${{ env.platform }}:${{ env.release }}"
-        setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
-        run: |
-          export DETECTOR_CONFIG=${DETECTOR}_${{ matrix.detector_config }}
-          export LD_LIBRARY_PATH=$PWD/install/lib:$LD_LIBRARY_PATH
-          export JANA_PLUGIN_PATH=$PWD/install/lib/EICrecon/plugins${JANA_PLUGIN_PATH:+:${JANA_PLUGIN_PATH}}
-          $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{env.JANA_OPTIONS_GUN}} -Pplugins=${{ matrix.test_plugins }} -Phistsfile=rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_${{ matrix.test_plugins }}.hists.root -Ppodio:output_file=rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root
-    - uses: actions/upload-artifact@v7
-      with:
-        name: rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_${{ matrix.test_plugins }}.hists.root
-        path: rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_${{ matrix.test_plugins }}.hists.root
-        if-no-files-found: error
-
-  eicrecon-benchmarks-plugins:
-    runs-on: ubuntu-24.04
-    needs:
-    - build
-    - npsim-gun
-    strategy:
-      matrix:
-        CXX: [clang++]
-        particle: [e]
-        detector_config: [craterlake]
-        benchmark_plugins:
-        - femc_studies
-        - lfhcal_studies
-        - tracking_efficiency
-        - tracking_occupancy
-    steps:
-    - name: Checkout .github
-      uses: actions/checkout@v7
-      with:
-        sparse-checkout: .github
-    - name: Download install directory
-      uses: actions/download-artifact@v8
-      with:
-        name: install-${{ matrix.CXX }}-eic-shell-Release-${{ env.platform }}-${{ env.release }}-ASAN
-    - name: Unarchive install directory
-      run: tar -xaf install.tar.zst
-    - uses: actions/download-artifact@v8
-      with:
-        name: sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
-    - name: Run EICrecon
-      uses: eic/run-cvmfs-osg-eic-shell@main
-      with:
-        organization: "${{ env.organization }}"
-        platform-release: "${{ env.platform }}:${{ env.release }}"
-        setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
-        run: |
-          export DETECTOR_CONFIG=${DETECTOR}_${{ matrix.detector_config }}
-          export LD_LIBRARY_PATH=$PWD/install/lib:$LD_LIBRARY_PATH
-          export JANA_PLUGIN_PATH=$PWD/install/lib/EICrecon/plugins${JANA_PLUGIN_PATH:+:${JANA_PLUGIN_PATH}}
-          $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{env.JANA_OPTIONS_GUN}} -Pplugins=${{ matrix.benchmark_plugins }} -Phistsfile=rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_${{ matrix.benchmark_plugins }}.hists.root -Ppodio:output_file=rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root
-    - uses: actions/upload-artifact@v7
-      with:
-        name: rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_${{ matrix.benchmark_plugins }}.hists.root
-        path: rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_${{ matrix.benchmark_plugins }}.hists.root
-        if-no-files-found: error
 
   eicrecon-gun:
     runs-on: ubuntu-24.04
@@ -909,23 +839,23 @@ jobs:
         detector_config: [craterlake]
     steps:
     - name: Checkout .github and scripts
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         sparse-checkout: |
           .github
           src/scripts
     - name: Download install directory
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: install-${{ matrix.CXX }}-eic-shell-Release-${{ env.platform }}-${{ env.release }}-ASAN
     - name: Uncompress install directory
       run: tar -xaf install.tar.zst
-    - uses: actions/download-artifact@v8
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
     - name: Check dynamic library loader paths
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
@@ -934,7 +864,7 @@ jobs:
           export LD_LIBRARY_PATH=$PWD/install/lib:$LD_LIBRARY_PATH
           ldd -r install/lib/*.so install/lib/EICrecon/plugins/*.so
     - name: Run EICrecon
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
@@ -949,42 +879,45 @@ jobs:
           # ('|| exit' keeps bash from exec'ing eicrecon in place, which would bypass this)
           prmon --json-summary rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.prmon.json -- \
           bash -c '"$@" || exit' _ \
-          $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{env.JANA_OPTIONS_GUN}} -Ppodio:output_include_collections=DRICHIrtRadiatorInfo,DRICHIrtParticles,PFRICHIrtRadiatorInfo,PFRICHIrtParticles -Ppodio:output_file=rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root -Pplugins=dump_flags,janadot,janatop $(<${{ github.workspace }}/.github/janadot.groups) -Pdump_flags:json=${{ matrix.particle }}_${{ matrix.detector_config }}_flags.json
-    - uses: actions/upload-artifact@v7
+          $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{env.JANA_OPTIONS_GUN}} -Ppodio:output_file=rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root -Pplugins=dump_flags,callgraph,janatop -Pjanatop:skip_events=1 -Pcallgraph:output_file=rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.dot -Pdump_flags:json=${{ matrix.particle }}_${{ matrix.detector_config }}_flags.json
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
         path: rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
         if-no-files-found: error
     - name: Verify no dangling references
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
         setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
         run: |
           python3 src/scripts/verify_for_dangling_references.py rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.prmon.json
         path: rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.prmon.json
         if-no-files-found: error
     - name: Convert execution graphs
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
         setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
         run: |
-          mv jana.dot rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.dot
-          sed '/rank=sink/s/"podio::Frame";//; /podio::Frame/d; /rank=source/s/"JEventProcessorPODIO";//; /JEventProcessorPODIO/d' *.dot | dot -Tsvg > jana.svg
-          mv jana.svg rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.svg
+          # callgraph:output_file in the EICrecon step names the overview <name>.dot plus a <name>.<plugin>.dot per plugin/group
+          name=rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}
+          for dotfile in "$name".dot "$name".*.dot; do
+            [ -f "$dotfile" ] || continue
+            sed '/rank=sink/s/"podio::Frame";//; /podio::Frame/d; /rank=source/s/"JEventProcessorPODIO";//; /JEventProcessorPODIO/d' "$dotfile" | dot -Tsvg > "${dotfile%.dot}.svg"
+          done
       continue-on-error: true
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: ${{ matrix.particle }}_${{ matrix.detector_config }}_flags.json
         path: ${{ matrix.particle }}_${{ matrix.detector_config }}_flags.json
         if-no-files-found: error
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.dot
         path: |
@@ -992,8 +925,9 @@ jobs:
           *.svg
         if-no-files-found: error
     - name: Download previous artifact
+      if: github.event_name != 'merge_group'
       id: download_previous_artifact
-      uses: dawidd6/action-download-artifact@v27
+      uses: dawidd6/action-download-artifact@a92c7ae74cf1df8810783758581e485ac3aaa309  # v28
       with:
         branch: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
         path: ref/
@@ -1002,7 +936,8 @@ jobs:
         workflow_conclusion: "completed"
         if_no_artifact_found: warn
     - name: Compare to previous artifacts
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      if: github.event_name != 'merge_group'
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
@@ -1014,11 +949,15 @@ jobs:
           ln -sf ../rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root new/
           # using nullglob to ensure ref/* does not fail
           shopt -s nullglob
+          # mark reports without a reference so that no delta is reported for them
+          compgen -G "ref/*rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root" > /dev/null || touch capybara-reports/no_reference
           capybara bara ref/*rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root new/rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root \
             2>&1 | tee capybara-reports/capybara.log
+          python3 src/scripts/storage_map.py -o capybara-reports new/rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root ref/*rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
           mv capybara-reports rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}
           touch .rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      if: github.event_name != 'merge_group'
       with:
         name: rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.capy
         path: |
@@ -1039,23 +978,23 @@ jobs:
         detector_config: [craterlake]
     steps:
     - name: Checkout .github and scripts
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         sparse-checkout: |
           .github
           src/scripts
     - name: Download install directory
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: install-${{ matrix.CXX }}-eic-shell-Release-${{ env.platform }}-${{ env.release }}-ASAN
     - name: Uncompress install directory
       run: tar -xaf install.tar.zst
-    - uses: actions/download-artifact@v8
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: sim_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4hep.rnt.root
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
     - name: Run EICrecon in managed ZMQ mode
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
@@ -1141,21 +1080,21 @@ jobs:
         detector_config: [ip6_extended]
     steps:
     - name: Checkout .github
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         sparse-checkout: .github
     - name: Download install directory
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: install-${{ matrix.CXX }}-eic-shell-Release-${{ env.platform }}-${{ env.release }}-ASAN
     - name: Unarchive install directory
       run: tar -xaf install.tar.zst
-    - uses: actions/download-artifact@v8
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: sim_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.edm4hep.rnt.root
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
     - name: Run EICrecon
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
@@ -1164,29 +1103,32 @@ jobs:
           export DETECTOR_CONFIG=${DETECTOR}_${{ matrix.detector_config }}
           export LD_LIBRARY_PATH=$PWD/install/lib:$LD_LIBRARY_PATH
           export JANA_PLUGIN_PATH=$PWD/install/lib/EICrecon/plugins:/usr/local/plugins
-          $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{env.JANA_OPTIONS_GUN}} -Ppodio:output_file=rec_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.edm4eic.root sim_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.edm4hep.rnt.root -Ppodio:output_collections=EcalLumiSpecRawHits,EcalLumiSpecRecHits,EcalLumiSpecClusters,EcalLumiSpecClusterAssociations -PLUMISPECCAL:EcalLumiSpecIslandProtoClusters:splitCluster=1 -Pplugins=dump_flags,janadot,janatop $(<${{ github.workspace }}/.github/janadot.groups) -Pdump_flags:json=${{ matrix.particle }}_${{ matrix.detector_config }}_flags.json
-    - uses: actions/upload-artifact@v7
+          $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{env.JANA_OPTIONS_GUN}} -Ppodio:output_file=rec_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.edm4eic.root sim_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.edm4hep.rnt.root -Ppodio:output_collections=EcalLumiSpecRawHits,EcalLumiSpecRecHits,EcalLumiSpecClusters,EcalLumiSpecClusterAssociations -PLUMISPECCAL:EcalLumiSpecIslandProtoClusters:splitCluster=1 -Pplugins=dump_flags,callgraph,janatop -Pjanatop:skip_events=1 -Pcallgraph:output_file=rec_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.dot -Pdump_flags:json=${{ matrix.particle }}_${{ matrix.detector_config }}_flags.json
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: rec_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.edm4eic.root
         path: rec_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.edm4eic.root
         if-no-files-found: error
     - name: Convert execution graphs
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
         setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
         run: |
-          mv jana.dot rec_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.dot
-          sed '/rank=sink/s/"podio::Frame";//; /podio::Frame/d; /rank=source/s/"JEventProcessorPODIO";//; /JEventProcessorPODIO/d' *.dot | dot -Tsvg > jana.svg
-          mv jana.svg rec_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.svg
+          # callgraph:output_file in the EICrecon step names the overview <name>.dot plus a <name>.<plugin>.dot per plugin/group
+          name=rec_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}
+          for dotfile in "$name".dot "$name".*.dot; do
+            [ -f "$dotfile" ] || continue
+            sed '/rank=sink/s/"podio::Frame";//; /podio::Frame/d; /rank=source/s/"JEventProcessorPODIO";//; /JEventProcessorPODIO/d' "$dotfile" | dot -Tsvg > "${dotfile%.dot}.svg"
+          done
       continue-on-error: true
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: ${{ matrix.particle }}_${{ matrix.detector_config }}_flags.json
         path: ${{ matrix.particle }}_${{ matrix.detector_config }}_flags.json
         if-no-files-found: error
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: rec_${{ matrix.particle }}_EcalLumiSpec_${{ matrix.detector_config }}.dot
         path: |
@@ -1261,23 +1203,23 @@ jobs:
           nthreads: 4
     steps:
     - name: Checkout .github and scripts
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         sparse-checkout: |
           .github
           src/scripts
     - name: Download install directory
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: install-${{ matrix.CXX }}-eic-shell-Release-${{ env.platform }}-${{ env.release }}-${{ matrix.sanitizer }}
     - name: Unarchive install directory
       run: tar -xaf install.tar.zst
-    - uses: actions/download-artifact@v8
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: sim_dis_${{ matrix.beam }}_minQ2=${{ matrix.minq2 }}_${{ matrix.detector_config }}.edm4hep.rnt.root
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
     - name: Run EICrecon
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
@@ -1292,59 +1234,63 @@ jobs:
           # ('|| exit' keeps bash from exec'ing eicrecon in place, which would bypass this)
           prmon --json-summary rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.prmon.json -- \
           bash -c '"$@" || exit' _ \
-          $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{matrix.nthreads > 1 && format('-Pnthreads={0}', matrix.nthreads) || ''}} -Ppodio:output_file=rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.edm4eic.root sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root -Pacts:WriteObj=true -Pacts:WritePly=true -Pplugins=janadot,janatop $(<${{ github.workspace }}/.github/janadot.groups)
-    - uses: actions/upload-artifact@v7
+          $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} ${{matrix.nthreads > 1 && format('-Pnthreads={0}', matrix.nthreads) || ''}} -Ppodio:output_file=rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.edm4eic.root sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root -Pacts:WriteObj=true -Pacts:WritePly=true -Pplugins=callgraph,janatop -Pjanatop:skip_events=1 -Pcallgraph:output_file=rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.dot
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.edm4eic.root
         path: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.edm4eic.root
         if-no-files-found: error
     - name: Verify no dangling references
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
         setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
         run: |
           python3 src/scripts/verify_for_dangling_references.py rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.edm4eic.root
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.prmon.json
         path: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.prmon.json
         if-no-files-found: error
     - name: Convert execution graphs
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
         setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
         run: |
-          mv jana.dot rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.dot
-          sed '/rank=sink/s/"podio::Frame";//; /podio::Frame/d; /rank=source/s/"JEventProcessorPODIO";//; /JEventProcessorPODIO/d' *.dot | dot -Tsvg > jana.svg
-          mv jana.svg rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.svg
+          # callgraph:output_file in the EICrecon step names the overview <name>.dot plus a <name>.<plugin>.dot per plugin/group
+          name=rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}
+          for dotfile in "$name".dot "$name".*.dot; do
+            [ -f "$dotfile" ] || continue
+            sed '/rank=sink/s/"podio::Frame";//; /podio::Frame/d; /rank=source/s/"JEventProcessorPODIO";//; /JEventProcessorPODIO/d' "$dotfile" | dot -Tsvg > "${dotfile%.dot}.svg"
+          done
       continue-on-error: true
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.dot
         path: |
           *.dot
           *.svg
         if-no-files-found: error
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: obj_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}
         path: |
           *.mtl
           *.obj
         if-no-files-found: error
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: ply_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}
         path: |
           *.ply
         if-no-files-found: error
     - name: Download previous artifact
+      if: github.event_name != 'merge_group'
       id: download_previous_artifact
-      uses: dawidd6/action-download-artifact@v27
+      uses: dawidd6/action-download-artifact@a92c7ae74cf1df8810783758581e485ac3aaa309  # v28
       with:
         branch: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
         path: ref/
@@ -1353,7 +1299,8 @@ jobs:
         workflow_conclusion: "completed"
         if_no_artifact_found: warn
     - name: Compare to previous artifacts
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      if: github.event_name != 'merge_group'
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
@@ -1365,11 +1312,15 @@ jobs:
           ln -sf ../rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.edm4eic.root new/
           # using nullglob to ensure ref/* does not fail
           shopt -s nullglob
+          # mark reports without a reference so that no delta is reported for them
+          compgen -G "ref/*rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.edm4eic.root" > /dev/null || touch capybara-reports/no_reference
           capybara bara ref/*rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.edm4eic.root new/rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.edm4eic.root \
             2>&1 | tee capybara-reports/capybara.log
+          python3 src/scripts/storage_map.py -o capybara-reports new/rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.edm4eic.root ref/*rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.edm4eic.root
           mv capybara-reports rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}
           touch .rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      if: github.event_name != 'merge_group'
       with:
         name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}${{matrix.nthreads > 0 && '_MT' || ''}}.capy
         path: |
@@ -1378,6 +1329,9 @@ jobs:
         if-no-files-found: error
         include-hidden-files: true
 
+  # Capybara comparisons only produce reports, so they are skipped in the merge
+  # queue. They are skipped per step rather than per job, so that each matrix
+  # entry still reports a check under its usual name.
   compare-single-multi-threaded:
     runs-on: ubuntu-24.04
     needs:
@@ -1392,19 +1346,23 @@ jobs:
           minq2: 100
           detector_config: craterlake_18x275
     steps:
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
+      if: github.event_name != 'merge_group'
     - name: Download single-threaded artifact
-      uses: actions/download-artifact@v8
+      if: github.event_name != 'merge_group'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4eic.root
         path: single/
     - name: Download multi-threaded artifact
-      uses: actions/download-artifact@v8
+      if: github.event_name != 'merge_group'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
         name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_MT.edm4eic.root
         path: multi/
     - name: Compare single- and multi-threaded artifacts
-      uses: eic/run-cvmfs-osg-eic-shell@main
+      if: github.event_name != 'merge_group'
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
@@ -1415,9 +1373,11 @@ jobs:
           capybara bara single/rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4eic.root \
                         multi/rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_MT.edm4eic.root \
             2>&1 | tee capybara-reports/capybara.log
+          grep -v -E 'p(_KS)? = 1\.000([[:space:]]|$)' capybara-reports/capybara.log | grep -B1 -E 'p(_KS)? = [^[:space:]]+([[:space:]]|$)' > capybara-bad.log || true
           mv capybara-reports rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_ST_MT
           touch .rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_ST_MT
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      if: github.event_name != 'merge_group'
       with:
         name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_ST_MT.capy
         path: |
@@ -1425,153 +1385,46 @@ jobs:
           rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_ST_MT/
         if-no-files-found: error
         include-hidden-files: true
-
-  eicrecon-dis-seeding-methods:
-    runs-on: ubuntu-24.04
-    needs:
-    - build
-    - npsim-dis
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-        - CXX: clang++
-          beam: 18x275
-          minq2: 0
-          detector_config: craterlake_18x275
-          seeding_method: orthogonal
-        - CXX: clang++
-          beam: 18x275
-          minq2: 0
-          detector_config: craterlake_18x275
-          seeding_method: seeding2
-        - CXX: clang++
-          beam: 18x275
-          minq2: 100
-          detector_config: craterlake_18x275
-          seeding_method: orthogonal
-        - CXX: clang++
-          beam: 18x275
-          minq2: 100
-          detector_config: craterlake_18x275
-          seeding_method: seeding2
-    steps:
-    - name: Checkout .github
-      uses: actions/checkout@v7
-      with:
-        sparse-checkout: .github
-    - name: Download install directory
-      uses: actions/download-artifact@v8
-      with:
-        name: install-${{ matrix.CXX }}-eic-shell-Release-${{ env.platform }}-${{ env.release }}-ASAN
-    - name: Unarchive install directory
-      run: tar -xaf install.tar.zst
-    - uses: actions/download-artifact@v8
-      with:
-        name: sim_dis_${{ matrix.beam }}_minQ2=${{ matrix.minq2 }}_${{ matrix.detector_config }}.edm4hep.rnt.root
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
-    - name: Run EICrecon
-      uses: eic/run-cvmfs-osg-eic-shell@main
-      with:
-        organization: "${{ env.organization }}"
-        platform-release: "${{ env.platform }}:${{ env.release }}"
-        setup: "/opt/detector/epic-${{ env.detector-version }}/bin/thisepic.sh"
-        run: |
-          set +e
-          export DETECTOR_CONFIG=${DETECTOR}_${{ matrix.detector_config }}
-          export LD_LIBRARY_PATH=$PWD/install/lib:$LD_LIBRARY_PATH
-          export JANA_PLUGIN_PATH=$PWD/install/lib/EICrecon/plugins:/usr/local/plugins
-          $PWD/install/bin/eicrecon ${{env.JANA_OPTIONS}} \
-            -PTRACKING:CentralTrackSeeds:seedingMethod=${{ matrix.seeding_method }} \
-            -PTRACKING:B0TrackerSeeds:seedingMethod=${{ matrix.seeding_method }} \
-            -Ppodio:output_file=rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_${{ matrix.seeding_method }}.edm4eic.root \
-            sim_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}.edm4hep.rnt.root
-          echo $? > rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_${{ matrix.seeding_method }}.status
-          exit 0
-    - name: Check run success
-      id: run_eicrecon
+    - name: Fail when single- and multi-threaded are significantly different (p != 1.000)
+      if: github.event_name != 'merge_group'
       run: |
-        status=$(cat rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_${{ matrix.seeding_method }}.status 2>/dev/null || echo 1)
-        if [[ "$status" == "0" ]]; then
-          echo "run_success=true" >> "$GITHUB_OUTPUT"
-        else
-          echo "run_success=false" >> "$GITHUB_OUTPUT"
-        fi
-    - uses: actions/upload-artifact@v7
-      with:
-        name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_${{ matrix.seeding_method }}.status
-        path: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_${{ matrix.seeding_method }}.status
-        if-no-files-found: error
-    - uses: actions/upload-artifact@v7
-      if: steps.run_eicrecon.outputs.run_success == 'true'
-      with:
-        name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_${{ matrix.seeding_method }}.edm4eic.root
-        path: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_${{ matrix.seeding_method }}.edm4eic.root
-        if-no-files-found: error
-
-  compare-seeding-seeding2:
-    runs-on: ubuntu-24.04
-    needs:
-    - eicrecon-dis-seeding-methods
-    strategy:
-      matrix:
-        include:
-        - beam: 18x275
-          minq2: 0
-          detector_config: craterlake_18x275
-        - beam: 18x275
-          minq2: 100
-          detector_config: craterlake_18x275
-    steps:
-    - uses: actions/download-artifact@v8
-      with:
-        name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_orthogonal.status
-        path: orthogonal_status/
-        if-no-files-found: ignore
-    - uses: actions/download-artifact@v8
-      with:
-        name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_seeding2.status
-        path: seeding2_status/
-        if-no-files-found: ignore
-    - name: Validate method outcomes
-      id: validate_methods
-      run: |
-        orth_file="orthogonal_status/rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_orthogonal.status"
-        seed2_file="seeding2_status/rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_seeding2.status"
-        orth_status=missing
-        seed2_status=missing
-        if [[ -f "$orth_file" ]]; then
-          orth_status=$(cat "$orth_file")
-        fi
-        if [[ -f "$seed2_file" ]]; then
-          seed2_status=$(cat "$seed2_file")
-        fi
-        echo "orthogonal_status=$orth_status" >> "$GITHUB_OUTPUT"
-        echo "seeding2_status=$seed2_status" >> "$GITHUB_OUTPUT"
-        if [[ "$orth_status" == "0" && "$seed2_status" == "0" ]]; then
-          echo "compare_ready=true" >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-        echo "compare_ready=false" >> "$GITHUB_OUTPUT"
-        if [[ "$orth_status" != "0" && "$seed2_status" != "0" ]]; then
-          echo "Both seeding methods failed for rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}."
+        if [ -s capybara-bad.log ] ; then
+          cat <<'EOF'
+        Disagreements found between single- and multi-threaded running.
+        This indicates potential non-deterministic behavior between single-threaded and multi-threaded execution.
+        Please investigate the failing tests, review the differences below, and ensure all relevant operations are thread-safe.
+        EOF
+          cat capybara-bad.log
           exit 1
         fi
-    - uses: actions/download-artifact@v8
-      if: steps.validate_methods.outputs.compare_ready == 'true'
+
+  compare-one-two-stage:
+    runs-on: ubuntu-24.04
+    needs:
+    - eicrecon-gun
+    - eicrecon-two-stage-running
+    strategy:
+      matrix:
+        particle: [e]
+        detector_config: [craterlake]
+    steps:
+    - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
+      if: github.event_name != 'merge_group'
+    - name: Download one-stage artifact
+      if: github.event_name != 'merge_group'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
-        name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_orthogonal.edm4eic.root
-        path: orthogonal/
-    - uses: actions/download-artifact@v8
-      if: steps.validate_methods.outputs.compare_ready == 'true'
+        name: rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
+        path: one_stage/
+    - name: Download two-stage artifact
+      if: github.event_name != 'merge_group'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
-        name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_seeding2.edm4eic.root
-        path: seeding2/
-    - uses: cvmfs-contrib/github-action-cvmfs@v5
-      if: steps.validate_methods.outputs.compare_ready == 'true'
-    - name: Compare orthogonal and seeding2 artifacts
-      if: steps.validate_methods.outputs.compare_ready == 'true'
-      uses: eic/run-cvmfs-osg-eic-shell@main
+        name: two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root
+        path: two_stage/
+    - name: Compare one-stage and two-stage artifacts
+      if: github.event_name != 'merge_group'
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
@@ -1579,18 +1432,18 @@ jobs:
         run: |
           set -o pipefail
           mkdir capybara-reports
-          capybara bara orthogonal/rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_orthogonal.edm4eic.root \
-                        seeding2/rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_seeding2.edm4eic.root \
+          capybara bara one_stage/rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root \
+                        two_stage/two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}.edm4eic.root \
             2>&1 | tee capybara-reports/capybara.log
-          mv capybara-reports rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_Seeding_Seeding2
-          touch .rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_Seeding_Seeding2
-    - uses: actions/upload-artifact@v7
-      if: steps.validate_methods.outputs.compare_ready == 'true'
+          mv capybara-reports two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_1stage_2stage
+          touch .two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_1stage_2stage
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      if: github.event_name != 'merge_group'
       with:
-        name: rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_Seeding_Seeding2.capy
+        name: two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_1stage_2stage.capy
         path: |
-          .rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_Seeding_Seeding2
-          rec_dis_${{matrix.beam}}_minQ2=${{matrix.minq2}}_${{ matrix.detector_config }}_Seeding_Seeding2/
+          .two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_1stage_2stage
+          two_stage_rec_${{ matrix.particle }}_1GeV_20GeV_${{ matrix.detector_config }}_1stage_2stage/
         if-no-files-found: error
         include-hidden-files: true
 
@@ -1604,7 +1457,16 @@ jobs:
     outputs:
       json: ${{ steps.trigger.outputs.json }}
     steps:
-    - uses: eic/trigger-gitlab-ci@v3
+    - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+      id: truncate_pipeline_name
+      with:
+        result-encoding: string
+        script: |
+          const name = process.env.PIPELINE_NAME;
+          return name ? name.substring(0, 255) : ''
+      env:
+        PIPELINE_NAME: '${{ github.repository }}: ${{ github.event.pull_request.title || github.ref_name }}'
+    - uses: eic/trigger-gitlab-ci@3291d86d5a9aaeb63eeeefa3a31765a2f6ab780f  # v3.3
       id: trigger
       with:
         url: https://eicweb.phy.anl.gov
@@ -1616,7 +1478,7 @@ jobs:
           GITHUB_SHA=${{ github.event.pull_request.head.sha || github.sha }}
           GITHUB_PR=${{ github.event.pull_request.number }}
           EICRECON_VERSION="${{ github.event.pull_request.head.ref || github.ref_name }}"
-          PIPELINE_NAME=${{ github.repository }}: ${{ github.event.pull_request.title || github.ref_name }}
+          PIPELINE_NAME=${{ steps.truncate_pipeline_name.outputs.result }}
     - name: Post a GitHub CI status
       run: |
         gh api \
@@ -1630,52 +1492,68 @@ jobs:
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  doxygen:
+    runs-on: ubuntu-24.04
+    # Documentation only; skipped on schedule and in the merge queue
+    if: github.ref_name == 'main' && github.event_name != 'schedule' && github.event_name != 'merge_group'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Run Doxygen
+        run: |
+          sudo apt-get update && sudo apt-get install -y doxygen graphviz
+          doxygen Doxyfile
+          mkdir -p publishing_docs
+          mv html publishing_docs/doxygen
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: github-pages-staging-doxygen
+          path: publishing_docs/
+          if-no-files-found: error
+
   build-docs:
     runs-on: ubuntu-24.04
+    # Documentation only; skipped in the merge queue (but run on schedule)
+    if: github.event_name != 'merge_group'
     needs:
       - eicrecon-gun
       - eicrecon-dis
       - eicrecon-two-stage-running
+      - compare-one-two-stage
       - compare-single-multi-threaded
-      - compare-seeding-seeding2
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Copy docs
         run: |
           cp -r docs publishing_docs
-      - name: Run Doxygen
-        if: github.ref_name == 'main'
-        run: |
-          sudo apt install doxygen graphviz
-          doxygen Doxyfile
-          mv html publishing_docs/doxygen
-      - uses: actions/upload-artifact/merge@v7
+      - uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: jana.dot
+          name: callgraphs
           pattern: |
             *.dot
-          delete-merged: true
-      - uses: actions/download-artifact@v8
+          delete-merged: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: jana.dot
+          name: callgraphs
           path: publishing_docs/dot/
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: e_craterlake_flags.json
           path: publishing_docs/
-      - uses: actions/upload-artifact/merge@v7
+      - uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: capybara
           pattern: |
             *.capy
-          delete-merged: true
-      - uses: actions/upload-artifact@v7
+          delete-merged: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: docs
           path: publishing_docs/
           if-no-files-found: error
 
   get-docs-from-open-prs:
+    # Documentation only; skipped on schedule and in the merge queue
+    if: github.event_name != 'schedule' && github.event_name != 'merge_group'
     needs:
       - build-docs
     permissions:
@@ -1686,6 +1564,8 @@ jobs:
 
   get-docs-from-main:
     runs-on: ubuntu-slim
+    # Documentation only; skipped on schedule and in the merge queue
+    if: github.event_name != 'schedule' && github.event_name != 'merge_group'
     needs:
       - build-docs
     steps:
@@ -1694,7 +1574,7 @@ jobs:
       # - If we run this on the main branch, we have to download from this pipeline with download-artifact.
       - name: Download docs artifact (in PR)
         id: download_docs
-        uses: dawidd6/action-download-artifact@v27
+        uses: dawidd6/action-download-artifact@a92c7ae74cf1df8810783758581e485ac3aaa309  # v28
         if: github.ref_name != 'main'
         with:
           branch: main
@@ -1704,7 +1584,7 @@ jobs:
           workflow_conclusion: "completed"
           if_no_artifact_found: fail
       - name: Download docs artifact (on main)
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         if: github.ref_name == 'main'
         with:
           name: docs
@@ -1721,7 +1601,7 @@ jobs:
           echo "run_id=${run_id}" >> "$GITHUB_OUTPUT"
       - name: Download capybara artifact (in PR)
         id: download_capybara
-        uses: dawidd6/action-download-artifact@v27
+        uses: dawidd6/action-download-artifact@a92c7ae74cf1df8810783758581e485ac3aaa309  # v28
         if: github.ref_name != 'main'
         with:
           run_id: ${{ steps.docs_run.outputs.run_id }}
@@ -1731,7 +1611,7 @@ jobs:
           workflow_conclusion: "completed"
           if_no_artifact_found: ignore
       - name: Download capybara artifact (on main)
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         if: github.ref_name == 'main'
         with:
           name: capybara
@@ -1746,7 +1626,7 @@ jobs:
         if: github.ref_name == 'main'
         run: |
           cat publishing_docs/capybara/index.md >> $GITHUB_STEP_SUMMARY
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: github-pages-staging-main
           path: publishing_docs/
@@ -1757,16 +1637,26 @@ jobs:
     needs:
       - get-docs-from-main
       - get-docs-from-open-prs
+      - doxygen
+    # Documentation only; skipped on schedule and in the merge queue
+    if: |
+      always() &&
+      !cancelled() &&
+      needs.get-docs-from-main.result == 'success' &&
+      needs.get-docs-from-open-prs.result == 'success' &&
+      (needs.doxygen.result == 'success' || needs.doxygen.result == 'skipped') &&
+      github.event_name != 'schedule' &&
+      github.event_name != 'merge_group'
     steps:
       - name: Merge GitHub Pages staging artifact
-        uses: actions/upload-artifact/merge@v7
+        uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: github-pages-staging
           pattern: |
             github-pages-staging-*
           delete-merged: true
       - name: Download GitHub Pages staging artifact
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: github-pages-staging
           path: publishing_docs/
@@ -1778,7 +1668,7 @@ jobs:
         run:
           find publishing_docs/
       - name: Upload GitHub Pages artifact
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
           path: publishing_docs/
           retention-days: 7
@@ -1789,8 +1679,23 @@ jobs:
           while IFS= read -r dir; do
             name=$(basename "$dir")
             count=$(grep -cE "p(_KS)? = " "publishing_docs/pr/${{ github.event.pull_request.number }}/capybara/$name/capybara.log" 2>/dev/null) || count=0
-            echo "- [$name](https://eicrecon.epic-eic.org/pr/${{ github.event.pull_request.number }}/capybara/$name/index.html) (Δ: $count)"
+            delta="Δ: $count"
+            if [ -f "$dir/no_reference" ]; then
+              delta="no reference"
+            fi
+            storage=$(cat "publishing_docs/pr/${{ github.event.pull_request.number }}/capybara/$name/storage_summary.txt" 2>/dev/null) || storage=
+            echo "- [$name](https://eicrecon.epic-eic.org/pr/${{ github.event.pull_request.number }}/capybara/$name/index.html) ($delta)${storage:+ ([$storage](https://eicrecon.epic-eic.org/pr/${{ github.event.pull_request.number }}/capybara/$name/storage.html))}"
           done < <(find publishing_docs/pr/${{ github.event.pull_request.number }}/capybara/ -mindepth 1 -maxdepth 1 -type d | sort) >> capybara_${{ github.event.pull_request.number }}.md
+          # Call graphs from the callgraph plugin: link each job's overview, which links to its per-plugin graphs
+          while IFS= read -r svg; do
+            grep -q "EICrecon Overall Call Graph" "$svg" || continue
+            name=$(basename "$svg" .svg)
+            echo "- [$name](https://eicrecon.epic-eic.org/pr/${{ github.event.pull_request.number }}/dot/$name.svg)"
+          done < <(find publishing_docs/pr/${{ github.event.pull_request.number }}/dot/ -maxdepth 1 -name '*.svg' 2>/dev/null | sort) > callgraphs.md
+          if [ -s callgraphs.md ]; then
+            echo -e "\n### Call graphs for PR ${{ github.event.pull_request.number }}" >> capybara_${{ github.event.pull_request.number }}.md
+            cat callgraphs.md >> capybara_${{ github.event.pull_request.number }}.md
+          fi
           echo >> capybara_${{ github.event.pull_request.number }}.md
           echo "<small>Last updated $(TZ=America/New_York date -Iminutes) ${{github.event.pull_request.head.sha}}</small>" >> capybara_${{ github.event.pull_request.number }}.md
       - name: Create capybara step summary
@@ -1799,7 +1704,7 @@ jobs:
           cat capybara_${{ github.event.pull_request.number }}.md >> $GITHUB_STEP_SUMMARY
       - name: Upload capybara summary
         if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: capybara_${{ github.event.pull_request.number }}.md
           path: capybara_${{ github.event.pull_request.number }}.md
@@ -1807,6 +1712,15 @@ jobs:
   deploy-docs:
     needs:
       - collect-docs
+    # Explicit condition: the implicit success() also checks transitive needs,
+    # so a skipped doxygen job (non-main refs) would otherwise skip this job.
+    # Documentation only; skipped on schedule and in the merge queue
+    if: |
+      always() &&
+      !cancelled() &&
+      needs.collect-docs.result == 'success' &&
+      github.event_name != 'schedule' &&
+      github.event_name != 'merge_group'
     permissions:
       pages: write
       id-token: write
@@ -1818,23 +1732,23 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
       - name: Find capybara comment
         if: ${{ github.event_name == 'pull_request' }}
         id: find_comment
-        uses: peter-evans/find-comment@v4
+        uses: peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad  # v4.0.0
         with:
           issue-number: ${{ github.event.pull_request.number }}
           comment-author: 'github-actions[bot]'
           body-includes: Capybara summary
       - name: Fetch capybara summary
         if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: capybara_${{ github.event.pull_request.number }}.md
       - name: Create or update capybara comment
         if: ${{ github.event_name == 'pull_request' }}
-        uses: peter-evans/create-or-update-comment@v5
+        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9  # v5.0.0
         with:
           comment-id: ${{ steps.find_comment.outputs.comment-id }}
           issue-number: ${{ github.event.pull_request.number }}

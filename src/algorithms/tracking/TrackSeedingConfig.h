@@ -44,11 +44,7 @@ struct TrackSeedingConfig {
   };
 
   /// Seeding method to use (auto, seeding2, or orthogonal)
-#if Acts_VERSION_MAJOR < 45 || (Acts_VERSION_MAJOR == 45 && Acts_VERSION_MINOR < 3)
-  SeedingMethod seedingMethod = SeedingMethod::Orthogonal;
-#else
   SeedingMethod seedingMethod = SeedingMethod::Seeding2;
-#endif
 
   //////////////////////////////////////////////////////////////////////////
   /// GEOMETRY / ACCEPTANCE PARAMETERS
@@ -214,7 +210,7 @@ struct TrackSeedingConfig {
   float phiError    = 0.1414 * Acts::UnitConstants::rad;
   float thetaError  = 0.0447 * Acts::UnitConstants::rad;
   float qOverPError = 1. / (6.325 * Acts::UnitConstants::GeV);
-  float timeError   = 0.0183 * Acts::UnitConstants::ns;
+  float timeError   = 2 * Acts::UnitConstants::us;
 };
 
 inline std::istream& operator>>(std::istream& in,
