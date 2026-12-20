@@ -15,6 +15,7 @@ add_executable(
   calorimetry_CalorimeterTruthClustering.cc
   digi_EICROCDigitization.cc
   digi_PulseGeneration.cc
+  meta_SubDivide.cc
   digi_CALOROCDigitization.cc
   calorimetry_CalorimeterCALOROCReco.cc
   calorimetry_EnergyPositionClusterMerger.cc
@@ -24,6 +25,7 @@ add_executable(
   digi_MPGDTrackerDigi.cc
   digi_SiliconTrackerDigi.cc
   digi_DircGRdig.cc
+  digi_SiliconChargeSharing.cc
   interfaces_UniqueIDGenSvc.cc
   tracking_B0TrackSeeding.cc
   tracking_TrackSeeding.cc
