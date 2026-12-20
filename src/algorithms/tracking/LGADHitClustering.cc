@@ -56,7 +56,9 @@ void LGADHitClustering::_calcCluster(const Output& output,
   using dd4hep::mm;
 
   auto [clusters] = output;
-  auto cluster    = clusters->create();
+  // Build the cluster detached from the output collection; it is only added
+  // once its Acts surface has been resolved (see below).
+  edm4eic::MutableMeasurement2D cluster;
   // Right now the clustering algorithm is either:
   // 1. simple average over all hits in a sensors
   // 2. Cell position with max ADC value in a cluster
@@ -67,7 +69,7 @@ void LGADHitClustering::_calcCluster(const Output& output,
   double tot_charge = 0;
   // find cellID for the cell with maximum ADC value within a sensor
   dd4hep::rec::CellID cellID = 0;
-  auto max_charge            = std::numeric_limits<float>::min();
+  auto max_charge            = std::numeric_limits<float>::lowest();
   auto earliest_time         = std::numeric_limits<float>::max();
   float time_err{0};
   float max_charge_x{0};
@@ -109,6 +111,12 @@ void LGADHitClustering::_calcCluster(const Output& output,
     weights.push_back(Edep);
   }
 
+  if (m_cfg.useAve && tot_charge <= 0) {
+    warning("Skipping cluster with non-positive total charge ({}) at cellID {}", tot_charge,
+            cellID);
+    return;
+  }
+
   if (m_cfg.useAve) {
     weights /= tot_charge;
     ave_x /= tot_charge;
@@ -139,7 +147,8 @@ void LGADHitClustering::_calcCluster(const Output& output,
   const auto& surfaceMap = m_acts_context->surfaceMap();
   const auto is          = surfaceMap.find(volID);
   if (is == surfaceMap.end()) {
-    error("vol_id ({})  not found in m_surfaces.", volID);
+    error("vol_id ({}) not found in the Acts surface map; skipping cluster.", volID);
+    return;
   }
 
   const Acts::Surface* surface = is->second;
@@ -149,6 +158,7 @@ void LGADHitClustering::_calcCluster(const Output& output,
   cluster.setTime(earliest_time);
   cluster.setCovariance(
       {cov(0, 0), cov(1, 1), time_err * time_err, cov(0, 1)}); // Covariance on location and time
+  clusters->push_back(cluster);
 }
 
 void LGADHitClustering::process(const LGADHitClustering::Input& input,
