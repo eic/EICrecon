@@ -125,7 +125,6 @@ void InitPlugin(JApplication* app) {
           .thresholdValue  = 1.0,
           .sampFrac        = "1.0",
           .readout         = "B0ECalHits",
-          .sectorField     = "sector",
       },
       app));
 
