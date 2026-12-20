@@ -27,12 +27,28 @@ void InitPlugin(JApplication* app) {
 
   // ---------------------------------------------------------------------------------------
   // SiPM readout: every crystal is read by 3 x S14160-6015PS (15 um) + 1 x S14160-6010PS (10 um)
-  // Light reaching one 6x6 mm2 sensor: 13500 photons / GeV (PbWO4 light yield x collection).
+  // Light reaching one 6x6 mm2 sensor: B0ECal_photonsPerSensor below (PbWO4 light yield x light collection x area).
   // The 3 x 15PS are summed: equivalent to one sensor with 3x the light and 3x the pixels
   // (same occupancy), dark counts x3 and electronics noise x sqrt(3).
   // Photon statistics come from the SiPM simulation itself -> eRes = 0 (no double counting).
   // ---------------------------------------------------------------------------------------
-  constexpr double B0ECal_photonsPerSensor = 13500. / dd4hep::GeV;
+  // photons reaching ONE 6x6 mm2 sensor per GeV deposited in the crystal (placeholder, best current guess):
+  //   PbWO4 light yield 240 photons/MeV  x  light collection 0.31  x  geometric 36 mm2 / (20.5 mm)^2
+  //   = 6.373 photons/MeV = 6373 / GeV
+  // Light collection = photons reaching the SiPM chip / (produced x area share), Geant4 11.2 optical simulation
+  //   (~zhcitron/eic/light_collection/README.txt): 20.5x20.5x200 mm crystal, S14160 package with 0.3 mm silicone
+  //   window (n=1.57), 50 um grease, 50 um air gap to the wrap, ESR plate on the free part of the readout face.
+  //   Total internal reflection at the readout face (PbWO4 n~2.2) is what limits it (0.76 for bare silicon flush on
+  //   the crystal, the setup behind the earlier 0.6 / 0.643).
+  //   Cross-checks (photons leaving the face per MeV): pre-TDR B0 145.75/GeV/mm2 -> 61 (T=0.255); Horn et al.,
+  //   NIM A 956 (2020) 163375, 16 p.e./MeV at QE 0.27 -> 59 (T=0.25); EEMC in this repo 18 p.e./MeV at QE 0.25 -> 72
+  //   (T=0.30); here 74.
+  //   History: 13500 (student, 250 x 0.6 x 0.09), 12384 (0.6), 13272 (0.643).
+  constexpr double B0ECal_lightYield_perMeV = 240.;
+  constexpr double B0ECal_lightCollection   = 0.31;
+  constexpr double B0ECal_sensorAreaFrac    = 36. / (20.5 * 20.5);
+  constexpr double B0ECal_photonsPerSensor =
+      B0ECal_lightYield_perMeV * B0ECal_lightCollection * B0ECal_sensorAreaFrac * 1000. / dd4hep::GeV;
   constexpr double B0ECal_PDE15            = 0.30;
   constexpr double B0ECal_PDE10            = 0.16;
   constexpr unsigned long long B0ECal_Npix15 = 159565; // S14160-6015PS
@@ -129,7 +145,8 @@ void InitPlugin(JApplication* app) {
       app));
 
   // invert the SiPM response and combine 3x15PS (A) with 10PS (B) -> standard B0ECalRecHits
-  // default: switch at E* = 40.7 GeV (resolution crossover for 0.2% gain and N_pix calibration)
+  // default: switch at 85 GeV, a ROUND number just below the resolution crossover of A and B (sipm::energyVariance,
+  // 0.2% gain and N_pix calibration), which is 86 GeV for 6373 photons/GeV/sensor (41.5 GeV for 13272, 44.4 for 12384)
   app->Add(new JOmniFactoryGeneratorT<CalorimeterSiPMCombiner_factory>(
       "B0ECalRecHits", {"B0ECalRecHits15PS", "B0ECalRecHits10PS"}, {"B0ECalRecHits"},
       {
@@ -148,7 +165,7 @@ void InitPlugin(JApplication* app) {
           .gainUncertainty      = 0.002,
           .numPixelsUncertainty = 0.002,
           .mode                 = "switch", // 3x15PS below switchEnergy, 10PS above; or "weighted", "A", "B"
-          .switchEnergy         = 40.7 * dd4hep::GeV,
+          .switchEnergy         = 85.0 * dd4hep::GeV,
           .sampFrac             = 0.998,
       },
       app));
