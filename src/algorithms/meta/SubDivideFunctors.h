@@ -33,9 +33,11 @@ template <auto MemberFunctionPtr> struct ChainInvoker<MemberFunctionPtr> {
 };
 
 // Recursive case: chain multiple member functions
+// Returns by value: if an intermediate accessor returns by value, `nested` is a
+// local object and a reference returned by the next accessor would dangle.
 template <auto FirstMemberFunctionPtr, auto... RestMemberFunctionPtrs>
 struct ChainInvoker<FirstMemberFunctionPtr, RestMemberFunctionPtrs...> {
-  template <typename T> static decltype(auto) invoke(T&& instance) {
+  template <typename T> static auto invoke(T&& instance) {
     decltype(auto) nested = (std::forward<T>(instance).*FirstMemberFunctionPtr)();
     return ChainInvoker<RestMemberFunctionPtrs...>::invoke(std::forward<decltype(nested)>(nested));
   }
