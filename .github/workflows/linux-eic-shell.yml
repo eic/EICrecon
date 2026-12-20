@@ -388,7 +388,7 @@ jobs:
       uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8.1.3
       if: ${{ github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' }}
       with:
-        token: ${{ secrets.EIC_EICRECON_PULL_REQUESTS_READ_WRITE }}
+        token: ${{ secrets.EPIC_PULL_REQUESTS_READ_WRITE }}
         commit-message: "fix: iwyu [skip ci]"
         branch: pr${{ github.event.pull_request.number }}-iwyu
         base: ${{ github.event.pull_request.head.ref }}
