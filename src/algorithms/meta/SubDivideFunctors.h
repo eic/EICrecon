@@ -124,7 +124,7 @@ private:
 // ----------------------------------------------------------------------------
 template <auto... MemberFunctionPtrs> class ValueSplit {
 public:
-  ValueSplit(std::vector<std::vector<int>> ids) : m_ids(ids) {};
+  ValueSplit(std::vector<std::vector<int>> ids) : m_ids(std::move(ids)) {};
 
   template <typename T> std::vector<std::size_t> operator()(const T& instance) const {
     std::vector<std::size_t> ids;
