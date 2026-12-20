@@ -125,7 +125,8 @@ void PhotoMultiplierHitDigi::process(const PhotoMultiplierHitDigi::Input& input,
                       0, // not used
                       generator, gaussian, true);
     };
-    m_VisitRngCellIDs(cellID_action, p);
+    // draw the noise pixels from the per-event generator (reproducible, thread safe)
+    m_VisitRngCellIDs(cellID_action, p, [&uniform, &generator]() { return uniform(generator); });
   }
 
   // build output `RawTrackerHit` and `MCRecoTrackerHitAssociation` collections
