@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Wouter Deconinck
 
+#if Acts_VERSION_MAJOR >= 46
 #include <Acts/EventData/BoundTrackParameters.hpp>
+#else
+#include <Acts/EventData/TrackParameters.hpp>
+#endif
 #include <Acts/EventData/MultiComponentTrackParameters.hpp>
 #include <Acts/EventData/SourceLink.hpp>
 #include <Acts/EventData/TrackStatePropMask.hpp>
@@ -26,6 +30,7 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -127,16 +132,30 @@ namespace {
       const auto& mixture =
           gsfTrack.template component<Acts::GsfConstants::FinalMultiComponentState>(
               Acts::GsfConstants::kFinalMultiComponentStateColumn);
-      if (!gsfTrack.hasReferenceSurface() || !mixture.has_value() || mixture->empty() ||
-          !mixture->hasCovariance()) {
+      if (!gsfTrack.hasReferenceSurface() || !mixture.has_value()) {
         return Acts::GsfError::NoMeasurementStatesCreatedFinal;
       }
-      const auto& weights = mixture->weights();
-      const auto imax     = static_cast<std::size_t>(
+#if Acts_VERSION_MAJOR >= 46
+      std::vector<double> weights = mixture->weights();
+#else
+      std::vector<double> weights;
+      weights.reserve(mixture->components().size());
+      for (const auto& component : mixture->components()) {
+        weights.push_back(std::get<double>(component));
+      }
+#endif
+      if (weights.empty()) {
+        return Acts::GsfError::NoMeasurementStatesCreatedFinal;
+      }
+      const auto imax = static_cast<std::size_t>(
           std::distance(weights.begin(), std::max_element(weights.begin(), weights.end())));
+      const auto component = (*mixture)[imax].second;
+      if (!component.covariance().has_value()) {
+        return Acts::GsfError::NoMeasurementStatesCreatedFinal;
+      }
       track.setReferenceSurface(gsfTrack.referenceSurface().getSharedPtr());
-      track.parameters() = mixture->parameters().at(imax);
-      track.covariance() = mixture->covariances().at(imax);
+      track.parameters() = component.parameters();
+      track.covariance() = *component.covariance();
       return track;
     }
   };
@@ -159,8 +178,9 @@ TrackRefit::makeGsfFitterFunction(std::shared_ptr<const Acts::TrackingGeometry> 
                         logger.cloneWithSuffix("Propagator"));
 
   // Clamp x/X0 to the range of the parameterization rather than fail outside of it
-  auto betheHeitler = std::make_shared<const Acts::PolynomialBetheHeitlerApprox>(
-      Acts::makeDefaultBetheHeitlerApprox(/* clampToRange = */ true));
+  // (the type of the default approximation depends on the Acts version)
+  auto defaultApprox = Acts::makeDefaultBetheHeitlerApprox(/* clampToRange = */ true);
+  auto betheHeitler  = std::make_shared<const decltype(defaultApprox)>(std::move(defaultApprox));
 
   Fitter fitter(std::move(propagator), std::move(betheHeitler), logger.cloneWithSuffix("GSF"));
 

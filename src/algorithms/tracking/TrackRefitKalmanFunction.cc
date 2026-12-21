@@ -2,7 +2,11 @@
 // Copyright (C) 2026 Wouter Deconinck
 
 #include <Acts/EventData/SourceLink.hpp>
+#if Acts_VERSION_MAJOR >= 46
 #include <Acts/EventData/BoundTrackParameters.hpp>
+#else
+#include <Acts/EventData/TrackParameters.hpp>
+#endif
 #include <Acts/EventData/VectorMultiTrajectory.hpp>
 #include <Acts/Geometry/TrackingGeometry.hpp>
 #include <Acts/MagneticField/MagneticFieldProvider.hpp>
