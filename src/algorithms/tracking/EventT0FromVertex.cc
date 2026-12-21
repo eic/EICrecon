@@ -9,9 +9,10 @@
 #include <podio/RelationRange.h>
 #include <cmath>
 #include <cstddef>
-#include <gsl/pointers>
 #include <limits>
 #include <optional>
+#include <tuple>
+#include <vector>
 
 #include "algorithms/tracking/EventT0FromVertexConfig.h"
 
