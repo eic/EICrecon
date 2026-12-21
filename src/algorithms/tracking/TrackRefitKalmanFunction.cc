@@ -65,8 +65,10 @@ namespace {
           &surfaceAccessor);
 
       // No reference surface: the KalmanFitter extrapolates to it with the particle hypothesis
-      // of the output track, which it does not set (Acts 47). The caller sets the hypothesis
-      // and extrapolates, as in CKFTracking.
+      // of the output track, which it sets only from Acts v49, and with propagator Options<>
+      // without a MaterialInteractor (still so in Acts v49.1), so without multiple scattering or
+      // energy loss between the innermost measurement and the reference surface (e.g. the beam
+      // pipe). The caller sets the hypothesis and extrapolates with material, as in CKFTracking.
       const Acts::KalmanFitterOptions<Acts::VectorMultiTrajectory> kfOptions(
           options.geoContext, options.magFieldContext, options.calibrationContext, extensions,
           options.propagatorPlainOptions, nullptr, /* multipleScattering = */ true,
