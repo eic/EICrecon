@@ -9,6 +9,7 @@
 #include <Acts/Definitions/TrackParametrization.hpp>
 #include <Acts/Definitions/Units.hpp>
 #include <Acts/Utilities/MathHelpers.hpp>
+#include <algorithms/logger.h>
 #include <edm4hep/Vector3f.h>
 #if Acts_VERSION_MAJOR >= 46
 #else
