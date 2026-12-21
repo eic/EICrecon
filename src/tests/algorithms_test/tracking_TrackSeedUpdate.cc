@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 ePIC Collaboration
 
+#include <Evaluator/DD4hepUnits.h>
 #include <algorithms/logger.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -39,8 +40,9 @@ using eicrecon::TrackSeedUpdateConfig;
 
 namespace {
 
-constexpr double c_light = 299.792458 * edm4eic::unit::mm / edm4eic::unit::ns;
-constexpr double m_pion  = 0.1395701 * edm4eic::unit::GeV;
+constexpr double c_light =
+    dd4hep::c_light / (dd4hep::mm / dd4hep::ns) * (edm4eic::unit::mm / edm4eic::unit::ns);
+constexpr double m_pion = 0.1395701 * edm4eic::unit::GeV;
 
 /// Pass-1 event: tracks with trajectories, perigee parameters and seeds
 struct PassOneEvent {
@@ -371,15 +373,40 @@ TEST_CASE("TrackSeedUpdate handles empty and incomplete input", "[TrackSeedUpdat
     CHECK(out.params.empty());
   }
 
-  SECTION("tracks without trajectory or parameters are skipped") {
+  SECTION("tracks without trajectory or perigee parameters are skipped") {
     PassOneEvent ev;
     ev.tracks.create();                                         // no trajectory
     ev.tracks.create().setTrajectory(ev.trajectories.create()); // no parameters
+    {
+      // only parameters that are not the track head (type 0)
+      auto traj = ev.trajectories.create();
+      auto pars = ev.trackParams.create();
+      pars.setType(1);
+      traj.addToTrackParameters(pars);
+      ev.tracks.create().setTrajectory(traj);
+    }
     ev.addTrack(0.F, 1.F, 1.F, 0.F, 0.F);
     Outputs out;
     algo.process({&ev.tracks, nullptr, nullptr, nullptr}, {&out.seeds, &out.params});
-    CHECK(out.seeds.size() == 1);
+    REQUIRE(out.seeds.size() == 1);
     CHECK(out.params.size() == 1);
+    CHECK(out.params[0].getPhi() == 0.F);
+  }
+
+  SECTION("the track head is used when other parameters come first") {
+    PassOneEvent ev;
+    auto trk  = ev.addTrack(0.5F, 1.F, 1.F, 0.F, 0.F);
+    auto traj = ev.trajectories.create();
+    auto pars = ev.trackParams.create();
+    pars.setType(1);
+    pars.setPhi(2.F);
+    traj.addToTrackParameters(pars);
+    traj.addToTrackParameters(ev.trackParams[0]);
+    trk.setTrajectory(traj);
+    Outputs out;
+    algo.process({&ev.tracks, nullptr, nullptr, nullptr}, {&out.seeds, &out.params});
+    REQUIRE(out.params.size() == 1);
+    CHECK(out.params[0].getPhi() == 0.5F);
   }
 
   SECTION("trajectory without seed gives a seed without hits") {

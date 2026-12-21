@@ -3,6 +3,7 @@
 
 #include "algorithms/tracking/TrackSeedUpdate.h"
 
+#include <Evaluator/DD4hepUnits.h>
 #include <edm4eic/Cov4f.h>
 #include <edm4eic/Cov6f.h>
 #include <edm4eic/Trajectory.h>
@@ -30,7 +31,9 @@ namespace eicrecon {
 
 namespace {
 
-  constexpr double c_light = 299.792458 * edm4eic::unit::mm / edm4eic::unit::ns;
+  // Speed of light from DD4hep, converted to EDM units (mm/ns)
+  constexpr double c_light =
+      dd4hep::c_light / (dd4hep::mm / dd4hep::ns) * (edm4eic::unit::mm / edm4eic::unit::ns);
 
   /// chi2/ndf used for ranking; vertices without a valid ndf rank last
   double reducedChi2(const edm4eic::Vertex& vtx) {
@@ -126,18 +129,18 @@ void TrackSeedUpdate::process(const Input& input, const Output& output) const {
       continue;
     }
 
-    // Perigee parameters: the track head (type 0), else the first ones
+    // Perigee parameters: only the track head (type 0) is bound to the
+    // perigee surface at the origin; other states would be misplaced
     std::optional<edm4eic::TrackParameters> perigee;
     for (const auto& pars : trajectory.getTrackParameters()) {
-      if (!perigee.has_value() || pars.getType() == 0) {
-        perigee = pars;
-      }
       if (pars.getType() == 0) {
+        perigee = pars;
         break;
       }
     }
     if (!perigee.has_value()) {
-      debug("Track {} has no track parameters, no seed", track.getObjectID().index);
+      debug("Track {} has no perigee (type 0) track parameters, no seed",
+            track.getObjectID().index);
       continue;
     }
 

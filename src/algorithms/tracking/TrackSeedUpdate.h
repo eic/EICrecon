@@ -29,7 +29,7 @@ using TrackSeedUpdateAlgorithm = algorithms::Algorithm<
 
 /// Turns the tracks of one tracking pass into seeds for the next pass.
 ///
-/// One seed per input track that has perigee parameters. The seed starts from
+/// One seed per input track that has perigee parameters (type 0). The seed starts from
 /// the track's fitted perigee parameters, with an inflated covariance. When an
 /// event t0 is given, it replaces the seed time and its variance. The PDG
 /// hypothesis comes from the PID inputs, in this order: truth link (only with
