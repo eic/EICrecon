@@ -10,8 +10,8 @@
 #include <edm4eic/unit_system.h>
 #include <edm4hep/Vector4f.h>
 #include <podio/RelationRange.h>
-#include <cmath>
 #include <cstddef>
+#include <optional>
 
 #include "algorithms/tracking/EventT0FromVertex.h"
 #include "algorithms/tracking/EventT0FromVertexConfig.h"
