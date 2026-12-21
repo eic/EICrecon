@@ -19,10 +19,14 @@
 #include <edm4hep/Vector2f.h>
 #include <edm4hep/Vector3f.h>
 #include <edm4hep/Vector4f.h>
+#include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
+#include <podio/detail/Link.h>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <deque>
+#include <memory>
 #include <numbers>
 #include <optional>
 

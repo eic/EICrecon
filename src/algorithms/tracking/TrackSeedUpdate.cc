@@ -5,23 +5,26 @@
 
 #include <edm4eic/Cov4f.h>
 #include <edm4eic/Cov6f.h>
-#include <edm4eic/TrackParameters.h>
-#include <edm4eic/TrackerHit.h>
 #include <edm4eic/Trajectory.h>
-#include <edm4eic/Vertex.h>
 #include <edm4eic/unit_system.h>
 #include <edm4hep/MCParticle.h>
-#include <edm4hep/Vector2f.h>
 #include <edm4hep/Vector3f.h>
 #include <edm4hep/Vector4f.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
+#include <podio/detail/LinkCollectionImpl.h>
+#include <podio/detail/LinkCollectionIterator.h>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
+#include <vector>
+
+#include "TrackSeedUpdateConfig.h"
 
 namespace eicrecon {
 
