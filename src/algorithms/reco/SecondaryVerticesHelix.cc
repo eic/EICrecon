@@ -123,7 +123,11 @@ void SecondaryVerticesHelix::process(const SecondaryVerticesHelix::Input& input,
         continue;
 
       double beta = edm4hep::utils::magnitude(pairMom) / pairE;
-      double time = edm4hep::utils::magnitude(pairPos - pVtxPos) / (beta * dd4hep::c_light);
+      // Helix lengths are in cm; dd4hep::c_light is in dd4hep units (time in s).
+      // Vertex::position.t is in edm4eic::unit::ns and absolute, so add the primary-vertex time.
+      const double flightTime =
+          edm4hep::utils::magnitude(pairPos - pVtxPos) * dd4hep::cm / (beta * dd4hep::c_light);
+      const double time    = pVtxPos4f.t + flightTime / dd4hep::ns * edm4eic::unit::ns;
       edm4hep::Vector3f dL = pairPos - pVtxPos; // in cm
       edm4hep::Vector3f decayL(dL.x * edm4eic::unit::cm, dL.y * edm4eic::unit::cm,
                                dL.z * edm4eic::unit::cm);
