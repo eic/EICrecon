@@ -243,15 +243,11 @@ void TrackRefit::process(const Input& input, const Output& output) const {
                                              std::make_shared<Acts::VectorMultiTrajectory>());
   fit_container.ensureDynamicColumns(input_container);
 
-  const auto finish = [&]() {
+  const std::size_t n_tracks = input_container.size();
+  if (n_tracks == 0) {
     *output_track_states =
         new Acts::ConstVectorMultiTrajectory(std::move(output_container.trackStateContainer()));
     *output_tracks = new Acts::ConstVectorTrackContainer(std::move(output_container.container()));
-  };
-
-  const std::size_t n_tracks = input_container.size();
-  if (n_tracks == 0) {
-    finish();
     return;
   }
 
@@ -420,7 +416,9 @@ void TrackRefit::process(const Input& input, const Output& output) const {
   debug("Refitted {} of {} tracks, kept {} unchanged, dropped {}", n_refit, n_tracks, n_kept,
         n_drop);
 
-  finish();
+  *output_track_states =
+      new Acts::ConstVectorMultiTrajectory(std::move(output_container.trackStateContainer()));
+  *output_tracks = new Acts::ConstVectorTrackContainer(std::move(output_container.container()));
 }
 
 } // namespace eicrecon
