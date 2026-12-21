@@ -128,7 +128,7 @@ void TrackRefit::init() {
     throw std::runtime_error(std::format(
         "TrackRefit GSF maximum number of components {} must be >= 1", m_cfg.gsfMaxComponents));
   }
-  if (!(m_cfg.gsfWeightCutoff >= 0. && m_cfg.gsfWeightCutoff < 1.)) {
+  if (m_cfg.gsfWeightCutoff < 0. || m_cfg.gsfWeightCutoff >= 1.) {
     throw std::runtime_error(
         std::format("TrackRefit GSF weight cutoff {} must be in [0, 1)", m_cfg.gsfWeightCutoff));
   }
