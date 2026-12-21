@@ -16,8 +16,11 @@
 #include <edm4hep/ParticleIDCollection.h>
 #include <edm4hep/Vector3f.h>
 #include <edm4hep/utils/vector_utils.h>
+#include <podio/RelationRange.h>
 #include <spdlog/common.h>
 #include <cmath>
+#include <deque>
+#include <iterator>
 #include <memory>
 #include <utility>
 #include <vector>
