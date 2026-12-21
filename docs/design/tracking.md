@@ -402,9 +402,37 @@ resolution z alone can give; the vertex z resolution (about 50 um, i.e. 0.2 ps) 
 On an independent sample the t0 residual has a core width of 21 +- 1 ps (RMS 23 ps) and the
 pull a width of 0.9 to 1.0, against a 120 ps spread of the event time without any t0. The
 correlation depends on the bunch lengths: with equal electron and proton bunch lengths z carries
-no time information, and other beam configurations need their own parameters.
-`src/scripts/event_t0_from_vertex.py` fits them (`fit`) and checks the result (`validate`) from
-eicrecon output with `MCParticles` and `CentralTrackVertices`.
+no time information. For bunch lengths sigma_e and sigma_p, the slope is about
+-(sigma_p^2 - sigma_e^2) / ((sigma_p^2 + sigma_e^2) c) and the spread at fixed z about
+sigma_e sigma_p / (c sqrt(sigma_e^2 + sigma_p^2)), which is close to sigma_e / c.
+
+Measured at generator level (50k events per setting, pythia8 DIS NC, minQ2=10,
+`beamEffects_xAngle=-0.025_hiDiv`):
+
+| Beam | sigma_e, sigma_p [mm] | `timeVsZSlope` [ps/mm] | spread at fixed z [ps] | event time RMS [ps] |
+|------|-----------------------|------------------------|------------------------|---------------------|
+| 5x41   | 7.1, 74.9 | -3.277 | 23.3 | 125 |
+| 5x100  | 7.0, 69.7 | -3.268 | 23.2 | 117 |
+| 10x100 | 7.1, 69.9 | -3.267 | 23.3 | 117 |
+| 10x275 | 7.1, 59.9 | -3.244 | 23.1 | 101 |
+| 18x275 | 9.0, 60.0 | -3.188 | 29.6 | 101 |
+
+The defaults suit all of these settings for t0 itself: the largest slope difference
+(18x275) adds about 2.5 ps in quadrature. At 18x275 the longer electron bunch gives a 30 ps
+spread, so set `intrinsicTimeResolution=0.030` there, or the quoted uncertainty is about 25% too
+small (pull width about 1.3):
+
+```
+-Ptracking:CentralTrackVerticesEventT0:intrinsicTimeResolution=0.030
+```
+
+Other settings (high-acceptance optics, nuclear beams) need their own parameters.
+`src/scripts/event_t0_from_vertex.py` measures them at generator level from HepMC3 tree files
+(`beam`), fits them from eicrecon output with `MCParticles` and `CentralTrackVertices` (`fit`),
+and checks the result (`validate`).
+
+In all of these settings the vertex x also carries time information (crab crossing): a linear x
+term would lower the spread at fixed z to 14-20 ps. `EventT0FromVertex` uses z only.
 
 ## Acts information
 - [Instructions for creating Acts Material Map](https://github.com/eic/epic/tree/main/scripts/material_map#material-map-for-acts)

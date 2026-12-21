@@ -9,11 +9,14 @@ those of the generated final-state particles (generatorStatus == 1), which in
 beam-effects samples all share the collision vertex; the beam particles
 (generatorStatus == 4) sit at t = 0, z = 0 and are not used.
 
+  beam:     generator-level z-t correlation from HepMC3 tree files (no
+            simulation needed): slope, spread at fixed z, bunch lengths
   fit:      fit t_true = offset + slope * z_reco (and z_true, for comparison)
             and print the EventT0FromVertex parameters
   validate: compare CentralTrackVerticesEventT0 with the true event time
 
 Usage:
+  event_t0_from_vertex.py beam     -n 50000 pythia8NCDIS_*_beamEffects_*.hepmc3.tree.root
   event_t0_from_vertex.py fit      -o plots/ rec_*.edm4eic.root
   event_t0_from_vertex.py validate -o plots/ rec_*.edm4eic.root
 """
@@ -405,13 +408,48 @@ def cmd_validate(args):
     print(f"plots in {outdir}")
 
 
+def cmd_beam(args):
+    """Generator-level z-t correlation of the collision vertex, one line per file."""
+    print(
+        "file | events | t RMS [ps] | z RMS [mm] | rho | slope [ps/mm] (x c) | offset [ps] "
+        "| spread at fixed z [ps] | with x term [ps] | sigma_e, sigma_p [mm]"
+    )
+    for f in args.files:
+        with uproot.open(f) as rf:
+            a = rf["hepmc3_tree"].arrays(
+                ["vertices.position.m_v1", "vertices.position.m_v3", "vertices.position.m_v4"],
+                entry_stop=args.events,
+            )
+        # the first vertex is the collision vertex; HepMC3 positions are in mm, time as c*t
+        x = ak.to_numpy(ak.firsts(a["vertices.position.m_v1"]))
+        z = ak.to_numpy(ak.firsts(a["vertices.position.m_v3"]))
+        t = ak.to_numpy(ak.firsts(a["vertices.position.m_v4"])) / C_MM_PER_NS
+        c = np.cov(z, t)
+        slope = c[0, 1] / c[0, 0]
+        offset = t.mean() - slope * z.mean()
+        res = t - (offset + slope * z)
+        A = np.vstack([np.ones_like(z), z, x]).T
+        p, *_ = np.linalg.lstsq(A, t, rcond=None)
+        res_x = t - A @ p
+        # z = (s_e + s_p)/2, t = -(s_p - s_e)/(2c) for bunch offsets s_e, s_p
+        se2 = 2 * (c[0, 0] + c[0, 1] * C_MM_PER_NS)
+        sp2 = 2 * (c[0, 0] - c[0, 1] * C_MM_PER_NS)
+        print(
+            f"{pathlib.Path(f).name} | {len(t)} | {t.std() * PS_PER_NS:.1f} | {z.std():.2f} | "
+            f"{np.corrcoef(z, t)[0, 1]:.4f} | {slope * PS_PER_NS:.3f} ({slope * C_MM_PER_NS:+.3f}) | "
+            f"{offset * PS_PER_NS:.2f} | {res.std() * PS_PER_NS:.1f} | {res_x.std() * PS_PER_NS:.1f} | "
+            f"{math.sqrt(max(se2, 0)):.1f}, {math.sqrt(max(sp2, 0)):.1f}"
+        )
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("mode", choices=["fit", "validate"])
-    p.add_argument("files", nargs="+", help="eicrecon output files")
+    p.add_argument("mode", choices=["beam", "fit", "validate"])
+    p.add_argument("files", nargs="+", help="eicrecon output files (beam: HepMC3 tree files)")
     p.add_argument("-o", "--output", default="event_t0_plots", help="output directory for plots")
+    p.add_argument("-n", "--events", type=int, default=50000, help="beam: events per file")
     args = p.parse_args()
-    {"fit": cmd_fit, "validate": cmd_validate}[args.mode](args)
+    {"beam": cmd_beam, "fit": cmd_fit, "validate": cmd_validate}[args.mode](args)
 
 
 if __name__ == "__main__":
