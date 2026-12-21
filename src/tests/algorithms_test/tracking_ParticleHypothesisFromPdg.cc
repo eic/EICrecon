@@ -6,9 +6,11 @@
 #include <Acts/Definitions/Units.hpp>
 #include <Acts/EventData/ParticleHypothesis.hpp>
 #include <catch2/catch_approx.hpp>
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <limits>
+#include <optional>
 
 #include "algorithms/tracking/ParticleHypothesisFromPdg.h"
 
