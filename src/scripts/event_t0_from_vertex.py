@@ -29,6 +29,7 @@ import pathlib
 import awkward as ak
 import numpy as np
 import uproot
+from scipy.stats import truncnorm
 
 PS_PER_NS = 1000.0
 C_MM_PER_NS = 299.792458
@@ -68,7 +69,6 @@ def read(files, with_t0):
         "CentralTrackVertices.ndf",
         "CentralTrackVertices.associatedParticles_begin",
         "CentralTrackVertices.associatedParticles_end",
-        "EventHeader.eventNumber",
     ]
     if with_t0:
         branches += [
@@ -132,7 +132,11 @@ def primary_vertex(a):
 
 
 def robust_line_fit(x, y, nsigma=3.0, iterations=10):
-    """Least-squares line with iterative n-sigma clipping of the residuals."""
+    """Least-squares line with iterative n-sigma clipping of the residuals.
+
+    sigma is the standard deviation of the kept residuals, used for clipping;
+    width corrects it for the truncation, assuming Gaussian residuals.
+    """
     mask = np.isfinite(x) & np.isfinite(y)
     for _ in range(iterations):
         slope, offset = np.polyfit(x[mask], y[mask], 1)
@@ -142,16 +146,18 @@ def robust_line_fit(x, y, nsigma=3.0, iterations=10):
         if new.sum() == mask.sum():
             break
         mask = new
+    width = sigma / truncnorm(-nsigma, nsigma).std()
     # parameter uncertainties from the clipped sample
     n = mask.sum()
     xm = x[mask]
     sxx = np.sum((xm - xm.mean()) ** 2)
-    eslope = sigma / math.sqrt(sxx)
-    eoffset = sigma * math.sqrt(1.0 / n + xm.mean() ** 2 / sxx)
+    eslope = width / math.sqrt(sxx)
+    eoffset = width * math.sqrt(1.0 / n + xm.mean() ** 2 / sxx)
     return dict(
         offset=offset,
         slope=slope,
         sigma=sigma,
+        width=width,
         offset_err=eoffset,
         slope_err=eslope,
         n=int(n),
@@ -168,8 +174,6 @@ def gauss_core(v, nsigma=2.0, iterations=10):
         m = np.abs(v - mu) < nsigma * sd
         mu, sd_trunc = v[m].mean(), v[m].std()
         # correct the width of a truncated Gaussian
-        from scipy.stats import truncnorm
-
         sd_new = sd_trunc / truncnorm(-nsigma, nsigma).std()
         if abs(sd_new - sd) < 1e-9 * max(sd, 1e-30):
             sd = sd_new
@@ -225,7 +229,7 @@ def scatter_fit(plt, ax, x, y, fit, xlabel, ylabel, title):
             "r-",
             lw=1.2,
             label=f"t = {fit['offset'] * PS_PER_NS:.1f} ps + ({fit['slope'] * PS_PER_NS:.4f} ps/mm) z\n"
-            f"residual width {fit['sigma'] * PS_PER_NS:.1f} ps",
+            f"residual width {fit['width'] * PS_PER_NS:.1f} ps",
         )
         ax.legend(loc="upper right", fontsize=8)
     ax.set_xlabel(xlabel)
@@ -275,7 +279,7 @@ def cmd_fit(args):
         print(
             f"{name}: offset {f['offset'] * PS_PER_NS:.2f} +- {f['offset_err'] * PS_PER_NS:.2f} ps, "
             f"slope {f['slope'] * PS_PER_NS:.5f} +- {f['slope_err'] * PS_PER_NS:.5f} ps/mm "
-            f"(= {f['slope'] * C_MM_PER_NS:.4f}/c), residual width {f['sigma'] * PS_PER_NS:.2f} ps, "
+            f"(= {f['slope'] * C_MM_PER_NS:.4f}/c), residual width {f['width'] * PS_PER_NS:.2f} ps, "
             f"kept {f['n']}/{f['n_total']}"
         )
         out[name] = {k: float(v) for k, v in f.items() if k != "mask"}
@@ -284,12 +288,21 @@ def cmd_fit(args):
         f"RMS {dzres['rms'] * 1e3:.1f} um"
     )
     out["z_reco - z_true"] = dzres
+    r_true = t_true[m_all] - (fit_true["offset"] + fit_true["slope"] * z_true[m_all])
+    r_reco = t_true[m] - (fit_reco["offset"] + fit_reco["slope"] * z_reco[m])
+    g_true = gauss_core(r_true)
+    g_reco = gauss_core(r_reco)
+    out["residual core, true z"] = g_true
+    out["residual core, reco z"] = g_reco
     print()
     print("EventT0FromVertex parameters (zReference = 0):")
     print(f"  timeOffset              = {fit_reco['offset']:.6f} ns")
     print(f"  timeVsZSlope            = {fit_reco['slope']:.6e} ns/mm")
-    print(f"  intrinsicTimeResolution = {fit_true['sigma']:.6f} ns   (from the true-z fit)")
-    print(f"  (true-t residual with reconstructed z, incl. z resolution: {fit_reco['sigma']:.6f} ns)")
+    print(
+        f"  intrinsicTimeResolution = {g_true['sigma']:.6f} +- {g_true['sigma_err']:.6f} ns"
+        "   (Gaussian core of the true-z residuals)"
+    )
+    print(f"  (same with reconstructed z, incl. z resolution: {g_reco['sigma']:.6f} ns)")
 
     outdir = pathlib.Path(args.output)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -298,10 +311,6 @@ def cmd_fit(args):
     fig, axs = plt.subplots(2, 2, figsize=(11, 9))
     scatter_fit(plt, axs[0, 0], z_true[m_all], t_true[m_all] * 1.0, fit_true, "true vertex z [mm]", "true event time [ns]", "true t vs true z (beam z-t correlation)")
     scatter_fit(plt, axs[0, 1], z_reco[m], t_true[m], fit_reco, "reconstructed vertex z [mm]", "true event time [ns]", "true t vs reconstructed z (CentralTrackVertices)")
-    r_true = t_true[m_all] - (fit_true["offset"] + fit_true["slope"] * z_true[m_all])
-    r_reco = t_true[m] - (fit_reco["offset"] + fit_reco["slope"] * z_reco[m])
-    g_true = gauss_core(r_true)
-    g_reco = gauss_core(r_reco)
     hist_gauss(plt, axs[1, 0], r_true, g_true, "t_true - fit(z_true) [ps]", "residual, true z", PS_PER_NS, "ps")
     hist_gauss(plt, axs[1, 1], r_reco, g_reco, "t_true - fit(z_reco) [ps]", "residual, reconstructed z", PS_PER_NS, "ps")
     fig.tight_layout()
