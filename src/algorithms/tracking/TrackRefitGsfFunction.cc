@@ -148,7 +148,7 @@ namespace {
         return Acts::GsfError::NoMeasurementStatesCreatedFinal;
       }
       const auto imax = static_cast<std::size_t>(
-          std::distance(weights.begin(), std::max_element(weights.begin(), weights.end())));
+          std::distance(weights.begin(), std::ranges::max_element(weights,)));
       const auto component = (*mixture)[imax].second;
       if (!component.covariance().has_value()) {
         return Acts::GsfError::NoMeasurementStatesCreatedFinal;

@@ -187,7 +187,7 @@ TrackRefit::pidPdgPerTrack(std::size_t nTracks, const edm4eic::TrackCollection* 
   // Index of a track in the input track collection, if it is one of them
   const auto track_index = [&](const podio::ObjectID& id) -> std::optional<std::size_t> {
     if (id.collectionID != tracks->getID() || id.index < 0 ||
-        static_cast<std::size_t>(id.index) >= nTracks) {
+        std::cmp_greater_equal(id.index, nTracks)) {
       return std::nullopt;
     }
     return static_cast<std::size_t>(id.index);
