@@ -12,7 +12,11 @@
 #include <Acts/EventData/ProxyAccessor.hpp>
 #include <Acts/EventData/SourceLink.hpp>
 #include <Acts/EventData/TrackContainer.hpp>
+#if Acts_VERSION_MAJOR >= 46
 #include <Acts/EventData/BoundTrackParameters.hpp>
+#else
+#include <Acts/EventData/TrackParameters.hpp>
+#endif
 #include <Acts/EventData/TrackProxy.hpp>
 #include <Acts/EventData/VectorMultiTrajectory.hpp>
 #include <Acts/EventData/VectorTrackContainer.hpp>
@@ -118,6 +122,15 @@ void TrackRefit::init() {
   if (!(m_cfg.covarianceInflation >= 1.)) {
     throw std::runtime_error(
         std::format("TrackRefit covariance inflation {} must be >= 1", m_cfg.covarianceInflation));
+  }
+
+  if (m_cfg.gsfMaxComponents < 1) {
+    throw std::runtime_error(std::format(
+        "TrackRefit GSF maximum number of components {} must be >= 1", m_cfg.gsfMaxComponents));
+  }
+  if (!(m_cfg.gsfWeightCutoff >= 0. && m_cfg.gsfWeightCutoff < 1.)) {
+    throw std::runtime_error(
+        std::format("TrackRefit GSF weight cutoff {} must be in [0, 1)", m_cfg.gsfWeightCutoff));
   }
 
   if (m_cfg.electronFitter == "gsf") {
@@ -358,7 +371,7 @@ void TrackRefit::process(const Input& input, const Output& output) const {
           return std::nullopt;
         }
         auto track = result.value();
-        // The fitters do not set the hypothesis on the output track
+        // The fitters set the hypothesis on the output track only from Acts v49 (harmless after)
         track.setParticleHypothesis(*hypothesis);
 
         if (!track.hasReferenceSurface()) {
