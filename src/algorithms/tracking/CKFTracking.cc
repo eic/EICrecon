@@ -437,8 +437,10 @@ void CKFTracking::process(const Input& input, const Output& output) const {
           n_unsupported_pdg, init_trk_seeds->size(), first_unsupported_pdg,
           static_cast<int>(m_particleHypothesis->absolutePdg()));
   }
-  trace("{} of {} seeds use their own particle hypothesis", n_seed_hypotheses,
-        init_trk_seeds->size());
+  if (level() <= algorithms::LogLevel::kTrace) {
+    trace("{} of {} seeds use their own particle hypothesis", n_seed_hypotheses,
+          init_trk_seeds->size());
+  }
 
   //// Construct a perigee surface as the target surface
   auto pSurface = Acts::Surface::makeShared<Acts::PerigeeSurface>(Acts::Vector3{0., 0., 0.});
