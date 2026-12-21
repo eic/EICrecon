@@ -84,6 +84,7 @@
 // IWYU pragma: no_include <Acts/Utilities/detail/ContainerIterator.hpp>
 
 #include "ActsGeometryProvider.h"
+#include "ParticleHypothesisFromPdg.h"
 #include "extensions/edm4eic/EDM4eicToActs.h"
 #include "extensions/spdlog/SpdlogFormatters.h" // IWYU pragma: keep
 #include "extensions/spdlog/SpdlogToActs.h"
@@ -328,6 +329,8 @@ void CKFTracking::init() {
   debug("CKF particle hypothesis: PDG {}, mass {} GeV, |charge| {}", static_cast<int>(abs_pdg),
         m_particleHypothesis->mass() / Acts::UnitConstants::GeV,
         m_particleHypothesis->absoluteCharge());
+  debug("CKF uses the seed particle hypothesis when available: {}",
+        m_cfg.useSeedParticleHypothesis);
 
   m_trackFinderFunc = CKFTracking::makeCKFTrackingFunction(
       m_geoSvc->trackingGeometry(), m_geoSvc->getFieldProvider(), acts_logger());
@@ -376,9 +379,26 @@ void CKFTracking::process(const Input& input, const Output& output) const {
   }
 
   ActsExamples::TrackParametersContainer acts_init_trk_params;
+  std::size_t n_seed_hypotheses = 0;
+  std::size_t n_unsupported_pdg = 0;
+  int first_unsupported_pdg     = 0;
   for (const auto& track_seed : *init_trk_seeds) {
 
     const auto& track_parameter = track_seed.getParams();
+
+    // Particle hypothesis: the seed's own if it carries a supported PDG code, else the default.
+    // PDG 0 means the seed carries no hypothesis.
+    Acts::ParticleHypothesis particle_hypothesis = *m_particleHypothesis;
+    if (m_cfg.useSeedParticleHypothesis) {
+      if (const int seed_pdg = track_parameter.getPdg(); seed_pdg != 0) {
+        if (const auto seed_hypothesis = particleHypothesisFromPdg(seed_pdg)) {
+          particle_hypothesis = *seed_hypothesis;
+          ++n_seed_hypotheses;
+        } else if (n_unsupported_pdg++ == 0) {
+          first_unsupported_pdg = seed_pdg;
+        }
+      }
+    }
 
     Acts::BoundVector params;
     params(Acts::eBoundLoc0) =
@@ -409,8 +429,17 @@ void CKFTracking::process(const Input& input, const Output& output) const {
         perigee_pos.z * Acts::UnitConstants::mm));
 
     // Create parameters
-    acts_init_trk_params.emplace_back(pSurface, params, cov, *m_particleHypothesis);
+    acts_init_trk_params.emplace_back(pSurface, params, cov, particle_hypothesis);
   }
+  // One summary line per event, not one per seed
+  if (n_unsupported_pdg > 0) {
+    debug("{} of {} seeds carry an unsupported PDG code (first: {}); they use the default "
+          "hypothesis PDG {}",
+          n_unsupported_pdg, init_trk_seeds->size(), first_unsupported_pdg,
+          static_cast<int>(m_particleHypothesis->absolutePdg()));
+  }
+  trace("{} of {} seeds use their own particle hypothesis", n_seed_hypotheses,
+        init_trk_seeds->size());
 
   //// Construct a perigee surface as the target surface
   auto pSurface = Acts::Surface::makeShared<Acts::PerigeeSurface>(Acts::Vector3{0., 0., 0.});
