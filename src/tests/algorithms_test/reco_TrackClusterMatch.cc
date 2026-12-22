@@ -34,8 +34,8 @@ TEST_CASE("TrackClusterMatch algorithm order-independence", "[TrackClusterMatch]
 
     edm4eic::TrackPoint point;
     point.position = position;
-    point.momentum = {1.0f, 0.0f, 0.0f};
-    point.time     = 0.0f;
+    point.momentum = {1.0F, 0.0F, 0.0F};
+    point.time     = 0.0F;
     point.system   = 1; // MockCalorimeter_ID
     point.surface  = 1; // Surface point
 
@@ -45,7 +45,7 @@ TEST_CASE("TrackClusterMatch algorithm order-independence", "[TrackClusterMatch]
   };
 
   // Helper to create a cluster
-  auto make_cluster = [](auto& clusters_coll, edm4hep::Vector3f position, float energy = 1.0f) {
+  auto make_cluster = [](auto& clusters_coll, edm4hep::Vector3f position, float energy = 1.0F) {
     auto cluster = clusters_coll->create();
     cluster.setEnergy(energy);
     cluster.setPosition(position);
@@ -60,18 +60,18 @@ TEST_CASE("TrackClusterMatch algorithm order-independence", "[TrackClusterMatch]
     auto matches1    = std::make_unique<edm4eic::TrackClusterMatchCollection>();
 
     // Track 0 at (1, 0, 0.1) - slightly off x-axis
-    make_track(tracks1, track_objs1, {1.0f, 0.0f, 0.1f});
+    make_track(tracks1, track_objs1, {1.0F, 0.0F, 0.1F});
     // Track 1 at (0, 1, 0.1) - slightly off y-axis
-    make_track(tracks1, track_objs1, {0.0f, 1.0f, 0.1f});
+    make_track(tracks1, track_objs1, {0.0F, 1.0F, 0.1F});
     // Track 2 at (0.1, 0, 1) - slightly off z-axis to avoid eta=inf
-    make_track(tracks1, track_objs1, {0.1f, 0.0f, 1.0f});
+    make_track(tracks1, track_objs1, {0.1F, 0.0F, 1.0F});
 
     // Cluster 0 closest to Track 1 (at 0, 1.05, 0.1)
-    make_cluster(clusters1, {0.0f, 1.05f, 0.1f});
+    make_cluster(clusters1, {0.0F, 1.05F, 0.1F});
     // Cluster 1 closest to Track 0 (at 1.05, 0, 0.1)
-    make_cluster(clusters1, {1.05f, 0.0f, 0.1f});
+    make_cluster(clusters1, {1.05F, 0.0F, 0.1F});
     // Cluster 2 closest to Track 2 (at 0.1, 0, 1.05)
-    make_cluster(clusters1, {0.1f, 0.0f, 1.05f});
+    make_cluster(clusters1, {0.1F, 0.0F, 1.05F});
 
     algo.process({tracks1.get(), clusters1.get()}, {matches1.get()});
 
@@ -81,14 +81,14 @@ TEST_CASE("TrackClusterMatch algorithm order-independence", "[TrackClusterMatch]
     auto clusters2   = std::make_unique<edm4eic::ClusterCollection>();
     auto matches2    = std::make_unique<edm4eic::TrackClusterMatchCollection>();
 
-    make_track(tracks2, track_objs2, {1.0f, 0.0f, 0.1f});
-    make_track(tracks2, track_objs2, {0.0f, 1.0f, 0.1f});
-    make_track(tracks2, track_objs2, {0.1f, 0.0f, 1.0f});
+    make_track(tracks2, track_objs2, {1.0F, 0.0F, 0.1F});
+    make_track(tracks2, track_objs2, {0.0F, 1.0F, 0.1F});
+    make_track(tracks2, track_objs2, {0.1F, 0.0F, 1.0F});
 
     // Cluster order changed
-    make_cluster(clusters2, {0.1f, 0.0f, 1.05f}); // Was cluster 2
-    make_cluster(clusters2, {1.05f, 0.0f, 0.1f}); // Was cluster 1
-    make_cluster(clusters2, {0.0f, 1.05f, 0.1f}); // Was cluster 0
+    make_cluster(clusters2, {0.1F, 0.0F, 1.05F}); // Was cluster 2
+    make_cluster(clusters2, {1.05F, 0.0F, 0.1F}); // Was cluster 1
+    make_cluster(clusters2, {0.0F, 1.05F, 0.1F}); // Was cluster 0
 
     algo.process({tracks2.get(), clusters2.get()}, {matches2.get()});
 
@@ -112,9 +112,9 @@ TEST_CASE("TrackClusterMatch algorithm order-independence", "[TrackClusterMatch]
 
     // Create a scenario where greedy matching would be suboptimal
     // Track 0 at (1, 0, 0)
-    make_track(tracks, track_objs, {1.0f, 0.0f, 0.0f});
+    make_track(tracks, track_objs, {1.0F, 0.0F, 0.0F});
     // Track 1 at (0, 1, 0)
-    make_track(tracks, track_objs, {0.0f, 1.0f, 0.0f});
+    make_track(tracks, track_objs, {0.0F, 1.0F, 0.0F});
 
     // Cluster 0: distance 0.1 to Track 0, distance 0.3 to Track 1
     // Cluster 1: distance 0.2 to Track 0, distance 0.05 to Track 1
@@ -153,8 +153,8 @@ TEST_CASE("TrackClusterMatch algorithm order-independence", "[TrackClusterMatch]
     //   Total: 0.15
     // Both orderings give the same result with optimal matching.
 
-    make_cluster(clusters, {1.0f, 0.2f, 0.0f}); // Closer to track 0
-    make_cluster(clusters, {0.1f, 1.0f, 0.0f}); // Closer to track 1
+    make_cluster(clusters, {1.0F, 0.2F, 0.0F}); // Closer to track 0
+    make_cluster(clusters, {0.1F, 1.0F, 0.0F}); // Closer to track 1
 
     algo.process({tracks.get(), clusters.get()}, {matches.get()});
 
@@ -167,12 +167,12 @@ TEST_CASE("TrackClusterMatch algorithm order-independence", "[TrackClusterMatch]
     auto clusters   = std::make_unique<edm4eic::ClusterCollection>();
     auto matches    = std::make_unique<edm4eic::TrackClusterMatchCollection>();
 
-    make_track(tracks, track_objs, {1.0f, 0.0f, 0.0f});
+    make_track(tracks, track_objs, {1.0F, 0.0F, 0.0F});
 
     // One cluster close to track
-    make_cluster(clusters, {1.05f, 0.0f, 0.0f});
+    make_cluster(clusters, {1.05F, 0.0F, 0.0F});
     // One cluster far from track (beyond threshold)
-    make_cluster(clusters, {5.0f, 5.0f, 0.0f});
+    make_cluster(clusters, {5.0F, 5.0F, 0.0F});
 
     algo.process({tracks.get(), clusters.get()}, {matches.get()});
 
@@ -186,12 +186,12 @@ TEST_CASE("TrackClusterMatch algorithm order-independence", "[TrackClusterMatch]
     auto clusters   = std::make_unique<edm4eic::ClusterCollection>();
     auto matches    = std::make_unique<edm4eic::TrackClusterMatchCollection>();
 
-    make_track(tracks, track_objs, {1.0f, 0.0f, 0.0f});
-    make_track(tracks, track_objs, {0.0f, 1.0f, 0.0f});
+    make_track(tracks, track_objs, {1.0F, 0.0F, 0.0F});
+    make_track(tracks, track_objs, {0.0F, 1.0F, 0.0F});
 
-    make_cluster(clusters, {1.05f, 0.0f, 0.0f});
-    make_cluster(clusters, {0.0f, 1.05f, 0.0f});
-    make_cluster(clusters, {0.0f, 0.0f, 1.05f}); // No matching track
+    make_cluster(clusters, {1.05F, 0.0F, 0.0F});
+    make_cluster(clusters, {0.0F, 1.05F, 0.0F});
+    make_cluster(clusters, {0.0F, 0.0F, 1.05F}); // No matching track
 
     algo.process({tracks.get(), clusters.get()}, {matches.get()});
 
@@ -205,12 +205,12 @@ TEST_CASE("TrackClusterMatch algorithm order-independence", "[TrackClusterMatch]
     auto clusters   = std::make_unique<edm4eic::ClusterCollection>();
     auto matches    = std::make_unique<edm4eic::TrackClusterMatchCollection>();
 
-    make_track(tracks, track_objs, {1.0f, 0.0f, 0.0f});
-    make_track(tracks, track_objs, {0.0f, 1.0f, 0.0f});
-    make_track(tracks, track_objs, {0.0f, 0.0f, 1.0f}); // No matching cluster
+    make_track(tracks, track_objs, {1.0F, 0.0F, 0.0F});
+    make_track(tracks, track_objs, {0.0F, 1.0F, 0.0F});
+    make_track(tracks, track_objs, {0.0F, 0.0F, 1.0F}); // No matching cluster
 
-    make_cluster(clusters, {1.05f, 0.0f, 0.0f});
-    make_cluster(clusters, {0.0f, 1.05f, 0.0f});
+    make_cluster(clusters, {1.05F, 0.0F, 0.0F});
+    make_cluster(clusters, {0.0F, 1.05F, 0.0F});
 
     algo.process({tracks.get(), clusters.get()}, {matches.get()});
 
@@ -225,6 +225,6 @@ TEST_CASE("TrackClusterMatch algorithm order-independence", "[TrackClusterMatch]
 
     algo.process({tracks.get(), clusters.get()}, {matches.get()});
 
-    REQUIRE(matches->size() == 0);
+    REQUIRE(matches->empty() == 0);
   }
 }

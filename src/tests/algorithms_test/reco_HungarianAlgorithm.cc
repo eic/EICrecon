@@ -4,7 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
-#include <stddef.h>
+#include <cstddef.h>
 #include <Eigen/Core>
 #include <vector>
 
@@ -19,7 +19,7 @@ TEST_CASE("Hungarian algorithm solves simple assignment", "[HungarianAlgorithm]"
     Eigen::MatrixXd cost(2, 2);
     cost << 1.0, 2.0, 2.0, 1.0;
 
-    auto assignment = algo.solve(cost);
+    auto assignment = eicrecon::HungarianAlgorithm::algo.solve(cost);
 
     REQUIRE(assignment.size() == 2);
     REQUIRE(assignment[0] == 0);
@@ -34,7 +34,7 @@ TEST_CASE("Hungarian algorithm solves simple assignment", "[HungarianAlgorithm]"
     Eigen::MatrixXd cost(3, 3);
     cost << 1.0, 2.0, 3.0, 2.0, 4.0, 6.0, 3.0, 6.0, 9.0;
 
-    auto assignment = algo.solve(cost);
+    auto assignment = eicrecon::HungarianAlgorithm::algo.solve(cost);
 
     REQUIRE(assignment.size() == 3);
     // Should assign: 0->0, 1->1, 2->2 with cost 1+4+9=14
@@ -52,7 +52,7 @@ TEST_CASE("Hungarian algorithm solves simple assignment", "[HungarianAlgorithm]"
     Eigen::MatrixXd cost(3, 2);
     cost << 1.0, 4.0, 2.0, 3.0, 5.0, 6.0;
 
-    auto assignment = algo.solve(cost);
+    auto assignment = eicrecon::HungarianAlgorithm::algo.solve(cost);
 
     REQUIRE(assignment.size() == 3);
     // Best assignment: row 0->col 0 (cost 1), row 1->col 1 (cost 3), row 2->unassigned
@@ -75,7 +75,7 @@ TEST_CASE("Hungarian algorithm solves simple assignment", "[HungarianAlgorithm]"
     Eigen::MatrixXd cost(2, 3);
     cost << 1.0, 3.0, 5.0, 4.0, 2.0, 6.0;
 
-    auto assignment = algo.solve(cost);
+    auto assignment = eicrecon::HungarianAlgorithm::algo.solve(cost);
 
     REQUIRE(assignment.size() == 2);
     REQUIRE(assignment[0] == 0); // row 0 -> col 0 (cost 1)
@@ -87,7 +87,7 @@ TEST_CASE("Hungarian algorithm solves simple assignment", "[HungarianAlgorithm]"
 
   SECTION("Empty matrix") {
     Eigen::MatrixXd cost(0, 0);
-    auto assignment = algo.solve(cost);
+    auto assignment = eicrecon::HungarianAlgorithm::algo.solve(cost);
     REQUIRE(assignment.empty());
   }
 
@@ -95,7 +95,7 @@ TEST_CASE("Hungarian algorithm solves simple assignment", "[HungarianAlgorithm]"
     Eigen::MatrixXd cost(2, 2);
     cost << 1.0, 1.0, 1.0, 1.0;
 
-    auto assignment = algo.solve(cost);
+    auto assignment = eicrecon::HungarianAlgorithm::algo.solve(cost);
 
     REQUIRE(assignment.size() == 2);
     REQUIRE(assignment[0] != -1);
@@ -116,7 +116,7 @@ TEST_CASE("Hungarian algorithm solves simple assignment", "[HungarianAlgorithm]"
         0.2, 0.8, 0.7,          // Cluster 1: closest to track 0
         0.6, 0.9, 0.05;         // Cluster 2: closest to track 2
 
-    auto assignment = algo.solve(distances);
+    auto assignment = eicrecon::HungarianAlgorithm::algo.solve(distances);
 
     REQUIRE(assignment.size() == 3);
     REQUIRE(assignment[0] == 1); // Cluster 0 -> Track 1 (distance 0.1)
@@ -137,8 +137,8 @@ TEST_CASE("Hungarian algorithm solves simple assignment", "[HungarianAlgorithm]"
     Eigen::MatrixXd cost2(3, 3);
     cost2 << 0.6, 0.9, 0.05, 0.2, 0.8, 0.7, 0.5, 0.1, 0.9;
 
-    auto assignment1 = algo.solve(cost1);
-    auto assignment2 = algo.solve(cost2);
+    auto assignment1 = eicrecon::HungarianAlgorithm::algo.solve(cost1);
+    auto assignment2 = eicrecon::HungarianAlgorithm::algo.solve(cost2);
 
     // Calculate total costs
     double total1 = cost1(0, assignment1[0]) + cost1(1, assignment1[1]) + cost1(2, assignment1[2]);
