@@ -176,6 +176,7 @@ bool MatchToRICHPID::linkCherenkovPID(edm4eic::MutableReconstructedParticle& in_
   // IRT hypotheses carry unsigned PDG codes (e.g. 11, 211, 321, 2212 from `pdgList`):
   // sign the code so that the particle's charge matches the reconstructed charge
   // (e.g. pi- => -211, but e- => +11)
+  // Note that future changes may introduce signed PDG hypotheses
   const int hyp_pdg        = std::abs(best_pid.getPDG());
   const auto& hyp_particle = m_particleSvc.particle(hyp_pdg);
   if (hyp_particle.pdgCode != hyp_pdg || hyp_particle.charge == 0) {
