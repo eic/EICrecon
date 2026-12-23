@@ -33,6 +33,7 @@
 #include "factories/tracking/TrackParamTruthInit_factory.h"
 #include "factories/tracking/TrackProjector_factory.h"
 #include "factories/tracking/TrackPropagation_factory.h"
+#include "factories/tracking/TrackRefit_factory.h"
 #include "factories/tracking/TrackSeeding_factory.h"
 #include "factories/tracking/TrackerMeasurementFromHits_factory.h"
 #include "factories/tracking/TracksToParticles_factory.h"
@@ -355,6 +356,44 @@ void InitPlugin(JApplication* app) {
                                                                 "CentralCKFTracks",
                                                                 "CentralCKFTrackLinks",
                                                                 "CentralCKFTrackAssociations",
+                                                            },
+                                                            app));
+
+  // Refit of the central tracks on the same hits with a new particle hypothesis per track: the
+  // PDG of the reconstructed charged particle that uses the track, when it has one, else the
+  // hypothesis of the track (pion, as in the CKF), which reproduces the CKF fit. See also
+  // CentralRefitActsTracks:DefaultPdg and CentralRefitActsTracks:UseTruthPID. Not in the default
+  // output.
+  app->Add(new JOmniFactoryGeneratorT<TrackRefit_factory>(
+      "CentralRefitActsTracks",
+      {
+          "CentralTrackerMeasurements",
+          "CentralCKFActsTrackStates",
+          "CentralCKFActsTracks",
+          "CentralCKFTracks",
+          "ReconstructedChargedParticles", // tracks are CentralCKFTracks via CombinedTracks
+          "CentralCKFTrackLinks",
+      },
+      {
+          "CentralRefitActsTrackStates",
+          "CentralRefitActsTracks",
+      },
+      app));
+
+  app->Add(new JOmniFactoryGeneratorT<ActsToTracks_factory>("CentralRefitTracks",
+                                                            {
+                                                                "CentralTrackerMeasurements",
+                                                                "CentralTrackSeeds",
+                                                                "CentralRefitActsTrackStates",
+                                                                "CentralRefitActsTracks",
+                                                                "CentralTrackingRawHitAssociations",
+                                                            },
+                                                            {
+                                                                "CentralRefitTrajectories",
+                                                                "CentralRefitTrackParameters",
+                                                                "CentralRefitTracks",
+                                                                "CentralRefitTrackLinks",
+                                                                "CentralRefitTrackAssociations",
                                                             },
                                                             app));
 

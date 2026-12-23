@@ -23,7 +23,6 @@
 #include <Acts/EventData/TrackStatePropMask.hpp>
 #include <Acts/EventData/VectorMultiTrajectory.hpp>
 #include <Acts/EventData/VectorTrackContainer.hpp>
-#include <Acts/Geometry/GeometryContext.hpp>
 #include <Acts/Geometry/GeometryIdentifier.hpp>
 #include <Acts/Propagator/ActorList.hpp>
 #if __has_include(<Acts/Propagator/DefaultActor.hpp>)
@@ -42,7 +41,6 @@
 #include <Acts/TrackFinding/CombinatorialKalmanFilterExtensions.hpp>
 #include <Acts/TrackFinding/TrackStateCreator.hpp>
 #include <Acts/TrackFitting/GainMatrixUpdater.hpp>
-#include <Acts/Utilities/CalibrationContext.hpp>
 #include <Acts/Utilities/Logger.hpp>
 #include <Acts/Utilities/TrackHelpers.hpp>
 #include <ActsExamples/EventData/GeometryContainers.hpp>
@@ -56,17 +54,14 @@
 #include <edm4eic/Measurement2DCollection.h>
 #include <edm4eic/TrackParametersCollection.h>
 #include <edm4eic/TrackSeedCollection.h>
-#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector2f.h>
 #include <fmt/ranges.h>
 #include <spdlog/common.h>
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 #include <Eigen/LU> // IWYU pragma: keep
-#include <algorithm>
 #include <any>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -84,103 +79,12 @@
 // IWYU pragma: no_include <Acts/Utilities/detail/ContainerIterator.hpp>
 
 #include "ActsGeometryProvider.h"
+#include "EDM4eicMeasurementCalibrator.h"
 #include "extensions/edm4eic/EDM4eicToActs.h"
 #include "extensions/spdlog/SpdlogFormatters.h" // IWYU pragma: keep
 #include "extensions/spdlog/SpdlogToActs.h"
 
 namespace {
-
-/// Whether a measurement is calibrated with time, based on the DD4hep system ID stored in the
-/// extra field of the geometry identifier of its surface
-bool usesTime(const edm4eic::Measurement2D& meas2D, const std::set<std::uint8_t>& timeSystemIDs) {
-  return timeSystemIDs.contains(Acts::GeometryIdentifier{meas2D.getSurface()}.extra());
-}
-
-/// Calibrator that reads directly from edm4eic::Measurement2DCollection.
-/// Also owns the geometry-ordered IndexSourceLink multiset built from the same collection.
-class EDM4eicMeasurementSourceLinkCalibrator {
-public:
-  EDM4eicMeasurementSourceLinkCalibrator(const edm4eic::Measurement2DCollection* meas2Ds,
-                                         const std::set<std::uint8_t>& timeSystemIDs)
-      : m_meas2Ds(meas2Ds), m_timeSystemIDs(&timeSystemIDs) {
-    for (std::size_t index = 0; index < meas2Ds->size(); ++index) {
-      m_orderedSourceLinks.emplace(Acts::GeometryIdentifier{(*meas2Ds)[index].getSurface()}, index);
-    }
-  }
-
-  const ActsExamples::GeometryIdMultiset<ActsExamples::IndexSourceLink>&
-  orderedSourceLinks() const {
-    return m_orderedSourceLinks;
-  }
-
-  void calibrate(const Acts::GeometryContext& /*gctx*/, const Acts::CalibrationContext& /*cctx*/,
-                 const Acts::SourceLink& sourceLink,
-                 Acts::VectorMultiTrajectory::TrackStateProxy trackState) const {
-    trackState.setUncalibratedSourceLink(Acts::SourceLink{sourceLink});
-    const auto& idxSourceLink = sourceLink.get<ActsExamples::IndexSourceLink>();
-    const auto& meas2D        = (*m_meas2Ds)[idxSourceLink.index()];
-
-    if (usesTime(meas2D, *m_timeSystemIDs)) {
-      calibrateImpl<3>(meas2D, trackState);
-    } else {
-      calibrateImpl<2>(meas2D, trackState);
-    }
-  }
-
-private:
-  /// Fill the calibrated measurement with loc0, loc1 (N = 2) and additionally time (N = 3)
-  template <std::size_t N>
-  static void calibrateImpl(const edm4eic::Measurement2D& meas2D,
-                            Acts::VectorMultiTrajectory::TrackStateProxy& trackState) {
-    Acts::Vector<N> loc       = Acts::Vector<N>::Zero();
-    Acts::SquareMatrix<N> cov = Acts::SquareMatrix<N>::Zero();
-    // Bound parameters that make up the calibrated measurement, in storage order
-    constexpr auto indices = []() {
-      std::array<uint8_t, N> idx{static_cast<uint8_t>(Acts::eBoundLoc0),
-                                 static_cast<uint8_t>(Acts::eBoundLoc1)};
-      if constexpr (N == 3) {
-        idx[2] = static_cast<uint8_t>(Acts::eBoundTime);
-      }
-      return idx;
-    }();
-    // Position of a bound parameter within the compact calibrated vector
-    constexpr auto position = [indices](Acts::BoundIndices bound) {
-      return static_cast<std::size_t>(std::find(indices.begin(), indices.end(), bound) -
-                                      indices.begin());
-    };
-    constexpr std::size_t iLoc0 = position(Acts::eBoundLoc0);
-    constexpr std::size_t iLoc1 = position(Acts::eBoundLoc1);
-
-    constexpr auto mm  = Acts::UnitConstants::mm / edm4eic::unit::mm;
-    constexpr auto mm2 = mm * mm;
-    loc[iLoc0]         = meas2D.getLoc().a * mm;
-    loc[iLoc1]         = meas2D.getLoc().b * mm;
-    cov(iLoc0, iLoc0)  = meas2D.getCovariance().xx * mm2;
-    cov(iLoc1, iLoc1)  = meas2D.getCovariance().yy * mm2;
-    cov(iLoc0, iLoc1)  = meas2D.getCovariance().xy * mm2;
-    cov(iLoc1, iLoc0)  = meas2D.getCovariance().xy * mm2;
-
-    if constexpr (N == 3) {
-      constexpr std::size_t iTime = position(Acts::eBoundTime);
-      constexpr auto ns           = Acts::UnitConstants::ns / edm4eic::unit::ns;
-      constexpr auto ns2          = ns * ns;
-      // The time variance is stored in the zz component of the measurement covariance
-      loc[iTime]        = meas2D.getTime() * ns;
-      cov(iTime, iTime) = meas2D.getCovariance().zz * ns2;
-      cov(iLoc0, iTime) = meas2D.getCovariance().xz * mm * ns;
-      cov(iTime, iLoc0) = cov(iLoc0, iTime);
-      cov(iLoc1, iTime) = meas2D.getCovariance().yz * mm * ns;
-      cov(iTime, iLoc1) = cov(iLoc1, iTime);
-    }
-
-    trackState.allocateCalibrated(loc, cov);
-    trackState.setProjectorSubspaceIndices(indices);
-  }
-
-  const edm4eic::Measurement2DCollection* m_meas2Ds;
-  const std::set<std::uint8_t>* m_timeSystemIDs;
-  ActsExamples::GeometryIdMultiset<ActsExamples::IndexSourceLink> m_orderedSourceLinks;
-};
 
 /// Per-branch stopper for the CombinatorialKalmanFilter.
 ///
@@ -353,26 +257,14 @@ void CKFTracking::process(const Input& input, const Output& output) const {
   }
 
   // Time-enabled calibration requires a valid time uncertainty on every measurement that uses it
-  if (!m_timeSystemIDs.empty()) {
-    bool invalid = false;
-    for (const auto& meas2D : *meas2Ds) {
-      if (!usesTime(meas2D, m_timeSystemIDs)) {
-        continue;
-      }
-      const float var_t = meas2D.getCovariance().zz;
-      if (!std::isfinite(var_t) || var_t <= 0) {
-        error("Time is enabled but measurement on surface {} has invalid time variance {}; "
-              "skipping tracking for this event",
-              meas2D.getSurface(), var_t);
-        invalid = true;
-        break;
-      }
-    }
-    if (invalid) {
-      *output_track_states = new Acts::ConstVectorMultiTrajectory();
-      *output_tracks       = new Acts::ConstVectorTrackContainer();
-      return;
-    }
+  if (const auto invalid = findInvalidTimeMeasurement(*meas2Ds, m_timeSystemIDs)) {
+    const auto& meas2D = (*meas2Ds)[*invalid];
+    error("Time is enabled but measurement on surface {} has invalid time variance {}; "
+          "skipping tracking for this event",
+          meas2D.getSurface(), meas2D.getCovariance().zz);
+    *output_track_states = new Acts::ConstVectorMultiTrajectory();
+    *output_tracks       = new Acts::ConstVectorTrackContainer();
+    return;
   }
 
   ActsExamples::TrackParametersContainer acts_init_trk_params;
@@ -428,7 +320,13 @@ void CKFTracking::process(const Input& input, const Output& output) const {
   Acts::PropagatorPlainOptions pOptions(gctx, mctx);
   pOptions.maxSteps = 10000;
 
-  EDM4eicMeasurementSourceLinkCalibrator calibratorImpl{meas2Ds, m_timeSystemIDs};
+  EDM4eicMeasurementCalibrator calibratorImpl{meas2Ds, m_timeSystemIDs};
+
+  // Geometry-ordered source links for the measurement lookup by surface
+  ActsExamples::GeometryIdMultiset<ActsExamples::IndexSourceLink> orderedSourceLinks;
+  for (std::size_t index = 0; index < meas2Ds->size(); ++index) {
+    orderedSourceLinks.emplace(Acts::GeometryIdentifier{(*meas2Ds)[index].getSurface()}, index);
+  }
   Acts::GainMatrixUpdater kfUpdater;
 
   Acts::CombinatorialKalmanFilterExtensions<ActsExamples::TrackContainer> extensions;
@@ -436,14 +334,14 @@ void CKFTracking::process(const Input& input, const Output& output) const {
       typename ActsExamples::TrackContainer::TrackStateContainerBackend>>(&kfUpdater);
 
   ActsExamples::IndexSourceLinkAccessor slAccessor;
-  slAccessor.container = &calibratorImpl.orderedSourceLinks();
+  slAccessor.container = &orderedSourceLinks;
   using TrackStateCreatorType =
       Acts::TrackStateCreator<ActsExamples::IndexSourceLinkAccessor::Iterator,
                               ActsExamples::TrackContainer>;
   TrackStateCreatorType trackStateCreator;
   trackStateCreator.sourceLinkAccessor
       .template connect<&ActsExamples::IndexSourceLinkAccessor::range>(&slAccessor);
-  trackStateCreator.calibrator.template connect<&EDM4eicMeasurementSourceLinkCalibrator::calibrate>(
+  trackStateCreator.calibrator.template connect<&EDM4eicMeasurementCalibrator::calibrate>(
       &calibratorImpl);
   trackStateCreator.measurementSelector
       .template connect<&Acts::MeasurementSelector::select<Acts::VectorMultiTrajectory>>(
