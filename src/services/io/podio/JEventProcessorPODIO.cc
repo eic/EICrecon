@@ -111,10 +111,7 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       // TOF
       "TOFBarrelHits",
       "TOFBarrelSharedHits",
-      "TOFBarrelSharedRawHits",
-      "TOFBarrelSharedRecHits",
-      "TOFBarrelSharedRawHitLinks",
-      "TOFBarrelSharedRawHitAssociations",
+      "TOFBarrelCalibratedHits",
       "TOFBarrelClusterHits",
       "TOFEndcapHits",
       "TOFEndcapSharedHits",

@@ -93,8 +93,7 @@ void InitPlugin(JApplication* app) {
       {"SiBarrelRawHitAssociations", "SiBarrelVertexRawHitAssociations",
        "SiEndcapTrackerRawHitAssociations", "MPGDBarrelRawHitAssociations",
        "OuterMPGDBarrelRawHitAssociations", "BackwardMPGDEndcapRawHitAssociations",
-       "ForwardMPGDEndcapRawHitAssociations", "TOFBarrelSharedRawHitAssociations",
-       "TOFEndcapSharedRawHitAssociations"},
+       "ForwardMPGDEndcapRawHitAssociations", "TOFEndcapSharedRawHitAssociations"},
       {"CentralTrackingRawHitAssociations"}, // Output collection name
       app));
 
@@ -103,7 +102,7 @@ void InitPlugin(JApplication* app) {
       new JOmniFactoryGeneratorT<CollectionCollector_factory<edm4eic::MCRecoTrackerHitLink, true>>(
           "CentralTrackingRawHitLinks",
           {"SiBarrelRawHitLinks", "SiBarrelVertexRawHitLinks", "SiEndcapTrackerRawHitLinks",
-           "TOFBarrelSharedRawHitLinks", "TOFEndcapSharedRawHitLinks", "MPGDBarrelRawHitLinks",
+           "TOFBarrelRawHitLinks", "TOFEndcapSharedRawHitLinks", "MPGDBarrelRawHitLinks",
            "OuterMPGDBarrelRawHitLinks", "BackwardMPGDEndcapRawHitLinks",
            "ForwardMPGDEndcapRawHitLinks"},
           {"CentralTrackingRawHitLinks"}, // Output collection name
