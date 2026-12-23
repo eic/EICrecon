@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Wouter Deconinck
 
-#include <Acts/EventData/SourceLink.hpp>
-#if Acts_VERSION_MAJOR >= 46
-#include <Acts/EventData/BoundTrackParameters.hpp>
-#else
-#include <Acts/EventData/TrackParameters.hpp>
-#endif
+#include <Acts/Definitions/Direction.hpp>
+#include <Acts/Definitions/TrackParametrization.hpp>
+#include <Acts/EventData/TrackStatePropMask.hpp> // IWYU pragma: keep
 #include <Acts/EventData/VectorMultiTrajectory.hpp>
 #include <Acts/Geometry/TrackingGeometry.hpp>
 #include <Acts/MagneticField/MagneticFieldProvider.hpp>
@@ -16,10 +13,16 @@
 #include <Acts/TrackFitting/GainMatrixSmoother.hpp>
 #include <Acts/TrackFitting/GainMatrixUpdater.hpp>
 #include <Acts/TrackFitting/KalmanFitter.hpp>
+#include <Acts/Utilities/Helpers.hpp>
 #include <Acts/Utilities/Logger.hpp>
+#include <Acts/Utilities/MathHelpers.hpp>
 #include <ActsExamples/EventData/IndexSourceLink.hpp>
-#include <ActsExamples/EventData/Track.hpp>
+#include <Eigen/Core>
+#include <Eigen/Geometry>
+#include <any>
+#include <functional>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 

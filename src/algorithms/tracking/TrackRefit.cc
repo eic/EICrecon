@@ -3,15 +3,18 @@
 
 #include "TrackRefit.h"
 
-#include <Acts/Definitions/Algebra.hpp>
 #include <Acts/Definitions/ParticleData.hpp>
 #include <Acts/Definitions/PdgParticle.hpp>
 #include <Acts/Definitions/TrackParametrization.hpp>
 #include <Acts/Definitions/Units.hpp>
+#include <Acts/EventData/MeasurementHelpers.hpp>
 #include <Acts/EventData/ParticleHypothesis.hpp>
 #include <Acts/EventData/ProxyAccessor.hpp>
 #include <Acts/EventData/SourceLink.hpp>
-#include <Acts/EventData/TrackContainer.hpp>
+#include <Acts/EventData/TrackStatePropMask.hpp>
+#include <Acts/Utilities/MathHelpers.hpp>
+#include <edm4eic/Cov3f.h>
+#include <podio/detail/LinkCollectionIterator.h>
 #if Acts_VERSION_MAJOR >= 46
 #include <Acts/EventData/BoundTrackParameters.hpp>
 #else
@@ -46,13 +49,19 @@
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
 #include <spdlog/common.h>
+#include <Eigen/Geometry>
+#include <Eigen/LU> // IWYU pragma: keep
+#include <any>
 #include <cmath>
 #include <cstdlib>
 #include <format>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
