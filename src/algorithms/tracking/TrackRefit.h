@@ -28,6 +28,7 @@
 #include <edm4eic/Measurement2DCollection.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4eic/TrackCollection.h>
+#include <Eigen/Core>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
