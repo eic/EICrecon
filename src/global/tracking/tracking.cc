@@ -448,9 +448,9 @@ void InitPlugin(JApplication* app) {
       app));
 
   // Seeds for a next tracking pass, from the pass-1 tracks: perigee parameters
-  // with inflated covariance, event t0 as time prior (when available), and the
-  // PDG hypothesis from the reconstructed charged particles. Not in the default
-  // output; CentralTrackVerticesEventT0 is optional.
+  // with inflated covariance, open time, and the PDG hypothesis from the
+  // reconstructed charged particles. Not in the default output. The optional
+  // CentralTrackVerticesEventT0 is used as time prior only with useEventT0.
   app->Add(new JOmniFactoryGeneratorT<TrackSeedUpdate_factory>(
       "CentralTrackSeedsWithPIDAndT0",
       {

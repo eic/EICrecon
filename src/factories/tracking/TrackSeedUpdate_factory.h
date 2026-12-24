@@ -37,9 +37,14 @@ private:
   ParameterRef<float> m_covarianceInflation{
       this, "covarianceInflation", config().covarianceInflation,
       "factor on the [loc0, loc1, phi, theta, q/p] covariance of the input tracks"};
-  ParameterRef<float> m_timeErrorWithoutT0{
-      this, "timeErrorWithoutT0", config().timeErrorWithoutT0,
-      "seed time uncertainty [ns] without an event t0; <= 0 keeps the track time variance"};
+  ParameterRef<bool> m_useEventT0{
+      this, "useEventT0", config().useEventT0,
+      "use the event t0 vertex as seed time prior (default: time left open)"};
+  ParameterRef<float> m_timeErrorWithoutT0{this, "timeErrorWithoutT0", config().timeErrorWithoutT0,
+                                           "seed time uncertainty [ns] without an event t0"};
+  ParameterRef<bool> m_keepTrackTimeVariance{
+      this, "keepTrackTimeVariance", config().keepTrackTimeVariance,
+      "without t0, keep the track time variance when the PDG hypothesis is unchanged"};
   ParameterRef<bool> m_propagateT0ToPerigee{
       this, "propagateT0ToPerigee", config().propagateT0ToPerigee,
       "propagate the event t0 from the vertex to the track perigee"};

@@ -78,6 +78,9 @@ void TrackSeedUpdate::init() {
   if (!(m_cfg.covarianceInflation > 0.F) || !std::isfinite(m_cfg.covarianceInflation)) {
     throw std::invalid_argument("TrackSeedUpdate: covarianceInflation must be positive");
   }
+  if (!(m_cfg.timeErrorWithoutT0 > 0.F) || !std::isfinite(m_cfg.timeErrorWithoutT0)) {
+    throw std::invalid_argument("TrackSeedUpdate: timeErrorWithoutT0 must be positive");
+  }
 }
 
 void TrackSeedUpdate::process(const Input& input, const Output& output) const {
@@ -86,7 +89,7 @@ void TrackSeedUpdate::process(const Input& input, const Output& output) const {
 
   // Event t0, if given
   std::optional<edm4eic::Vertex> t0_vertex;
-  if (vertices != nullptr) {
+  if (m_cfg.useEventT0 && vertices != nullptr) {
     if (const auto idx = selectEventT0Vertex(*vertices); idx.has_value()) {
       t0_vertex = (*vertices)[*idx];
       debug("Event t0 = {} ns +- {} ns from vertex {} of {}",
@@ -207,15 +210,16 @@ void TrackSeedUpdate::process(const Input& input, const Output& output) const {
         cov(5, i) = 0.F;
       }
       cov(5, 5) = t0_vertex->getPositionError().tt;
-    } else if (m_cfg.timeErrorWithoutT0 > 0.F) {
+    } else if (m_cfg.keepTrackTimeVariance && pdg == std::abs(track.getPdg())) {
+      for (unsigned i = 0; i < 6; ++i) {
+        cov(5, i) = static_cast<float>(cov(5, i) * inflation);
+      }
+    } else {
+      // Open time: the track time with a large, uncorrelated uncertainty
       for (unsigned i = 0; i < 5; ++i) {
         cov(5, i) = 0.F;
       }
       cov(5, 5) = m_cfg.timeErrorWithoutT0 * m_cfg.timeErrorWithoutT0;
-    } else {
-      for (unsigned i = 0; i < 6; ++i) {
-        cov(5, i) = static_cast<float>(cov(5, i) * inflation);
-      }
     }
 
     auto pars = seed_params->create();

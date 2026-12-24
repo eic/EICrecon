@@ -172,18 +172,20 @@ TEST_CASE("TrackSeedUpdate copies the track parameters", "[TrackSeedUpdate]") {
   CHECK(par.getPhi() == phi);
   CHECK(par.getTheta() == theta);
   CHECK(par.getQOverP() == qOverP);
-  // No t0: the track time and the (inflated) time variance are kept
+  // No t0: the track time, with an open, uncorrelated time uncertainty
   CHECK(par.getTime() == t);
   // No PID input: the track PDG
   CHECK(par.getPdg() == 211);
 
   const auto& cin  = in.getCovariance();
   const auto& cout = par.getCovariance();
-  for (unsigned i = 0; i < 6; ++i) {
+  for (unsigned i = 0; i < 5; ++i) {
     for (unsigned j = 0; j <= i; ++j) {
       CHECK(cout(i, j) == Approx(4. * cin(i, j)));
     }
+    CHECK(cout(5, i) == 0.F);
   }
+  CHECK(cout(5, 5) == Approx(2000. * 2000.));
 
   // Perigee at the origin, as the parameters are; hits and quality of the original seed
   CHECK(seed.getPerigee().x == 0.F);
@@ -219,6 +221,53 @@ TEST_CASE("TrackSeedUpdate uses a fixed time error without t0", "[TrackSeedUpdat
   }
 }
 
+TEST_CASE("TrackSeedUpdate keeps the track time variance only if the PDG is unchanged",
+          "[TrackSeedUpdate]") {
+  TrackSeedUpdateConfig cfg;
+  cfg.covarianceInflation   = 4.F;
+  cfg.keepTrackTimeVariance = true;
+
+  PassOneEvent ev;
+  ev.addTrack(0.F, 1.F, 1.F, 0.F, 0.25F * edm4eic::unit::ns, 211);
+  const auto cin = ev.trackParams[0].getCovariance();
+
+  SECTION("unchanged PDG: inflated track time variance and correlations") {
+    TrackSeedUpdate algo("TrackSeedUpdate");
+    configure(algo, cfg);
+    Outputs out;
+    algo.process({&ev.tracks, nullptr, nullptr, nullptr}, {&out.seeds, &out.params});
+    REQUIRE(out.params.size() == 1);
+    const auto cov = out.params[0].getCovariance();
+    for (unsigned i = 0; i < 6; ++i) {
+      CHECK(cov(5, i) == Approx(4. * cin(5, i)));
+    }
+  }
+
+  SECTION("changed PDG: open time") {
+    cfg.defaultPdg = 321;
+    TrackSeedUpdate algo("TrackSeedUpdate");
+    configure(algo, cfg);
+    Outputs out;
+    algo.process({&ev.tracks, nullptr, nullptr, nullptr}, {&out.seeds, &out.params});
+    REQUIRE(out.params.size() == 1);
+    CHECK(out.params[0].getPdg() == 321);
+    const auto cov = out.params[0].getCovariance();
+    CHECK(out.params[0].getTime() == 0.25F * edm4eic::unit::ns);
+    CHECK(cov(5, 5) == Approx(2000. * 2000.));
+    for (unsigned i = 0; i < 5; ++i) {
+      CHECK(cov(5, i) == 0.F);
+    }
+  }
+}
+
+TEST_CASE("TrackSeedUpdate requires a positive time error without t0", "[TrackSeedUpdate]") {
+  TrackSeedUpdateConfig cfg;
+  cfg.timeErrorWithoutT0 = 0.F;
+  TrackSeedUpdate algo("TrackSeedUpdate");
+  algo.applyConfig(cfg);
+  CHECK_THROWS(algo.init());
+}
+
 TEST_CASE("TrackSeedUpdate applies the event t0", "[TrackSeedUpdate]") {
   PassOneEvent ev;
   const float theta  = std::numbers::pi_v<float> / 4;
@@ -234,8 +283,21 @@ TEST_CASE("TrackSeedUpdate applies the event t0", "[TrackSeedUpdate]") {
   addT0Vertex(vertices, parts, 50.F, 9.F, 1.F, 1);
   addT0Vertex(vertices, parts, zVertex, t0, varT0, 3);
 
+  SECTION("ignored by default: open time") {
+    TrackSeedUpdateConfig cfg;
+    TrackSeedUpdate algo("TrackSeedUpdate");
+    configure(algo, cfg);
+    Outputs out;
+    algo.process({&ev.tracks, &vertices, nullptr, nullptr}, {&out.seeds, &out.params});
+
+    REQUIRE(out.params.size() == 1);
+    CHECK(out.params[0].getTime() == 0.F);
+    CHECK(out.params[0].getCovariance()(5, 5) == Approx(2000. * 2000.));
+  }
+
   SECTION("at the vertex") {
     TrackSeedUpdateConfig cfg;
+    cfg.useEventT0           = true;
     cfg.propagateT0ToPerigee = false;
     TrackSeedUpdate algo("TrackSeedUpdate");
     configure(algo, cfg);
@@ -253,6 +315,7 @@ TEST_CASE("TrackSeedUpdate applies the event t0", "[TrackSeedUpdate]") {
 
   SECTION("propagated to the perigee") {
     TrackSeedUpdateConfig cfg;
+    cfg.useEventT0           = true;
     cfg.propagateT0ToPerigee = true;
     TrackSeedUpdate algo("TrackSeedUpdate");
     configure(algo, cfg);
