@@ -733,9 +733,10 @@ jobs:
           if [ -n "${{ matrix.background }}" ] ; then
             curl --fail --silent --show-error --location --output background.json https://raw.githubusercontent.com/eic/simulation_campaign_datasets/${{ matrix.background_ref }}/config_data/${{ matrix.background }}.json
             # parse first, so that a jq failure stops the job instead of leaving backgrounds out
-            sources=$(jq -r '.[] | "\(.file) \(.freq * 1e-6) \(.status)"' background.json)
+            # (tab-separated, since the payload runs with IFS set to newline and tab only)
+            sources=$(jq -r '.[] | [.file, .freq * 1e-6, .status] | @tsv' background.json)
             n=0
-            while read -r file freq status; do
+            while IFS=$'\t' read -r file freq status; do
               n=$((n+1))
               source_args+=(--source:bg${n}:input_files "${file}" --source:bg${n}:frequency "${freq}" --source:bg${n}:skip 0 --source:bg${n}:status_offset "${status}" --source:bg${n}:repeat_on_eof true)
               stable_statuses+=" $((status+1))"
