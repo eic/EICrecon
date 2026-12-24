@@ -28,6 +28,7 @@ add_executable(
   interfaces_UniqueIDGenSvc.cc
   tracking_B0TrackSeeding.cc
   tracking_TrackSeeding.cc
+  tracking_TrackSeedUpdate.cc
   tracking_ParticleHypothesisFromPdg.cc
   pid_MergeTracks.cc
   particle_ChargedCandidateMaker.cc

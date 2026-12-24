@@ -33,6 +33,7 @@
 #include "factories/tracking/TrackParamTruthInit_factory.h"
 #include "factories/tracking/TrackProjector_factory.h"
 #include "factories/tracking/TrackPropagation_factory.h"
+#include "factories/tracking/TrackSeedUpdate_factory.h"
 #include "factories/tracking/TrackSeeding_factory.h"
 #include "factories/tracking/TrackerMeasurementFromHits_factory.h"
 #include "factories/tracking/TracksToParticles_factory.h"
@@ -445,6 +446,24 @@ void InitPlugin(JApplication* app) {
                                       .rmax = "1.1*LFHCAL_rmax"},
       }},
       app));
+
+  // Seeds for a next tracking pass, from the pass-1 tracks: perigee parameters
+  // with inflated covariance, open time, and the PDG hypothesis from the
+  // reconstructed charged particles. Not in the default output. The optional
+  // CentralTrackVerticesEventT0 is used as time prior only with useEventT0.
+  app->Add(
+      new JOmniFactoryGeneratorT<TrackSeedUpdate_factory>("CentralTrackSeedsWithPID",
+                                                          {
+                                                              "CentralCKFTracks",
+                                                              "CentralTrackVerticesEventT0",
+                                                              "ReconstructedChargedParticles",
+                                                              "CentralCKFTrackLinks",
+                                                          },
+                                                          {
+                                                              "CentralTrackSeedsWithPID",
+                                                              "CentralTrackSeedParametersWithPID",
+                                                          },
+                                                          {}, app));
 
   // B0 TRACKER
 
