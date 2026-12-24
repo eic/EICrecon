@@ -119,8 +119,8 @@ int HungarianAlgorithm::coverZeros(const Eigen::MatrixXd& cost, std::vector<bool
 
   const int n = cost.rows();
 
-    std::ranges::fill(row_covered.begin(), row_covered.end(), false);
-    std::ranges::fill(col_covered.begin(), col_covered.end(), false);
+  std::ranges::fill(row_covered.begin(), row_covered.end(), false);
+  std::ranges::fill(col_covered.begin(), col_covered.end(), false);
 
   // Step 1: Find a maximum matching
   std::vector<int> assignment(n, -1);
