@@ -24,7 +24,7 @@ namespace eicrecon {
 /// beam configurations need their own values (see
 /// src/scripts/event_t0_from_vertex.py).
 struct EventT0FromVertexConfig {
-  /// t0 at z = zReference
+  /// t0 at z = zReference, relative to the bunch crossing (taken to be at t = 0)
   double timeOffset = 0.0 * edm4eic::unit::ns;
   /// dt0/dz
   double timeVsZSlope = -3.27e-3 * edm4eic::unit::ns / edm4eic::unit::mm;

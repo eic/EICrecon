@@ -382,6 +382,17 @@ cov(t, i) = timeVsZSlope * cov(z, i), i = x, y, z                             ->
 
 Events without a vertex get an empty collection.
 
+**t0 is relative to the bunch crossing.** The algorithm gives the collision time relative to the
+nominal time at which the bunch centres cross at z = 0, and takes that crossing to be at t = 0. This
+holds for single-event (signal-only) simulation, where the defaults and the 23 ps resolution below
+were measured. EICrecon has no bunch-crossing time: hit times are absolute times in the event or
+time frame. In time-frame or signal-background-merged samples the signal collision sits at an
+arbitrary time in the frame (`SignalBackgroundMerger` draws it uniformly within the frame), so
+`position.t` is off by that time and `positionError.tt` greatly understates the error. In such
+samples t0 is only usable after adding the crossing time from another source (the accelerator
+clock in data, or a coarse track-time estimate matched to a crossing). Do not use it there as an
+absolute time prior.
+
 | Parameter | Default | Unit |
 |-----------|---------|------|
 | `timeOffset` | 0 | ns |

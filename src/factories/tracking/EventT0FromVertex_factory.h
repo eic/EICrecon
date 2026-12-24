@@ -29,8 +29,9 @@ private:
   PodioInput<edm4eic::Vertex> m_vertices_input{this};
   PodioOutput<edm4eic::Vertex> m_event_t0_output{this};
 
-  ParameterRef<double> m_timeOffset{this, "timeOffset", config().timeOffset,
-                                    "Event time at z = zReference [ns]"};
+  ParameterRef<double> m_timeOffset{
+      this, "timeOffset", config().timeOffset,
+      "Event time at z = zReference, relative to the bunch crossing [ns]"};
   ParameterRef<double> m_timeVsZSlope{this, "timeVsZSlope", config().timeVsZSlope,
                                       "Slope of event time against vertex z [ns/mm]"};
   ParameterRef<double> m_zReference{this, "zReference", config().zReference,

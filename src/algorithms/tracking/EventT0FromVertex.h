@@ -25,6 +25,12 @@ using EventT0FromVertexAlgorithm =
 /// meaningless; only their z is used. Through the z-t correlation of the
 /// colliding bunches, z predicts the collision time.
 ///
+/// t0 is relative to the bunch crossing, taken to be at t = 0 (the time at
+/// which the bunch centres cross at z = 0). This holds for signal-only
+/// simulation. In time-frame or signal-background-merged samples the signal
+/// collision sits at an unknown time in the frame, so t0 is off by that time
+/// and its uncertainty does not include it.
+///
 /// Output: at most one edm4eic::Vertex, a copy of the selected primary vertex
 /// with position.t set to t0 [ns] and positionError.tt to its variance. The
 /// time-space covariance terms follow from linear error propagation of
