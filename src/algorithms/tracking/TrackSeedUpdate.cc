@@ -35,6 +35,14 @@ namespace {
   constexpr double c_light =
       dd4hep::c_light / (dd4hep::mm / dd4hep::ns) * (edm4eic::unit::mm / edm4eic::unit::ns);
 
+  /// Strict ordering of ObjectIDs by (collectionID, index), independent of
+  /// memory addresses (and of the podio version's own comparison operators)
+  struct ObjectIDLess {
+    bool operator()(const podio::ObjectID& a, const podio::ObjectID& b) const {
+      return a.collectionID != b.collectionID ? a.collectionID < b.collectionID : a.index < b.index;
+    }
+  };
+
   /// chi2/ndf used for ranking; vertices without a valid ndf rank last
   double reducedChi2(const edm4eic::Vertex& vtx) {
     if (!(vtx.getNdf() > 0) || !std::isfinite(vtx.getChi2())) {
@@ -90,7 +98,7 @@ void TrackSeedUpdate::process(const Input& input, const Output& output) const {
 
   // Reconstructed PID, keyed by track ObjectID. The map is only used for
   // lookups; the first particle in collection order wins.
-  std::map<podio::ObjectID, int> reco_pdg;
+  std::map<podio::ObjectID, int, ObjectIDLess> reco_pdg;
   if (particles != nullptr) {
     for (const auto& particle : *particles) {
       if (particle.getPDG() == 0) {
@@ -104,7 +112,7 @@ void TrackSeedUpdate::process(const Input& input, const Output& output) const {
 
   // Truth PID, keyed by track ObjectID: the MCParticle with the largest
   // weight; the first link in collection order wins ties.
-  std::map<podio::ObjectID, std::pair<float, int>> truth_pdg;
+  std::map<podio::ObjectID, std::pair<float, int>, ObjectIDLess> truth_pdg;
   if (m_cfg.useTruthPID && links != nullptr) {
     for (const auto& link : *links) {
       const auto trk = link.getFrom();

@@ -211,7 +211,7 @@ TEST_CASE("TrackSeedUpdate uses a fixed time error without t0", "[TrackSeedUpdat
   algo.process({&ev.tracks, &vertices, nullptr, nullptr}, {&out.seeds, &out.params});
 
   REQUIRE(out.params.size() == 1);
-  const auto& cov = out.params[0].getCovariance();
+  const auto cov = out.params[0].getCovariance();
   CHECK(out.params[0].getTime() == 0.25F * edm4eic::unit::ns);
   CHECK(cov(5, 5) == Approx(100.));
   for (unsigned i = 0; i < 5; ++i) {
@@ -243,7 +243,7 @@ TEST_CASE("TrackSeedUpdate applies the event t0", "[TrackSeedUpdate]") {
     algo.process({&ev.tracks, &vertices, nullptr, nullptr}, {&out.seeds, &out.params});
 
     REQUIRE(out.params.size() == 1);
-    const auto& cov = out.params[0].getCovariance();
+    const auto cov = out.params[0].getCovariance();
     CHECK(out.params[0].getTime() == Approx(t0));
     CHECK(cov(5, 5) == Approx(varT0));
     for (unsigned i = 0; i < 5; ++i) {
