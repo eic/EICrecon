@@ -451,19 +451,19 @@ void InitPlugin(JApplication* app) {
   // with inflated covariance, open time, and the PDG hypothesis from the
   // reconstructed charged particles. Not in the default output. The optional
   // CentralTrackVerticesEventT0 is used as time prior only with useEventT0.
-  app->Add(new JOmniFactoryGeneratorT<TrackSeedUpdate_factory>(
-      "CentralTrackSeedsWithPIDAndT0",
-      {
-          "CentralCKFTracks",
-          "CentralTrackVerticesEventT0",
-          "ReconstructedChargedParticles",
-          "CentralCKFTrackLinks",
-      },
-      {
-          "CentralTrackSeedsWithPIDAndT0",
-          "CentralTrackSeedParametersWithPIDAndT0",
-      },
-      {}, app));
+  app->Add(
+      new JOmniFactoryGeneratorT<TrackSeedUpdate_factory>("CentralTrackSeedsWithPID",
+                                                          {
+                                                              "CentralCKFTracks",
+                                                              "CentralTrackVerticesEventT0",
+                                                              "ReconstructedChargedParticles",
+                                                              "CentralCKFTrackLinks",
+                                                          },
+                                                          {
+                                                              "CentralTrackSeedsWithPID",
+                                                              "CentralTrackSeedParametersWithPID",
+                                                          },
+                                                          {}, app));
 
   // B0 TRACKER
 
