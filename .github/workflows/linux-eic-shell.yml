@@ -684,7 +684,9 @@ jobs:
     # Time frames with one DIS signal event each, either on its own (sig) or mixed
     # with beam backgrounds (bkg: synchrotron radiation, electron and hadron beam gas)
     # as in simulation campaigns. Both samples are built with the same random seed,
-    # so that the signal events are the same and sit at the same time in the frame.
+    # so that the signal events are the same and, once timeframe_builder draws from
+    # independent random streams per source (eic/TimeframeBuilder#109), sit at the
+    # same time in the frame.
     runs-on: ubuntu-24.04
     needs:
     - detector-info
@@ -730,15 +732,24 @@ jobs:
           decay_statuses="2"
           if [ -n "${{ matrix.background }}" ] ; then
             curl --fail --silent --show-error --location --output background.json https://raw.githubusercontent.com/eic/simulation_campaign_datasets/${{ matrix.background_ref }}/config_data/${{ matrix.background }}.json
+            # parse first, so that a jq failure stops the job instead of leaving backgrounds out
+            sources=$(jq -r '.[] | "\(.file) \(.freq * 1e-6) \(.status)"' background.json)
             n=0
             while read -r file freq status; do
               n=$((n+1))
               source_args+=(--source:bg${n}:input_files "${file}" --source:bg${n}:frequency "${freq}" --source:bg${n}:skip 0 --source:bg${n}:status_offset "${status}" --source:bg${n}:repeat_on_eof true)
               stable_statuses+=" $((status+1))"
               decay_statuses+=" $((status+2))"
-            done < <(jq -r '.[] | "\(.file) \(.freq * 1e-6) \(.status)"' background.json)
+            done <<< "${sources}"
+            test "${n}" -eq "$(jq length background.json)"
           fi
           timeframe_builder --random-seed 1 --nevents ${{ matrix.nframes }} --duration ${{ matrix.window }} --output merged.hepmc3.tree.root "${source_args[@]}"
+          # timeframe_builder stops normally when a source runs out, so verify the number of frames
+          nframes=$(python3 -c 'import sys, uproot; print(uproot.open(sys.argv[1])["hepmc3_tree"].num_entries)' merged.hepmc3.tree.root)
+          if [ "${nframes}" != "${{ matrix.nframes }}" ] ; then
+            echo "::error::merged file holds ${nframes} frames instead of ${{ matrix.nframes }}"
+            exit 1
+          fi
           npsim --numberOfThreads $(getconf _NPROCESSORS_ONLN) --compactFile ${DETECTOR_PATH}/${DETECTOR}_${{ matrix.detector_config }}.xml -N ${{ matrix.nframes }} --runType batch --hepmc3.useHepMC3 true --inputFiles merged.hepmc3.tree.root --physics.alternativeStableStatuses "${stable_statuses}" --physics.alternativeDecayStatuses "${decay_statuses}" --filter.tracker edep0 --random.seed 1 --random.enableEventSeed --outputConfig.useRNTuple true --outputFile sim_${{ matrix.sample }}_${{ matrix.beam }}_minQ2=${{ matrix.minq2 }}_${{ matrix.detector_config }}.edm4hep.rnt.root -v WARNING
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
