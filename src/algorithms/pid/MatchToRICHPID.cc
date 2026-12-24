@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <memory>
 #include <tuple>
 #include <utility>
@@ -65,7 +66,9 @@ void MatchToRICHPID::process(const MatchToRICHPID::Input& input,
      *   by proximity matching to the associated track
      * - converts this `CherenkovParticleID` object's PID hypotheses to `ParticleID` objects,
      *   relates them to `in_part`, and adds them to the collection `out_pids` for persistency
-     * - returns `true` iff PID objects were found and linked
+     * - sets the PID decision (`particleIDUsed`, `PDG`, `mass`, `energy`) from the hypothesis
+     *   with the highest likelihood, if that likelihood is positive
+     * - returns `true` iff PID objects were found and linked, and a PID decision was made
      */
 bool MatchToRICHPID::linkCherenkovPID(edm4eic::MutableReconstructedParticle& in_part,
                                       const edm4eic::CherenkovParticleIDCollection& in_pids,
@@ -158,8 +161,37 @@ bool MatchToRICHPID::linkCherenkovPID(edm4eic::MutableReconstructedParticle& in_
     }
     in_part.addToParticleIDs(out_pid);
   }
-  in_part.setParticleIDUsed(in_part.getParticleIDs().at(0)); // highest likelihood is the first
+
+  // choose the PID decision: the hypothesis with the highest likelihood, which is the first
+  // one after sorting (a stable sort, so ties keep the order of the IRT hypotheses).
+  // IRT hypothesis weights are sums of non-negative PDF integrals over detected photons,
+  // which start at 0, so a best weight that is not positive means that no photon was
+  // compatible with any hypothesis: there is no PID information, and no decision is made.
+  const auto best_pid = in_part.getParticleIDs().at(0);
+  if (!(best_pid.getLikelihood() > 0)) {
+    trace("  => best hypothesis has likelihood {}; no PID decision", best_pid.getLikelihood());
+    return false;
+  }
+
+  // IRT hypotheses carry unsigned PDG codes (e.g. 11, 211, 321, 2212 from `pdgList`):
+  // sign the code so that the particle's charge matches the reconstructed charge
+  // (e.g. pi- => -211, but e- => +11)
+  // Note that future changes may introduce signed PDG hypotheses
+  const int hyp_pdg        = std::abs(best_pid.getPDG());
+  const auto& hyp_particle = m_particleSvc.particle(hyp_pdg);
+  if (hyp_particle.pdgCode != hyp_pdg || hyp_particle.charge == 0) {
+    warning("best hypothesis PDG {} is not a known charged particle; no PID decision", hyp_pdg);
+    return false;
+  }
+  const int signed_pdg =
+      (hyp_particle.charge > 0) == (in_part.getCharge() > 0) ? hyp_pdg : -hyp_pdg;
+
+  in_part.setParticleIDUsed(best_pid);
   in_part.setGoodnessOfPID(1); // FIXME: not used yet, aside from 0=noPID vs 1=hasPID
+  in_part.setPDG(signed_pdg);
+  in_part.setMass(hyp_particle.mass);
+  in_part.setEnergy(
+      std::hypot(edm4hep::utils::magnitude(in_part.getMomentum()), hyp_particle.mass));
 
   // trace logging
   trace("    {:.^50}", " PID results ");

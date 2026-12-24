@@ -15,6 +15,7 @@
 
 #include "MatchToRICHPIDConfig.h"
 #include "algorithms/interfaces/WithPodConfig.h"
+#include "services/particle/ParticleSvc.h"
 
 namespace eicrecon {
 
@@ -43,6 +44,8 @@ private:
   bool linkCherenkovPID(edm4eic::MutableReconstructedParticle& in_part,
                         const edm4eic::CherenkovParticleIDCollection& in_pids,
                         edm4hep::ParticleIDCollection& out_pids) const;
+
+  const algorithms::ParticleSvc& m_particleSvc = algorithms::ParticleSvc::instance();
 };
 
 } // namespace eicrecon
