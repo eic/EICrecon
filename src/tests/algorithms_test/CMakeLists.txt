@@ -29,10 +29,12 @@ add_executable(
   tracking_B0TrackSeeding.cc
   tracking_TrackSeeding.cc
   tracking_EventT0FromVertex.cc
+  tracking_ParticleHypothesisFromPdg.cc
   pid_MergeTracks.cc
   particle_ChargedCandidateMaker.cc
   particle_flow_CaloRemnantCombiner.cc
   particle_flow_TrackProtoClusterMatchPromoter.cc
+  pid_MatchToRICHPID.cc
   pid_MergeParticleID.cc
   pid_lut_PIDLookup.cc
   meta_Cloner.cc
