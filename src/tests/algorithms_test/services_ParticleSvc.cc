@@ -5,9 +5,13 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <services/particle/ParticleSvc.h>
+#include <initializer_list>
+#include <map>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 using algorithms::ParticleSvc;
 using Catch::Matchers::WithinRel;
