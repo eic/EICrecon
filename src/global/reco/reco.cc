@@ -226,37 +226,37 @@ void InitPlugin(JApplication* app) {
       "ScatteredElectronsEMinusPzByPt", {"ScatteredElectronsEMinusPz"},
       {"ScatteredElectronsEMinusPzByPt"}, app));
 
-  // Forward
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterMatch_factory>(
-      "EcalEndcapPTrackClusterMatches", {"CalorimeterTrackProjections", "EcalEndcapPClusters"},
-      {"EcalEndcapPTrackClusterMatches"}, {.calo_id = "EcalEndcapP_ID"}, app));
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterMatch_factory>(
-      "LFHCALTrackClusterMatches", {"CalorimeterTrackProjections", "LFHCALClusters"},
-      {"LFHCALTrackClusterMatches"}, {.calo_id = "LFHCAL_ID"}, app));
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterMatch_factory>(
-      "HcalEndcapPInsertClusterMatches",
-      {"CalorimeterTrackProjections", "HcalEndcapPInsertClusters"},
-      {"HcalEndcapPInsertTrackClusterMatches"}, {.calo_id = "HcalEndcapPInsert_ID"}, app));
-
-  // Barrel
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterMatch_factory>(
-      "EcalBarrelTrackClusterMatches", {"CalorimeterTrackProjections", "EcalBarrelClusters"},
-      {"EcalBarrelTrackClusterMatches"}, {.calo_id = "EcalBarrel_ID"}, app));
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterMatch_factory>(
-      "HcalBarrelTrackClusterMatches", {"CalorimeterTrackProjections", "HcalBarrelClusters"},
-      {"HcalBarrelTrackClusterMatches"}, {.calo_id = "HcalBarrel_ID"}, app));
-
-  // Backward
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterMatch_factory>(
-      "EcalEndcapNTrackClusterMatches", {"CalorimeterTrackProjections", "EcalEndcapNClusters"},
-      {"EcalEndcapNTrackClusterMatches"}, {.calo_id = "EcalEndcapN_ID"}, app));
-
-  app->Add(new JOmniFactoryGeneratorT<TrackClusterMatch_factory>(
-      "HcalEndcapNTrackClusterMatches", {"CalorimeterTrackProjections", "HcalEndcapNClusters"},
-      {"HcalEndcapNTrackClusterMatches"}, {.calo_id = "HcalEndcapN_ID"}, app));
+  // Track-cluster matching. For each calorimeter <name>:
+  //   {CalorimeterTrackProjections, <name>Clusters} -> <name>TrackClusterMatches,
+  //   using the geometry constant <name>_ID,
+  // so the cluster collection, output and calo_id are paired in one place.
+  struct MatchedCalo {
+    std::string name;
+    // empty: <name>TrackClusterMatches. The default member initializer is needed for
+    // designated initialization without -Wmissing-designated-field-initializers.
+    std::string factoryPrefix{}; // NOLINT(readability-redundant-member-init)
+  };
+  const std::vector<MatchedCalo> matchedCalos{
+      // forward
+      {.name = "EcalEndcapP"},
+      {.name = "LFHCAL"},
+      // historical factory prefix, kept so parameter names do not change
+      {.name = "HcalEndcapPInsert", .factoryPrefix = "HcalEndcapPInsertClusterMatches"},
+      // barrel
+      {.name = "EcalBarrel"},
+      {.name = "HcalBarrel"},
+      // backward
+      {.name = "EcalEndcapN"},
+      {.name = "HcalEndcapN"},
+  };
+  for (const auto& calo : matchedCalos) {
+    const auto& name   = calo.name;
+    const auto matches = name + "TrackClusterMatches";
+    app->Add(new JOmniFactoryGeneratorT<TrackClusterMatch_factory>(
+        calo.factoryPrefix.empty() ? matches : calo.factoryPrefix,
+        {"CalorimeterTrackProjections", name + "Clusters"}, {matches}, {.calo_id = name + "_ID"},
+        app));
+  }
 
   app->Add(new JOmniFactoryGeneratorT<TransformBreitFrame_factory>(
       "ReconstructedBreitFrameParticles",
