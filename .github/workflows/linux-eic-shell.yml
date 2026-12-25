@@ -1504,11 +1504,15 @@ jobs:
           doxygen Doxyfile
           mkdir -p publishing_docs
           mv html publishing_docs/doxygen
+      - name: Archive GitHub Pages staging content
+        run: |
+          tar -cf "${RUNNER_TEMP}/github-pages-staging-doxygen.tar" -C publishing_docs .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: github-pages-staging-doxygen
-          path: publishing_docs/
+          path: ${{ runner.temp }}/github-pages-staging-doxygen.tar
           if-no-files-found: error
+          retention-days: 7
 
   build-docs:
     runs-on: ubuntu-24.04
@@ -1626,11 +1630,15 @@ jobs:
         if: github.ref_name == 'main'
         run: |
           cat publishing_docs/capybara/index.md >> $GITHUB_STEP_SUMMARY
+      - name: Archive GitHub Pages staging content
+        run: |
+          tar -cf "${RUNNER_TEMP}/github-pages-staging-main.tar" -C publishing_docs .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: github-pages-staging-main
-          path: publishing_docs/
+          path: ${{ runner.temp }}/github-pages-staging-main.tar
           if-no-files-found: error
+          retention-days: 7
 
   collect-docs:
     runs-on: ubuntu-24.04
@@ -1648,18 +1656,22 @@ jobs:
       github.event_name != 'schedule' &&
       github.event_name != 'merge_group'
     steps:
-      - name: Merge GitHub Pages staging artifact
-        uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: github-pages-staging
-          pattern: |
-            github-pages-staging-*
-          delete-merged: true
-      - name: Download GitHub Pages staging artifact
+      # The staging artifacts each contain a single tar file, since the artifact
+      # actions run out of heap memory when merging ~1M individual files.
+      - name: Download GitHub Pages staging artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: github-pages-staging
-          path: publishing_docs/
+          pattern: github-pages-staging-*
+          path: staging/
+          merge-multiple: true
+      - name: Extract GitHub Pages staging artifacts
+        run: |
+          mkdir -p publishing_docs
+          for archive in staging/github-pages-staging-*.tar; do
+            echo "Extracting ${archive}"
+            tar -xf "${archive}" -C publishing_docs
+            rm "${archive}"
+          done
       - name: Make PR summary page
         run: |
           echo "### PRs" >> publishing_docs/pr/index.md

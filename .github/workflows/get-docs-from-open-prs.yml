@@ -91,8 +91,15 @@ jobs:
           path: publishing_docs/pr/${{ github.event.pull_request.number }}/capybara/
       - name: Remove doxygen in PR
         run: rm -rf publishing_docs/pr/*/doxygen
+      # Upload a single tar file: upload-artifact runs out of heap memory with
+      # the ~1M small files in the docs and capybara reports of all open PRs.
+      - name: Archive GitHub Pages staging content
+        run: |
+          mkdir -p publishing_docs/pr
+          tar -cf "${RUNNER_TEMP}/github-pages-staging-prs.tar" -C publishing_docs .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: github-pages-staging-prs
-          path: publishing_docs/
-          if-no-files-found: ignore
+          path: ${{ runner.temp }}/github-pages-staging-prs.tar
+          if-no-files-found: error
+          retention-days: 7
