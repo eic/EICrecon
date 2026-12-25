@@ -89,6 +89,28 @@ TEST_CASE("a particle table can be read from a stream", "[ParticleSvc]") {
     CHECK(map.at(-2212).name == "p~-");
   }
 
+  SECTION("comment lines without text are skipped") {
+    std::istringstream in("#\n#   \n# test table\n" + header +
+                          "22,0,0,0,0,0,0,,5,-1,-1,0,0,0,0,gamma,,\\gamma\n");
+    std::string source;
+    const auto map = ParticleSvc::readTable(in, &source);
+    CHECK(source == "test table");
+    CHECK(map.size() == 1);
+  }
+
+  SECTION("fields that are not entirely a finite number are rejected") {
+    const std::string tail = ",0,0,0,0,0,1,-1,-1,5,2,3,0,0,pi,uD,\\pi^{+}\n";
+    for (const std::string mass : {"139.57039oops", "inf", "nan", "", " 139.57039"}) {
+      std::istringstream in(header + "211," + mass + tail);
+      CHECK_THROWS_AS(ParticleSvc::readTable(in), std::runtime_error);
+    }
+    std::istringstream bad_id(header + "211x,139.57039" + tail);
+    CHECK_THROWS_AS(ParticleSvc::readTable(bad_id), std::runtime_error);
+    std::istringstream bad_charge(header +
+                                  "211,139.57039,0,0,0,0,0,1,-1,-1,5,2,3.0,0,0,pi,uD,\\pi^{+}\n");
+    CHECK_THROWS_AS(ParticleSvc::readTable(bad_charge), std::runtime_error);
+  }
+
   SECTION("malformed tables are rejected") {
     std::istringstream no_header("211,139.57039\n");
     CHECK_THROWS_AS(ParticleSvc::readTable(no_header), std::runtime_error);

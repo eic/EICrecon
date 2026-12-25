@@ -4,12 +4,15 @@
 #include "ParticleSvc.h"
 
 #include <algorithm>
+#include <charconv>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -34,6 +37,17 @@ namespace {
       fields.push_back(field);
     }
     return fields;
+  }
+
+  // The whole field has to be a number: no prefix match as with std::stoi and std::stod
+  template <typename T> T parseNumber(const std::string& field) {
+    T value{};
+    const auto* last     = field.data() + field.size();
+    const auto [end, ec] = std::from_chars(field.data(), last, value);
+    if (ec != std::errc{} || end != last) {
+      throw std::invalid_argument("not a number: " + field);
+    }
+    return value;
   }
 
   std::string chargeSuffix(int charge) {
@@ -65,8 +79,9 @@ ParticleSvc::ParticleMap ParticleSvc::readTable(std::istream& in, std::string* s
       continue;
     }
     if (line.front() == '#') {
-      if (source != nullptr && source->empty()) {
-        *source = line.substr(line.find_first_not_of("# "));
+      const auto text = line.find_first_not_of("# ");
+      if (source != nullptr && source->empty() && text != std::string::npos) {
+        *source = line.substr(text);
       }
       continue;
     }
@@ -94,15 +109,19 @@ ParticleSvc::ParticleMap ParticleSvc::readTable(std::istream& in, std::string* s
                                std::to_string(line_number) + " of particle table");
     }
     try {
-      const int pdg      = std::stoi(fields[col_id]);
-      const int charge_3 = std::stoi(fields[col_charge]);
+      const int pdg      = parseNumber<int>(fields[col_id]);
+      const int charge_3 = parseNumber<int>(fields[col_charge]);
       if (charge_3 % kChargeUnitsPerE != 0 || std::abs(charge_3) > 4 * kChargeUnitsPerE) {
         continue; // quarks and diquarks, or unknown charge
       }
       const int charge = charge_3 / kChargeUnitsPerE;
       // a negative mass means that it is not known (neutrinos)
-      const double mass = std::max(0.0, std::stod(fields[col_mass])) * kMeV;
-      const bool barred = pdg < 0 && std::stoi(fields[col_anti]) == kAntiBarred;
+      const double mass_MeV = parseNumber<double>(fields[col_mass]);
+      if (!std::isfinite(mass_MeV)) {
+        throw std::invalid_argument("mass is not finite");
+      }
+      const double mass = std::max(0.0, mass_MeV) * kMeV;
+      const bool barred = pdg < 0 && parseNumber<int>(fields[col_anti]) == kAntiBarred;
       if (charge != 0) {
         charged_names.insert(fields[col_name]);
       }
