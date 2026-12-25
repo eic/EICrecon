@@ -131,6 +131,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <tuple>
 #include <utility>
@@ -344,7 +345,7 @@ void MPGDTrackerDigi::process(const MPGDTrackerDigi::Input& input,
               vIDs, surfPos[0] / cm, surfPos[1] / cm, (pn != 0) ? 'n' : 'p');
       }
       // ***** DEBUGGING INFO
-      if (level() >= algorithms::LogLevel::kDebug) {
+      if (level() <= algorithms::LogLevel::kDebug) {
         std::string sCellID = (pn != 0) ? "cellIDn" : "cellIDp";
         if (pn == 0) {
           debug("  =>=>");
@@ -790,7 +791,7 @@ bool MPGDTrackerDigi::cCoalesceExtend(const Input& input, int& idx,
   }
   cIDs.push_back(sim_hit.getCellID());
   std::vector<int> subHitList;
-  if (level() >= algorithms::LogLevel::kDebug) {
+  if (level() <= algorithms::LogLevel::kDebug) {
     subHitList.push_back(idx);
   }
   // Continuations?
@@ -874,7 +875,7 @@ bool MPGDTrackerDigi::cCoalesceExtend(const Input& input, int& idx,
       }
       // ***** BOOK-KEEPING
       cIDs.push_back(sim_hjt.getCellID());
-      if (level() >= algorithms::LogLevel::kDebug) {
+      if (level() <= algorithms::LogLevel::kDebug) {
         subHitList.push_back(jdx);
       }
       // ***** CONTINUATION?
@@ -908,17 +909,23 @@ bool MPGDTrackerDigi::cCoalesceExtend(const Input& input, int& idx,
   // ***** FLAG CASES W/ UNEXPECTED OUTCOME
   flagUnexpected(header, 0, (tRef.rMin() + tRef.rMax()) / 2, sim_hit, lpini, lpend, lpos, lmom);
   // ***** UPDATE (local position <lpos>, DoF)
-  double DoF2 = 0, dir = 0;
+  double DoF2 = 0;
+  double dir  = 0;
+  const std::span<double, 3> lposUpdated(lpos, 3);
   for (int i = 0; i < 3; i++) {
-    double neu = (lpini[i] + lpend[i]) / 2, alt = lpos[i];
-    lpos[i]  = neu;
-    double d = neu - alt;
-    dir += d * lmom[i];
+    const double neu        = (gsl::at(lpini, i) + gsl::at(lpend, i)) / 2;
+    const double alt        = gsl::at(lposUpdated, i);
+    gsl::at(lposUpdated, i) = neu;
+    double d                = neu - alt;
+    dir += d * gsl::at(lmom, i);
     DoF2 += d * d;
   }
-  // Update time by ToF from original subHit to extended/COALESCED.
-  time += ((dir > 0) ? 1 : ((dir < 0) ? -1 : 0)) * sqrt(DoF2) / dd4hep::c_light;
-  if (level() >= algorithms::LogLevel::kDebug) {
+  // Update time by ToF from original subHit to extended/COALESCED. Positions are in DD4hep
+  // units (cm = 1, s = 1), so length / dd4hep::c_light is in DD4hep time units: convert to EDM ns.
+  const int tofSign = static_cast<int>(dir > 0) - static_cast<int>(dir < 0);
+  const double tof  = std::sqrt(DoF2) / dd4hep::c_light / dd4hep::ns * edm4eic::unit::ns;
+  time += tofSign * tof;
+  if (level() <= algorithms::LogLevel::kDebug) {
     debug("--------------------");
     printSubHitList(input, subHitList);
     debug("  =");
@@ -973,7 +980,7 @@ bool MPGDTrackerDigi::bCoalesceExtend(const Input& input, int& idx,
   }
   cIDs.push_back(sim_hit.getCellID());
   std::vector<int> subHitList;
-  if (level() >= algorithms::LogLevel::kDebug) {
+  if (level() <= algorithms::LogLevel::kDebug) {
     subHitList.push_back(idx);
   }
   // Continuations?
@@ -1046,7 +1053,7 @@ bool MPGDTrackerDigi::bCoalesceExtend(const Input& input, int& idx,
       }
       // ***** BOOK-KEEPING
       cIDs.push_back(sim_hjt.getCellID());
-      if (level() >= algorithms::LogLevel::kDebug) {
+      if (level() <= algorithms::LogLevel::kDebug) {
         subHitList.push_back(jdx);
       }
       // ***** CONTINUATION?
@@ -1077,17 +1084,23 @@ bool MPGDTrackerDigi::bCoalesceExtend(const Input& input, int& idx,
   // ***** FLAG CASES W/ UNEXPECTED OUTCOME
   flagUnexpected(header, 1, 0, sim_hit, lpini, lpend, lpos, lmom);
   // ***** UPDATE (local position <lpos>, DoF)
-  double DoF2 = 0, dir = 0;
+  double DoF2 = 0;
+  double dir  = 0;
+  const std::span<double, 3> lposUpdated(lpos, 3);
   for (int i = 0; i < 3; i++) {
-    double neu = (lpini[i] + lpend[i]) / 2, alt = lpos[i];
-    lpos[i]  = neu;
-    double d = neu - alt;
-    dir += d * lmom[i];
+    const double neu        = (gsl::at(lpini, i) + gsl::at(lpend, i)) / 2;
+    const double alt        = gsl::at(lposUpdated, i);
+    gsl::at(lposUpdated, i) = neu;
+    double d                = neu - alt;
+    dir += d * gsl::at(lmom, i);
     DoF2 += d * d;
   }
-  // Update time by ToF from original subHit to extended/COALESCED.
-  time += ((dir > 0) ? 1 : ((dir < 0) ? -1 : 0)) * sqrt(DoF2) / dd4hep::c_light;
-  if (level() >= algorithms::LogLevel::kDebug) {
+  // Update time by ToF from original subHit to extended/COALESCED. Positions are in DD4hep
+  // units (cm = 1, s = 1), so length / dd4hep::c_light is in DD4hep time units: convert to EDM ns.
+  const int tofSign = static_cast<int>(dir > 0) - static_cast<int>(dir < 0);
+  const double tof  = std::sqrt(DoF2) / dd4hep::c_light / dd4hep::ns * edm4eic::unit::ns;
+  time += tofSign * tof;
+  if (level() <= algorithms::LogLevel::kDebug) {
     debug("--------------------");
     printSubHitList(input, subHitList);
     debug("  =");
