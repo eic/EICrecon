@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -43,8 +44,9 @@ namespace {
   // The whole field has to be a number: no prefix match as with std::stoi and std::stod
   template <typename T> T parseNumber(const std::string& field) {
     T value{};
-    const auto* last     = field.data() + field.size();
-    const auto [end, ec] = std::from_chars(field.data(), last, value);
+    const auto* first    = std::to_address(field.cbegin());
+    const auto* last     = std::to_address(field.cend());
+    const auto [end, ec] = std::from_chars(first, last, value);
     if (ec != std::errc{} || end != last) {
       throw std::invalid_argument("not a number: " + field);
     }
@@ -52,7 +54,9 @@ namespace {
   }
 
   std::string chargeSuffix(int charge) {
-    return std::string(static_cast<std::size_t>(std::abs(charge)), charge > 0 ? '+' : '-');
+    // not a braced initializer list, which would select the std::initializer_list<char> constructor
+    std::string suffix(static_cast<std::size_t>(std::abs(charge)), charge > 0 ? '+' : '-');
+    return suffix;
   }
 
 } // namespace
@@ -68,7 +72,12 @@ ParticleSvc::ParticleMap ParticleSvc::readTable(std::istream& in, std::string* s
   std::vector<Row> rows;
   std::set<std::string> charged_names;
 
-  std::size_t col_id = 0, col_mass = 0, col_anti = 0, col_charge = 0, col_name = 0, n_cols = 0;
+  std::size_t col_id     = 0;
+  std::size_t col_mass   = 0;
+  std::size_t col_anti   = 0;
+  std::size_t col_charge = 0;
+  std::size_t col_name   = 0;
+  std::size_t n_cols     = 0;
   std::string line;
   std::size_t line_number = 0;
   while (std::getline(in, line)) {
@@ -90,7 +99,7 @@ ParticleSvc::ParticleMap ParticleSvc::readTable(std::istream& in, std::string* s
     if (n_cols == 0) {
       // column header
       auto column = [&fields](std::string_view name) {
-        auto it = std::find(fields.begin(), fields.end(), name);
+        auto it = std::ranges::find(fields, name);
         if (it == fields.end()) {
           throw std::runtime_error("ParticleSvc: particle table has no column " +
                                    std::string(name));
@@ -117,7 +126,7 @@ ParticleSvc::ParticleMap ParticleSvc::readTable(std::istream& in, std::string* s
       }
       const int charge = charge_3 / kChargeUnitsPerE;
       // a negative mass means that it is not known (neutrinos)
-      const double mass_MeV = parseNumber<double>(fields[col_mass]);
+      const auto mass_MeV = parseNumber<double>(fields[col_mass]);
       if (!std::isfinite(mass_MeV)) {
         throw std::invalid_argument("mass is not finite");
       }
