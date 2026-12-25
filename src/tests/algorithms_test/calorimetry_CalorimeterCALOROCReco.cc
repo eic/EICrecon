@@ -121,9 +121,9 @@ static eicrecon::CalorimeterCALOROCRecoConfig make_cfg(const std::string& lut_pa
 }
 
 // ── TOA formula (for expected-value computation in tests) ──────────────────────
-// toa = samplePhase*(25/1042) + (timeStamp + idx_toa)*25 - timeOfArrival*(25/1024)
+// toa = samplePhase*(25/1024) + (timeStamp + idx_toa)*25 - timeOfArrival*(25/1024)
 static double expected_toa(int samplePhase, int timeStamp, int idx_toa, uint16_t toa_val) {
-  return samplePhase * (25.0 / 1042.0) + (timeStamp + idx_toa) * 25.0 - toa_val * (25.0 / 1024.0);
+  return samplePhase * (25.0 / 1024.0) + (timeStamp + idx_toa) * 25.0 - toa_val * (25.0 / 1024.0);
 }
 
 static uint64_t make_cell_id() {
@@ -297,6 +297,29 @@ TEST_CASE("CalorimeterCALOROCReco: time walk correction of the time of arrival",
 
     REQUIRE(recohits->size() == 1);
     REQUIRE_THAT((*recohits)[0].getTime(), Catch::Matchers::WithinAbs(toa_raw - 100.0, 1e-4));
+  }
+
+  // Nonzero sample phase: 512 * 25/1024 + (1 + 0) * 25 - 512 * 25/1024 = 25 ns
+  // (sensitive to the phase/ToA bin width, unlike phase 0 with ToA 512)
+  {
+    edm4eic::RawCALOROCHitCollection adc_coll_phase;
+    make_raw_hit(adc_coll_phase, cellID, 1, 512, 100, 50, 512);
+    const double toa_phase = expected_toa(512, 1, 0, 512);
+    REQUIRE_THAT(toa_phase, Catch::Matchers::WithinAbs(25.0, 1e-9));
+
+    auto cfg        = make_cfg(lut_path);
+    cfg.timeWalkCor = false;
+    eicrecon::CalorimeterCALOROCReco algo("CALOROCRecoPhase");
+    algo.applyConfig(cfg);
+    algo.init();
+
+    auto recohits = std::make_unique<edm4eic::CalorimeterHitCollection>();
+    auto rawhits  = std::make_unique<edm4hep::RawCalorimeterHitCollection>();
+    algo.process({&npe_coll, &adc_coll_phase, nullptr},
+                 {recohits.get(), rawhits.get(), nullptr, nullptr});
+
+    REQUIRE(recohits->size() == 1);
+    REQUIRE_THAT((*recohits)[0].getTime(), Catch::Matchers::WithinAbs(toa_phase, 1e-4));
   }
 }
 
