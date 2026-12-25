@@ -51,10 +51,10 @@ void TrackClusterMergeSplitter::process(const TrackClusterMergeSplitter::Input& 
     return;
   }
 
-  // emit debugging message if no matched tracks in collection
+  // emit debugging message if no matched tracks in collection; unmatched
+  // clusters are still copied to the output in step 4 below
   if (in_matches->empty()) {
     debug("No matched tracks in collection.");
-    return;
   }
 
   // --------------------------------------------------------------------------
