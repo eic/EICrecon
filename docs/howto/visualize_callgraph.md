@@ -75,7 +75,7 @@ Here is an example for the *EcalEndcapN*:
 
 ~~~bash
 eicrecon -Pplugins=callgraph \
-   -Ppodio:output_collections=EcalEndcapNMergedClusters \
+   -Ppodio:output_collections=EcalEndcapNClusters \
    sim_file.edm4hep.root
 ~~~
 
@@ -101,8 +101,8 @@ arrows, and the total time is the self time of all factories together. The graph
 written by EICrecon's `callgraph` plugin include a legend with these definitions.
 
 Note that the only factory specified in the above example was for the
-`EcalEndcapNMergedClusters` collection. All of the other factories shown
-were activated  in order to satisfy the request for the `EcalEndcapNMergedClusters`
+`EcalEndcapNClusters` collection. All of the other factories shown
+were activated  in order to satisfy the request for the `EcalEndcapNClusters`
 objects. If instead we would have specified only the `EcalEndcapNRecHits`, then
 only the `EcalEndcapNRecHits` and `EcalEndcapNRawHits` factories would have shown
 up in the plot.

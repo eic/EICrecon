@@ -32,18 +32,16 @@ using LambdaReconstructionAlgorithm = algorithms::Algorithm<
  * The reconstruction proceeds in five stages:
  * 1. collect photon and neutron candidates from the configured far-forward
  *   neutral collections and split them into detector categories;
- * 2. build pi0 candidates from all photon pairs passing the configured pi0
- *   invariant-mass window;
- * 3. combine accepted pi0 candidates with neutron candidates to form Lambda
- *   candidates passing the configured Lambda invariant-mass window;
- * 4. rank the surviving candidates according to detector-preference and
- *   mass-compatibility criteria;
+ * 2. build pi0 candidates from all photon pairs with a positive invariant mass
+ *   squared (no mass-window cut is applied);
+ * 3. combine each pi0 candidate with each neutron candidate and run the
+ *   Lambda reconstruction on the triplet;
+ * 4. rank the candidates by a mass chi2: the pi0 and Lambda mass residuals,
+ *   each divided by `pi0Window` / `lambdaMassWindow` times the nominal mass
+ *   (these are resolutions, not cuts); ties are broken by neutron detector
+ *   category (ZDC first), then by particle indices;
  * 5. run the final Lambda reconstruction on the best candidate and store the
  *   resulting Lambda and decay products.
- *
- * The current ranking gives priority to candidates containing a ZDC neutron,
- * then to candidates containing more ZDC photons, followed by the combined
- * pi0/Lambda mass residual score and forward kinematics.
  */
 class LambdaReconstruction : public LambdaReconstructionAlgorithm,
                              public WithPodConfig<LambdaReconstructionConfig> {
