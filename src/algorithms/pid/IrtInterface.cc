@@ -238,7 +238,19 @@ void IrtInterface::process(const IrtInterface::Input& input,
       continue;
     }
 
+    auto parents = mcparticle.getParents();
+    if (parents.size() != 1) {
+      continue;
+    }
+    unsigned parent_id = mcparticle.parents_begin()->id().index;
+    auto parent_it     = MCParticle_to_ChargedParticle.find(parent_id);
+    if (parent_it == MCParticle_to_ChargedParticle.end()) {
+      continue;
+    }
+    auto* parent = parent_it->second;
+
     // Create an optical photon class instance and populate it; units: [mm], [ns], [eV];
+    // (only after the checks above, so that rejected hits do not leak a photon)
     auto* photon = new IRT2::OpticalPhoton();
 
     // Information provided by the hit itself: detection position and time;
@@ -250,16 +262,6 @@ void IrtInterface::process(const IrtInterface::Input& input,
     photon->SetVertexMomentum((1 / edm4eic::unit::eV) *
                               Tools::PodioVector3_to_TVector3(mcparticle.getMomentum()));
     photon->SetVertexTime(mcparticle.getTime());
-
-    auto parents = mcparticle.getParents();
-    if (parents.size() != 1) {
-      continue;
-    }
-    unsigned parent_id = mcparticle.parents_begin()->id().index;
-    if (!MCParticle_to_ChargedParticle.contains(parent_id)) {
-      continue;
-    }
-    auto* parent = MCParticle_to_ChargedParticle[parent_id];
 
     TVector3 vtx = Tools::PodioVector3_to_TVector3(mcparticle.getVertex());
     // FIXME: may want to use the very first projection rather than the IP info?;
