@@ -360,10 +360,12 @@ std::pair<float, float> TrackSeeding::spacePointVarianceZR(const edm4eic::Tracke
     if (is != m_geoSvc->surfaceMap().end()) {
       surface = is->second;
     }
-  } catch (const std::exception&) {
+  } catch (const std::exception& e) {
     // no DD4hep volume for this cell ID
+    trace("No DD4hep volume for cellID {:#x}: {}", hit.getCellID(), e.what());
   }
   if (surface == nullptr) {
+    trace("No surface for cellID {:#x}, using larger local variance", hit.getCellID());
     // Without a surface the orientation is unknown: take the larger variance in both directions
     const float var = std::max(err.xx, err.yy);
     return {var, var};
