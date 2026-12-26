@@ -12,15 +12,19 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <edm4eic/CalorimeterHitCollection.h>
 #include <edm4eic/ProtoClusterCollection.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector3f.h>
+#include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
 #include <spdlog/common.h>
 #include <spdlog/logger.h>
 #include <spdlog/spdlog.h>
-#include <gsl/pointers>
 #include <cmath>
+#include <cstddef>
+#include <gsl/pointers>
 #include <limits>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <variant>
@@ -248,6 +252,66 @@ TEST_CASE("the clustering algorithm runs", "[CalorimeterIslandCluster]") {
       REQUIRE((*protoclust_coll)[0].hits_size() == 3);
       REQUIRE((*protoclust_coll)[0].weights_size() == 3);
     }
+  }
+
+  SECTION("with non-zero hit and center energy thresholds") {
+    cfg.minClusterHitEdep    = 0.5 * edm4eic::unit::GeV;
+    cfg.minClusterCenterEdep = 3.0 * edm4eic::unit::GeV;
+    cfg.splitCluster         = false;
+    cfg.localDistXY          = {1 * dd4hep::mm, 1 * dd4hep::mm};
+    algo.applyConfig(cfg);
+    algo.init();
+
+    // Hits along a diagonal, each 0.9 mm apart in local x and y (neighbours within 1 mm):
+    //  [0] 1.0 GeV  above hit threshold, below center threshold: absorbed into cluster of [1]
+    //  [1] 6.0 GeV  cluster center
+    //  [2] 0.1 GeV  below hit threshold: excluded, breaks the chain between [1] and [3]
+    //  [3] 5.0 GeV  cluster center of a separate cluster
+    //  [4] 1.0 GeV  isolated, below center threshold: no cluster
+    struct HitSpec {
+      float energy;
+      float local;
+    };
+    const std::vector<HitSpec> specs{{.energy = 1.0, .local = 0.0},
+                                     {.energy = 6.0, .local = 0.9},
+                                     {.energy = 0.1, .local = 1.8},
+                                     {.energy = 5.0, .local = 2.7},
+                                     {.energy = 1.0, .local = 10.0}};
+    edm4eic::CalorimeterHitCollection hits_coll;
+    for (std::size_t i = 0; i < specs.size(); ++i) {
+      hits_coll.create(i,                                // std::uint64_t cellID,
+                       specs[i].energy,                  // float energy,
+                       0.0,                              // float energyError,
+                       0.0,                              // float time,
+                       0.0,                              // float timeError,
+                       edm4hep::Vector3f(0.0, 0.0, 0.0), // edm4hep::Vector3f position,
+                       edm4hep::Vector3f(1.0, 1.0, 0.0), // edm4hep::Vector3f dimension,
+                       0,                                // std::int32_t sector,
+                       0,                                // std::int32_t layer,
+                       edm4hep::Vector3f(specs[i].local, specs[i].local, 0.0) // local
+      );
+    }
+    auto protoclust_coll = std::make_unique<edm4eic::ProtoClusterCollection>();
+    algo.process({&hits_coll}, {protoclust_coll.get()});
+
+    REQUIRE((*protoclust_coll).size() == 2);
+
+    std::set<std::size_t> clustered;
+    std::vector<std::set<std::size_t>> clusters;
+    for (const auto& pcl : *protoclust_coll) {
+      REQUIRE(pcl.hits_size() == pcl.weights_size());
+      auto& cluster = clusters.emplace_back();
+      for (const auto& hit : pcl.getHits()) {
+        cluster.insert(hit.getObjectID().index);
+        clustered.insert(hit.getObjectID().index);
+      }
+    }
+    // sub-threshold hit [2] and isolated low-energy hit [4] are not clustered
+    REQUIRE(clustered == std::set<std::size_t>{0, 1, 3});
+    // hit [0] below center threshold is absorbed by neighbour [1]
+    REQUIRE(
+        (clusters[0] == std::set<std::size_t>{0, 1} || clusters[1] == std::set<std::size_t>{0, 1}));
+    REQUIRE((clusters[0] == std::set<std::size_t>{3} || clusters[1] == std::set<std::size_t>{3}));
   }
 }
 
