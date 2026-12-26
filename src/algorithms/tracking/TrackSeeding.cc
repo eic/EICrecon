@@ -352,6 +352,10 @@ void TrackSeeding::init() {
 std::pair<float, float> TrackSeeding::spacePointVarianceZR(const edm4eic::TrackerHit& hit) const {
   // The hit position error holds the variances along the two local axes of the sensor
   // (loc0, loc1), as used in TrackerMeasurementFromHits, not along global x, y, z.
+  // Unlike TrackerMeasurementFromHits, the errors are not rotated for CartesianGridUV
+  // segmentation (OuterMPGDBarrel 2D-strip readout). This assumes MPGD hits are not used for
+  // seeding (they are outside the default rMax). Single-strip hits are not space points and
+  // should be excluded from seeding or combined into U x V space points anyway.
   constexpr double mm2_conv    = Acts::UnitConstants::mm2 / (edm4eic::unit::mm * edm4eic::unit::mm);
   const auto& err              = hit.getPositionError();
   const Acts::Surface* surface = nullptr;
