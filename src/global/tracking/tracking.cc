@@ -249,7 +249,11 @@ void InitPlugin(JApplication* app) {
 
   app->Add(new JOmniFactoryGeneratorT<TrackSeeding_factory>(
       "CentralTrackSeeds", {"CentralTrackingRecHits"},
-      {"CentralTrackSeeds", "CentralTrackSeedParameters"}, {}, app));
+      {"CentralTrackSeeds", "CentralTrackSeedParameters"},
+      {
+          .deltaPhiMax = 0.16,
+      },
+      app));
 
   app->Add(new JOmniFactoryGeneratorT<CKFTracking_factory>(
       "CentralCKFTrajectories", {"CentralTrackSeeds", "CentralTrackerMeasurements"},
