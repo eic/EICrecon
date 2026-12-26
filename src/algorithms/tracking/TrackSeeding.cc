@@ -352,6 +352,7 @@ void TrackSeeding::init() {
 std::pair<float, float> TrackSeeding::spacePointVarianceZR(const edm4eic::TrackerHit& hit) const {
   // The hit position error holds the variances along the two local axes of the sensor
   // (loc0, loc1), as used in TrackerMeasurementFromHits, not along global x, y, z.
+  constexpr double mm2_conv    = Acts::UnitConstants::mm2 / (edm4eic::unit::mm * edm4eic::unit::mm);
   const auto& err              = hit.getPositionError();
   const Acts::Surface* surface = nullptr;
   try {
@@ -367,16 +368,20 @@ std::pair<float, float> TrackSeeding::spacePointVarianceZR(const edm4eic::Tracke
   if (surface == nullptr) {
     trace("No surface for cellID {:#x}, using larger local variance", hit.getCellID());
     // Without a surface the orientation is unknown: take the larger variance in both directions
-    const float var = std::max(err.xx, err.yy);
+    const auto var = static_cast<float>(std::max(err.xx, err.yy) * mm2_conv);
     return {var, var};
   }
   const auto& pos = hit.getPosition();
-  const Acts::Vector3 globalPos{pos.x, pos.y, pos.z};
+  const Acts::Vector3 globalPos{pos.x / edm4eic::unit::mm * Acts::UnitConstants::mm,
+                                pos.y / edm4eic::unit::mm * Acts::UnitConstants::mm,
+                                pos.z / edm4eic::unit::mm * Acts::UnitConstants::mm};
+  // Tracker sensors are plane or cylinder surfaces, whose reference frame ignores the
+  // direction, so no track direction is needed (unlike for line or point surfaces)
   const Acts::RotationMatrix3 frame =
       surface->referenceFrame(m_geoSvc->getActsGeometryContext(), globalPos, Acts::Vector3::Zero());
   Acts::SquareMatrix2 localCov = Acts::SquareMatrix2::Zero();
-  localCov(0, 0)               = err.xx;
-  localCov(1, 1)               = err.yy;
+  localCov(0, 0)               = err.xx * mm2_conv;
+  localCov(1, 1)               = err.yy * mm2_conv;
   const Acts::Vector2 varZR =
       Acts::PixelSpacePointBuilder::computeVarianceZR(frame, globalPos, localCov);
   return {static_cast<float>(varZR[0]), static_cast<float>(varZR[1])};
