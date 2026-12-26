@@ -30,7 +30,7 @@
 #include <podio/LinkNavigator.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
-#include <stdint.h>
+#include <cstdint>
 #include <gsl/pointers>
 #include <map>
 #include <memory>
@@ -283,9 +283,9 @@ void IrtInterface::process(const IrtInterface::Input& input,
               rad->m_RefractiveIndex->GetInterpolatedValue(e, DataInterpolation::FirstOrder));
       }
 
-      auto history = parent->FindRadiatorHistory(radiator);
+      auto* history = parent->FindRadiatorHistory(radiator);
       // FIXME: this check is redundant?;
-      if (history) {
+      if (history != nullptr) {
         history->AddOpticalPhoton(photon_owner.release());
       } //if
     } else {
