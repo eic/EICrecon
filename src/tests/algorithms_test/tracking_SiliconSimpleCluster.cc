@@ -89,6 +89,35 @@ TEST_CASE("the clustering algorithm runs", "[FarDetectorTrackerCluster]") {
     REQUIRE(clusterPositions[1].getHits().size() == 1);
   }
 
+  SECTION("on two separated pixels without deposited energy") {
+    edm4eic::TrackerHitCollection hits_coll;
+    hits_coll.create(
+        id_desc.encode({{"system", 255}, {"x", 0}, {"y", 10}}), // std::uint64_t cellID,
+        edm4hep::Vector3f(0.0, 0.0, 0.0),                       // Vector3f position,
+        edm4eic::CovDiag3f(),                                   // Cov3f cov,
+        5.0,                                                    // float time
+        0.0,                                                    // float timeError,
+        0.0,                                                    // float edep,
+        0.0                                                     // float edepError
+    );
+    hits_coll.create(
+        id_desc.encode({{"system", 255}, {"x", 10}, {"y", 0}}), // std::uint64_t cellID,
+        edm4hep::Vector3f(0.0, 0.0, 0.0),                       // Vector3f position,
+        edm4eic::CovDiag3f(),                                   // Cov3f cov,
+        5.0,                                                    // float time
+        0.0,                                                    // float timeError,
+        0.0,                                                    // float edep,
+        0.0                                                     // float edepError
+    );
+
+    edm4eic::Measurement2DCollection clusterPositions;
+    algo.ClusterHits(hits_coll, clusterPositions);
+
+    REQUIRE(clusterPositions.size() == 2);
+    REQUIRE(clusterPositions[0].getHits().size() == 1);
+    REQUIRE(clusterPositions[1].getHits().size() == 1);
+  }
+
   SECTION("on two adjacent pixels") {
     edm4eic::TrackerHitCollection hits_coll;
     hits_coll.create(id_desc.encode({{"system", 255}, {"x", 0}, {"y", 0}}), // std::uint64_t cellID,

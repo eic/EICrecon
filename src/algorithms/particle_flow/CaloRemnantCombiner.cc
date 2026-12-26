@@ -147,7 +147,12 @@ std::vector<std::size_t> CaloRemnantCombiner::move_cluster_indices_for_merging(
     float deta     = eta_cluster - eta_seed;
     float distance = std::sqrt(deta * deta + dphi * dphi);
 
-    if (distance <= delta_r_add) {
+    // The seed always joins its own candidate, without relying on the distance check: if its eta
+    // is not finite, `distance` is NaN. The caller's loop relies on the seed being removed from
+    // `remaining`. `seed_cluster_index` indexes `seed`, so it refers to this cluster only if
+    // `clusters` and `seed` are the same collection (not so for hcal clusters around an ecal seed).
+    const bool is_seed = (&clusters == &seed) && (i == seed_cluster_index);
+    if (is_seed || distance <= delta_r_add) {
       merged_indices.push_back(i);
       it = remaining.erase(it);
     } else {
