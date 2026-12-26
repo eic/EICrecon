@@ -4,7 +4,9 @@
 #pragma once
 
 #include <Acts/Utilities/Logger.hpp>
+#include <DDRec/CellIDPositionConverter.h>
 #include <algorithms/algorithm.h>
+#include <algorithms/geo.h>
 #include <boost/container/detail/std_fwd.hpp>
 #include <edm4eic/TrackParametersCollection.h>
 #include <edm4eic/TrackSeedCollection.h>
@@ -29,6 +31,9 @@
 #define TRACKSEEDING_HAS_SEEDING (Acts_VERSION_MAJOR >= 47)
 #define TRACKSEEDING_HAS_SEEDING2 (Acts_VERSION_MAJOR < 47)
 #define TRACKSEEDING_HAS_ORTHOGONAL (Acts_VERSION_MAJOR <= 46)
+// Acts::PixelSpacePointBuilder::computeVarianceZR taking a surface reference frame: Acts >= 47.7
+#define TRACKSEEDING_HAS_PIXEL_SP_VARIANCE                                                         \
+  (Acts_VERSION_MAJOR > 47 || (Acts_VERSION_MAJOR == 47 && Acts_VERSION_MINOR >= 7))
 
 // Acts version-specific includes
 #if TRACKSEEDING_HAS_SEEDING
@@ -163,6 +168,13 @@ public:
 private:
   const algorithms::ActsSvc& m_actsSvc{algorithms::ActsSvc::instance()};
   const std::shared_ptr<const ActsGeometryProvider> m_geoSvc{m_actsSvc.acts_geometry_provider()};
+  const dd4hep::rec::CellIDPositionConverter* m_converter{
+      algorithms::GeoSvc::instance().cellIDPositionConverter()};
+
+#if TRACKSEEDING_HAS_PIXEL_SP_VARIANCE
+  /// Global (z, r) variances of a hit from its local position errors and its sensor surface
+  std::pair<float, float> spacePointVarianceZR(const edm4eic::TrackerHit& hit) const;
+#endif
 
   using SeedingData = trackseeding_detail::SeedingData;
 

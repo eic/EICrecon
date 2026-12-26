@@ -18,19 +18,25 @@
 #include <spdlog/logger.h>
 #include <spdlog/spdlog.h>
 #include <Eigen/Geometry>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <limits>
 #include <numbers>
 #include <span>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 
 #include "extensions/spdlog/SpdlogToActs.h"
 
 // Acts version-specific includes
+#if TRACKSEEDING_HAS_PIXEL_SP_VARIANCE
+#include <Acts/SpacePointFormation/PixelSpacePointBuilder.hpp>
+#endif
 #if TRACKSEEDING_HAS_SEEDING
 // Modern Seeding API includes
 #include <Acts/Definitions/Direction.hpp>
@@ -340,6 +346,39 @@ void TrackSeeding::init() {
 #endif
 }
 
+#if TRACKSEEDING_HAS_PIXEL_SP_VARIANCE
+std::pair<float, float> TrackSeeding::spacePointVarianceZR(const edm4eic::TrackerHit& hit) const {
+  // The hit position error holds the variances along the two local axes of the sensor
+  // (loc0, loc1), as used in TrackerMeasurementFromHits, not along global x, y, z.
+  const auto& err              = hit.getPositionError();
+  const Acts::Surface* surface = nullptr;
+  try {
+    const auto* volCtx = m_converter->findContext(hit.getCellID());
+    const auto is      = m_geoSvc->surfaceMap().find(volCtx->identifier);
+    if (is != m_geoSvc->surfaceMap().end()) {
+      surface = is->second;
+    }
+  } catch (const std::exception&) {
+    // no DD4hep volume for this cell ID
+  }
+  if (surface == nullptr) {
+    // Without a surface the orientation is unknown: take the larger variance in both directions
+    const float var = std::max(err.xx, err.yy);
+    return {var, var};
+  }
+  const auto& pos = hit.getPosition();
+  const Acts::Vector3 globalPos{pos.x, pos.y, pos.z};
+  const Acts::RotationMatrix3 frame =
+      surface->referenceFrame(m_geoSvc->getActsGeometryContext(), globalPos, Acts::Vector3::Zero());
+  Acts::SquareMatrix2 localCov = Acts::SquareMatrix2::Zero();
+  localCov(0, 0)               = err.xx;
+  localCov(1, 1)               = err.yy;
+  const Acts::Vector2 varZR =
+      Acts::PixelSpacePointBuilder::computeVarianceZR(frame, globalPos, localCov);
+  return {static_cast<float>(varZR[0]), static_cast<float>(varZR[1])};
+}
+#endif
+
 void TrackSeeding::process(const Input& input, const Output& output) const {
   const auto [trk_hits]        = input;
   auto [trk_seeds, trk_params] = output;
@@ -385,10 +424,14 @@ void TrackSeeding::process(const Input& input, const Output& output) const {
         continue;
       }
 
+#if TRACKSEEDING_HAS_PIXEL_SP_VARIANCE
+      const auto [varZ, varR] = spacePointVarianceZR(hit);
+#else
       const float varR =
           (hx * hx * hit.getPositionError().xx + hy * hy * hit.getPositionError().yy) /
           (hx * hx + hy * hy + std::numeric_limits<float>::epsilon());
       const float varZ = hit.getPositionError().zz;
+#endif
 
       Acts::SpacePointIndex2 spIdx = spacePoints.size();
       auto sp                      = spacePoints.createSpacePoint();
