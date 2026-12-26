@@ -30,9 +30,10 @@
 #include <podio/LinkNavigator.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
-#include <stdint.h>
+#include <cstdint>
 #include <gsl/pointers>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <random>
 #include <set>
@@ -250,8 +251,10 @@ void IrtInterface::process(const IrtInterface::Input& input,
     auto* parent = parent_it->second;
 
     // Create an optical photon class instance and populate it; units: [mm], [ns], [eV];
-    // (only after the checks above, so that rejected hits do not leak a photon)
-    auto* photon = new IRT2::OpticalPhoton();
+    // (only after the checks above, so that rejected hits do not leak a photon);
+    // owned here until handed over to the event structure, freed at the end of the iteration otherwise;
+    auto photon_owner = std::make_unique<IRT2::OpticalPhoton>();
+    auto* photon      = photon_owner.get();
 
     // Information provided by the hit itself: detection position and time;
     photon->SetDetectionPosition(Tools::PodioVector3_to_TVector3(mchit.getPosition()));
@@ -280,13 +283,13 @@ void IrtInterface::process(const IrtInterface::Input& input,
               rad->m_RefractiveIndex->GetInterpolatedValue(e, DataInterpolation::FirstOrder));
       }
 
-      auto history = parent->FindRadiatorHistory(radiator);
+      auto* history = parent->FindRadiatorHistory(radiator);
       // FIXME: this check is redundant?;
-      if (history) {
-        history->AddOpticalPhoton(photon);
+      if (history != nullptr) {
+        history->AddOpticalPhoton(photon_owner.release());
       } //if
     } else {
-      parent->AddOrphanPhoton(photon);
+      parent->AddOrphanPhoton(photon_owner.release());
     } //if
 
     // FIXME: this is kind of a hack (assume a single type of photodetectors); should be fine
