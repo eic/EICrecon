@@ -9,6 +9,7 @@
 #include <Acts/Surfaces/PerigeeSurface.hpp>
 #include <Acts/Surfaces/Surface.hpp>
 #include <Acts/Utilities/Result.hpp>
+#include <DD4hep/VolumeManager.h>
 #include <edm4eic/Cov6f.h>
 #include <edm4eic/CovDiag3f.h>
 #include <edm4eic/unit_system.h>
@@ -18,36 +19,43 @@
 #include <spdlog/logger.h>
 #include <spdlog/spdlog.h>
 #include <Eigen/Geometry>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <limits>
 #include <numbers>
 #include <span>
 #include <stdexcept>
 #include <tuple>
+#include <unordered_map>
+#include <utility>
 
 #include "extensions/spdlog/SpdlogToActs.h"
 
 // Acts version-specific includes
+#if TRACKSEEDING_HAS_PIXEL_SP_VARIANCE
+#include <Acts/SpacePointFormation/PixelSpacePointBuilder.hpp>
+#endif
 #if TRACKSEEDING_HAS_SEEDING
 // Modern Seeding API includes
 #include <Acts/Definitions/Direction.hpp>
 #include <Acts/EventData/SeedContainer.hpp>
 #include <Acts/EventData/SeedProxy.hpp>
-#include <Acts/EventData/SpacePointColumns.hpp>
 #include <Acts/EventData/SpacePointColumnProxy.hpp>
+#include <Acts/EventData/SpacePointColumns.hpp>
 #include <Acts/EventData/SpacePointContainer.hpp>
 #include <Acts/EventData/SpacePointProxy.hpp>
 #include <Acts/EventData/Types.hpp>
 #include <Acts/Geometry/Extent.hpp>
-#include <Acts/Seeding/detail/CandidatesForMiddleSp.hpp>
 #include <Acts/Seeding/BroadTripletSeedFilter.hpp>
 #include <Acts/Seeding/CylindricalSpacePointKDTree.hpp>
 #include <Acts/Seeding/DoubletSeedFinder.hpp>
 #include <Acts/Seeding/TripletSeedFinder.hpp>
 #include <Acts/Seeding/TripletSeeder.hpp>
+#include <Acts/Seeding/detail/CandidatesForMiddleSp.hpp>
 #include <Acts/Utilities/AxisDefinitions.hpp>
 #include <Acts/Utilities/Logger.hpp>
 
@@ -67,18 +75,18 @@ using TripletCandidate2                          = Acts::TripletCandidate;
 #include <Acts/Definitions/Direction.hpp>
 #include <Acts/EventData/SeedContainer2.hpp>
 #include <Acts/EventData/SeedProxy2.hpp>
-#include <Acts/EventData/SpacePointColumns.hpp>
 #include <Acts/EventData/SpacePointColumnProxy2.hpp>
+#include <Acts/EventData/SpacePointColumns.hpp>
 #include <Acts/EventData/SpacePointContainer2.hpp>
 #include <Acts/EventData/SpacePointProxy2.hpp>
 #include <Acts/EventData/Types.hpp>
 #include <Acts/Geometry/Extent.hpp>
-#include <Acts/Seeding2/detail/CandidatesForMiddleSp2.hpp>
 #include <Acts/Seeding2/BroadTripletSeedFilter.hpp>
 #include <Acts/Seeding2/CylindricalSpacePointKDTree.hpp>
 #include <Acts/Seeding2/DoubletSeedFinder.hpp>
 #include <Acts/Seeding2/TripletSeedFinder.hpp>
 #include <Acts/Seeding2/TripletSeeder.hpp>
+#include <Acts/Seeding2/detail/CandidatesForMiddleSp2.hpp>
 #include <Acts/Utilities/AxisDefinitions.hpp>
 #include <Acts/Utilities/Logger.hpp>
 #endif
@@ -340,6 +348,41 @@ void TrackSeeding::init() {
 #endif
 }
 
+#if TRACKSEEDING_HAS_PIXEL_SP_VARIANCE
+std::pair<float, float> TrackSeeding::spacePointVarianceZR(const edm4eic::TrackerHit& hit) const {
+  // The hit position error holds the variances along the two local axes of the sensor
+  // (loc0, loc1), as used in TrackerMeasurementFromHits, not along global x, y, z.
+  const auto& err              = hit.getPositionError();
+  const Acts::Surface* surface = nullptr;
+  try {
+    const auto* volCtx = m_converter->findContext(hit.getCellID());
+    const auto is      = m_geoSvc->surfaceMap().find(volCtx->identifier);
+    if (is != m_geoSvc->surfaceMap().end()) {
+      surface = is->second;
+    }
+  } catch (const std::exception& e) {
+    // no DD4hep volume for this cell ID
+    trace("No DD4hep volume for cellID {:#x}: {}", hit.getCellID(), e.what());
+  }
+  if (surface == nullptr) {
+    trace("No surface for cellID {:#x}, using larger local variance", hit.getCellID());
+    // Without a surface the orientation is unknown: take the larger variance in both directions
+    const float var = std::max(err.xx, err.yy);
+    return {var, var};
+  }
+  const auto& pos = hit.getPosition();
+  const Acts::Vector3 globalPos{pos.x, pos.y, pos.z};
+  const Acts::RotationMatrix3 frame =
+      surface->referenceFrame(m_geoSvc->getActsGeometryContext(), globalPos, Acts::Vector3::Zero());
+  Acts::SquareMatrix2 localCov = Acts::SquareMatrix2::Zero();
+  localCov(0, 0)               = err.xx;
+  localCov(1, 1)               = err.yy;
+  const Acts::Vector2 varZR =
+      Acts::PixelSpacePointBuilder::computeVarianceZR(frame, globalPos, localCov);
+  return {static_cast<float>(varZR[0]), static_cast<float>(varZR[1])};
+}
+#endif
+
 void TrackSeeding::process(const Input& input, const Output& output) const {
   const auto [trk_hits]        = input;
   auto [trk_seeds, trk_params] = output;
@@ -385,10 +428,14 @@ void TrackSeeding::process(const Input& input, const Output& output) const {
         continue;
       }
 
+#if TRACKSEEDING_HAS_PIXEL_SP_VARIANCE
+      const auto [varZ, varR] = spacePointVarianceZR(hit);
+#else
       const float varR =
           (hx * hx * hit.getPositionError().xx + hy * hy * hit.getPositionError().yy) /
           (hx * hx + hy * hy + std::numeric_limits<float>::epsilon());
       const float varZ = hit.getPositionError().zz;
+#endif
 
       Acts::SpacePointIndex2 spIdx = spacePoints.size();
       auto sp                      = spacePoints.createSpacePoint();
