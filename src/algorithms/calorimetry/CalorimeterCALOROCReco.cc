@@ -294,7 +294,7 @@ CalorimeterCALOROCReco::CALOROC1BParameters CalorimeterCALOROCReco::_getLUT1BPar
   return {.high_gain_limit = m_cfg.highGainDR,
           .gain_ratio      = m_cfg.gainRatio,
           .charge_scale    = 1,
-          .pedestal        = 0};
+          .pedestal        = m_cfg.pedestalADC};
 }
 
 std::optional<double>

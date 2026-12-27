@@ -171,6 +171,11 @@ void JEventSourcePODIO::Close() {
 }
 
 std::vector<std::string_view> JEventSourcePODIO::getAvailableCategories() const {
+  // A source that was never opened (e.g. the job stopped before reaching this input file)
+  // has no reader and nothing to propagate.
+  if (!m_reader) {
+    return {};
+  }
   return m_reader->getAvailableCategories();
 }
 
@@ -290,8 +295,11 @@ void JEventSourcePODIO::PrintCollectionTypeTable() {
   auto frame = std::make_unique<podio::Frame>(m_reader->readFrame("events", 0));
 
   std::map<std::string, std::string> collectionNames;
-  std::size_t max_name_len = 0;
-  std::size_t max_type_len = 0;
+  constexpr std::string_view name_header = "Collection Name";
+  constexpr std::string_view type_header = "Data Type";
+  // start from the header widths so that the padding below cannot underflow
+  std::size_t max_name_len = name_header.size();
+  std::size_t max_type_len = type_header.size();
 
   // Record all (collection name, value type name) pairs
   // Record the maximum length of both strings so that we can print nicely aligned columns.
@@ -307,10 +315,9 @@ void JEventSourcePODIO::PrintCollectionTypeTable() {
   std::cout << std::endl;
   std::cout << "Available Collections" << std::endl;
   std::cout << std::endl;
-  std::cout << "Collection Name"
-            << std::string(max_name_len + 2 - std::string("Collection Name").length(), ' ')
-            << "Data Type" << std::endl;
-  std::cout << std::string(max_name_len, '-') << "  " << std::string(max_name_len, '-')
+  std::cout << name_header << std::string(max_name_len + 2 - name_header.size(), ' ') << type_header
+            << std::endl;
+  std::cout << std::string(max_name_len, '-') << "  " << std::string(max_type_len, '-')
             << std::endl;
   for (auto& [name, type] : collectionNames) {
     std::cout << name + std::string(max_name_len + 2 - name.length(), ' ');

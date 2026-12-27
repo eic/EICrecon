@@ -44,10 +44,10 @@ private:
   //ParameterRef<std::vector<std::vector<double>>> aX {this, "aX", config().aX};
   //ParameterRef<std::vector<std::vector<double>>> aY {this, "aY", config().aY};
 
-  ParameterRef<double> hit1minZ{this, "hit1minZ", config().hit1minZ};
-  ParameterRef<double> hit1maxZ{this, "hit1maxZ", config().hit1maxZ};
-  ParameterRef<double> hit2minZ{this, "hit2minZ", config().hit2minZ};
-  ParameterRef<double> hit2maxZ{this, "hit2maxZ", config().hit2maxZ};
+  ParameterRef<std::string> hit1detector{this, "hit1detector", config().hit1detector};
+  ParameterRef<int> hit1layer{this, "hit1layer", config().hit1layer};
+  ParameterRef<std::string> hit2detector{this, "hit2detector", config().hit2detector};
+  ParameterRef<int> hit2layer{this, "hit2layer", config().hit2layer};
 
   ParameterRef<std::string> readout{this, "readout", config().readout};
 

@@ -45,6 +45,13 @@ private:
   ParameterRef<std::size_t> m_numMeasurementsMin{
       this, "NumMeasurementsMin", config().numMeasurementsMin,
       "Minimum number of measurements for ACTS CKF tracking"};
+  ParameterRef<int> m_particleHypothesisPdg{
+      this, "ParticleHypothesisPdg", config().particleHypothesisPdg,
+      "PDG code of the particle hypothesis for the initial track parameters (sign is ignored)"};
+  ParameterRef<bool> m_useSeedParticleHypothesis{
+      this, "UseSeedParticleHypothesis", config().useSeedParticleHypothesis,
+      "Use the PDG code of each seed's track parameters as its particle hypothesis when it is "
+      "e, mu, pi, K or p (sign is ignored); otherwise use ParticleHypothesisPdg"};
   ParameterRef<double> m_maxQOverPVariance{
       this, "MaxQOverPVariance", config().maxQOverPVariance,
       "Drop a CKF branch once its filtered variance of q/p exceeds this"};

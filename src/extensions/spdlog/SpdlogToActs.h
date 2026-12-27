@@ -30,7 +30,9 @@ static SpdlogToActsLevel_t kSpdlogToActsLevel =
     boost::assign::list_of<SpdlogToActsLevel_t::relation>(
         spdlog::level::trace, Acts::Logging::VERBOSE)(spdlog::level::debug, Acts::Logging::DEBUG)(
         spdlog::level::info, Acts::Logging::INFO)(spdlog::level::warn, Acts::Logging::WARNING)(
-        spdlog::level::err, Acts::Logging::ERROR)(spdlog::level::critical, Acts::Logging::FATAL);
+        spdlog::level::err, Acts::Logging::ERROR)(spdlog::level::critical, Acts::Logging::FATAL)(
+        // `off`: a threshold above every real Acts level, so nothing is printed
+        spdlog::level::off, Acts::Logging::MAX);
 
 inline Acts::Logging::Level SpdlogToActsLevel(spdlog::level::level_enum input) {
   try {

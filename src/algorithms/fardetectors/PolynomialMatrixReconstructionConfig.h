@@ -4,6 +4,8 @@
 #pragma once
 
 #include <TGraph2D.h>
+#include <string>
+#include <vector>
 
 namespace eicrecon {
 
@@ -22,10 +24,12 @@ struct PolynomialMatrixReconstructionConfig {
 
   std::vector<PolynomialMatrixConfig> poly_matrix_configs;
 
-  double hit1minZ{0};
-  double hit1maxZ{0};
-  double hit2minZ{0};
-  double hit2maxZ{0};
+  // Hits used for the reconstruction are selected by the detector
+  // (system field) and the layer field of their cellID
+  std::string hit1detector{""};
+  int hit1layer{0};
+  std::string hit2detector{""};
+  int hit2layer{0};
 
   std::string readout{""};
 
