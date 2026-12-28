@@ -4,11 +4,16 @@
 #include "PandoraPFA.h"
 
 #include <Api/PandoraApi.h>
+#include <DD4hep/Detector.h>
+#include <DD4hep/Fields.h>
+#include <Evaluator/DD4hepUnits.h>
 #include <LCContent.h>
+#include <LCPlugins/LCShowerProfilePlugin.h>
 #include <Pandora/PandoraEnumeratedTypes.h>
 #include <Pandora/StatusCodes.h>
 #include <unistd.h>
 #include <cerrno>
+#include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -20,8 +25,10 @@
 #include <tuple>
 #include <vector>
 
+#include "PandoraBFieldPlugin.h"
 #include "PandoraInputMapper.h"
 #include "PandoraOutputMapper.h"
+#include "PandoraParticleIdPlugins.h"
 #include "PandoraPseudoLayerPlugin.h"
 #include "XmlParameterOverride.h"
 #include "algorithms/pandora/PandoraCalorimeterLayers.h"
@@ -103,10 +110,21 @@ void PandoraPFA::init() {
 
   require(LCContent::RegisterAlgorithms(*m_pandora), "register the LCContent algorithms");
 
-  // Pandora takes ownership of the plugin. LCContent::RegisterBasicPlugins is not used, because its
+  const double bz = m_geo.detector()->field().magneticField({0, 0, 0}).Z() / dd4hep::tesla;
+  m_coordinates.emplace(bz);
+
+  // Pandora takes ownership of the plugins. LCContent::RegisterBasicPlugins is not used, because its
   // pseudo-layer plugin requires a detector which is symmetric in z.
   require(PandoraApi::SetPseudoLayerPlugin(*m_pandora, new PandoraPseudoLayerPlugin(*m_layers)),
           "set the pseudo-layer plugin");
+  require(PandoraApi::SetBFieldPlugin(*m_pandora, new PandoraBFieldPlugin(bz)),
+          "set the magnetic field plugin");
+  require(PandoraApi::SetShowerProfilePlugin(*m_pandora, new lc_content::LCShowerProfilePlugin),
+          "set the shower profile plugin");
+  require(PandoraApi::RegisterParticleIdPlugin(*m_pandora, "EmShowerId", new PandoraEmShowerId),
+          "register the electromagnetic shower ID");
+  require(PandoraApi::RegisterParticleIdPlugin(*m_pandora, "ElectronId", new PandoraElectronId),
+          "register the electron ID");
 
   // The hits of the ScFi layers have the type DRC_SCINT, for which Pandora has no default
   require(PandoraApi::SetHitTypeGranularity(*m_pandora, pandora::ECAL, pandora::VERY_FINE),
@@ -150,24 +168,33 @@ void PandoraPFA::process(const PandoraPFA::Input& input, const PandoraPFA::Outpu
   auto [outputParticles]     = output;
 
   // Owns the objects which Pandora refers to, until after the reset below
-  PandoraInputMapper mapper(*m_pandora);
+  PandoraInputMapper mapper(*m_pandora, *m_coordinates);
 
   try {
-    mapper.addCaloHits(*ecalBarrelImagingHits, pandora::ECAL, pandora::BARREL,
-                       m_cfg.ecalBarrelImaging);
-    mapper.addCaloHits(*ecalBarrelScFiHits, pandora::DRC_SCINT, pandora::BARREL,
-                       m_cfg.ecalBarrelScFi);
-    mapper.addCaloHits(*ecalEndcapNHits, pandora::ECAL, pandora::ENDCAP, m_cfg.ecalEndcapN);
-    mapper.addCaloHits(*ecalEndcapPHits, pandora::ECAL, pandora::ENDCAP, m_cfg.ecalEndcapP);
-    mapper.addCaloHits(*hcalBarrelHits, pandora::HCAL, pandora::BARREL, m_cfg.hcalBarrel);
-    mapper.addCaloHits(*hcalEndcapNHits, pandora::HCAL, pandora::ENDCAP, m_cfg.hcalEndcapN);
-    mapper.addCaloHits(*hcalEndcapPHits, pandora::HCAL, pandora::ENDCAP, m_cfg.hcalEndcapP);
-    mapper.addCaloHits(*hcalEndcapPInsertHits, pandora::HCAL, pandora::ENDCAP,
-                       m_cfg.hcalEndcapPInsert);
+    std::size_t skipped = 0;
+    skipped += mapper.addCaloHits(*ecalBarrelImagingHits, pandora::ECAL, pandora::BARREL,
+                                  m_cfg.ecalBarrelImaging);
+    skipped += mapper.addCaloHits(*ecalBarrelScFiHits, pandora::DRC_SCINT, pandora::BARREL,
+                                  m_cfg.ecalBarrelScFi);
+    skipped +=
+        mapper.addCaloHits(*ecalEndcapNHits, pandora::ECAL, pandora::ENDCAP, m_cfg.ecalEndcapN);
+    skipped +=
+        mapper.addCaloHits(*ecalEndcapPHits, pandora::ECAL, pandora::ENDCAP, m_cfg.ecalEndcapP);
+    skipped +=
+        mapper.addCaloHits(*hcalBarrelHits, pandora::HCAL, pandora::BARREL, m_cfg.hcalBarrel);
+    skipped +=
+        mapper.addCaloHits(*hcalEndcapNHits, pandora::HCAL, pandora::ENDCAP, m_cfg.hcalEndcapN);
+    skipped +=
+        mapper.addCaloHits(*hcalEndcapPHits, pandora::HCAL, pandora::ENDCAP, m_cfg.hcalEndcapP);
+    skipped += mapper.addCaloHits(*hcalEndcapPInsertHits, pandora::HCAL, pandora::ENDCAP,
+                                  m_cfg.hcalEndcapPInsert);
+    if (skipped > 0) {
+      warning("Ignoring {} calorimeter hits without a finite energy", skipped);
+    }
     mapper.addTracks(*trackSegments, *m_layers);
 
     PANDORA_THROW_RESULT_IF(pandora::STATUS_CODE_SUCCESS, !=, PandoraApi::ProcessEvent(*m_pandora));
-    PandoraOutputMapper::retrievePFOs(*m_pandora, *outputParticles);
+    PandoraOutputMapper::retrievePFOs(*m_pandora, *m_coordinates, *outputParticles);
   } catch (const pandora::StatusCodeException& e) {
     error("Pandora failed for this event: {}", e.ToString());
   }

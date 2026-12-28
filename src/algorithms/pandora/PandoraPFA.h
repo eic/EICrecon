@@ -15,6 +15,7 @@
 #include <string_view>
 
 #include "PandoraCalorimeterLayers.h"
+#include "PandoraCoordinates.h"
 #include "PandoraPFAConfig.h"
 #include "algorithms/interfaces/WithPodConfig.h"
 
@@ -70,6 +71,7 @@ private:
   void readSettings() const;
 
   std::optional<PandoraCalorimeterLayers> m_layers;
+  std::optional<PandoraCoordinates> m_coordinates;
 
   /// The owned Pandora instance (one per algorithm instance).
   std::unique_ptr<pandora::Pandora> m_pandora;

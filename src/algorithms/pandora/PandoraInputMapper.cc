@@ -10,6 +10,7 @@
 #include <edm4eic/TrackPoint.h>
 #include <edm4hep/Vector3f.h>
 #include <podio/RelationRange.h>
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <vector>
@@ -20,25 +21,37 @@
 
 namespace eicrecon {
 
-void PandoraInputMapper::addCaloHits(const edm4eic::CalorimeterHitCollection& hits,
-                                     pandora::HitType hitType, pandora::HitRegion hitRegion,
-                                     const PandoraCaloHitConfig& config) {
+namespace {
+  /// Smallest energy of a hit in Pandora [GeV]. Pandora determines the calorimeter type of a cluster
+  /// layer from the energy in it, and fails if there is none.
+  constexpr float kMinHitEnergy = 1e-6F;
+} // namespace
+
+std::size_t PandoraInputMapper::addCaloHits(const edm4eic::CalorimeterHitCollection& hits,
+                                            pandora::HitType hitType, pandora::HitRegion hitRegion,
+                                            const PandoraCaloHitConfig& config) {
+  std::size_t skipped = 0;
   for (const auto& hit : hits) {
+    if (!std::isfinite(hit.getEnergy())) {
+      ++skipped;
+      continue;
+    }
     const auto& pos = hit.getPosition(); // mm
 
     PandoraApi::CaloHit::Parameters params;
-    params.m_positionVector = pandora::CartesianVector(pos.x, pos.y, pos.z);
+    params.m_positionVector = m_coordinates.toPandora(pos);
     // Expected direction: unit vector pointing outward from IP
     const float rxy = std::hypot(pos.x, pos.y);
     const float r   = std::hypot(rxy, pos.z);
     if (r > 0) {
-      params.m_expectedDirection = pandora::CartesianVector(pos.x / r, pos.y / r, pos.z / r);
+      params.m_expectedDirection = m_coordinates.toPandora(pos) * (1 / r);
     } else {
       params.m_expectedDirection = pandora::CartesianVector(0, 0, 1);
     }
     // Cell normal: radial unit vector in transverse plane (barrel) or along z (endcap)
     if (hitRegion == pandora::BARREL && rxy > 0) {
-      params.m_cellNormalVector = pandora::CartesianVector(pos.x / rxy, pos.y / rxy, 0);
+      params.m_cellNormalVector =
+          m_coordinates.toPandora(edm4hep::Vector3f(pos.x / rxy, pos.y / rxy, 0));
     } else {
       params.m_cellNormalVector = pandora::CartesianVector(0, 0, pos.z > 0 ? 1 : -1);
     }
@@ -51,13 +64,13 @@ void PandoraInputMapper::addCaloHits(const edm4eic::CalorimeterHitCollection& hi
     params.m_cellSize1     = useHitSize ? std::abs(dim.y) : static_cast<float>(config.cellSize);
     params.m_cellThickness = std::abs(dim.z);
 
-    // Material budget: not available per hit. This is used by the LCContent shower profile and
-    // particle ID plugins, which are not registered.
-    params.m_nCellRadiationLengths   = 0;
-    params.m_nCellInteractionLengths = 0;
+    // Material budget: not available per hit. This is used for the shower profile of photons.
+    params.m_nCellRadiationLengths   = static_cast<float>(config.radiationLengths);
+    params.m_nCellInteractionLengths = static_cast<float>(config.interactionLengths);
 
     // Reconstructed hits are calibrated at one scale, whether they are electromagnetic or hadronic
-    const auto energy              = static_cast<float>(hit.getEnergy() * config.energyScale);
+    const auto energy =
+        std::max(static_cast<float>(hit.getEnergy() * config.energyScale), kMinHitEnergy);
     params.m_time                  = hit.getTime();   // ns
     params.m_inputEnergy           = hit.getEnergy(); // GeV
     params.m_mipEquivalentEnergy   = static_cast<float>(hit.getEnergy() / config.mipEnergy);
@@ -75,6 +88,7 @@ void PandoraInputMapper::addCaloHits(const edm4eic::CalorimeterHitCollection& hi
     PANDORA_THROW_RESULT_IF(pandora::STATUS_CODE_SUCCESS, !=,
                             PandoraApi::CaloHit::Create(*m_pandora, params));
   }
+  return skipped;
 }
 
 void PandoraInputMapper::addTracks(const edm4eic::TrackSegmentCollection& segments,
@@ -117,12 +131,12 @@ void PandoraInputMapper::addTracks(const edm4eic::TrackSegmentCollection& segmen
     params.m_charge     = charge;
     params.m_mass       = static_cast<float>(particleSvc.particle(pdg).mass); // GeV
 
-    const pandora::TrackState startState(pos.x, pos.y, pos.z, mom.x, mom.y, mom.z);
+    const pandora::TrackState startState(m_coordinates.toPandora(pos),
+                                         m_coordinates.toPandora(mom));
     pandora::TrackState caloState = startState;
     if (caloPoint) {
-      const auto& x = caloPoint->position; // mm
-      const auto& p = caloPoint->momentum; // GeV
-      caloState     = pandora::TrackState(x.x, x.y, x.z, p.x, p.y, p.z);
+      caloState = pandora::TrackState(m_coordinates.toPandora(caloPoint->position),  // mm
+                                      m_coordinates.toPandora(caloPoint->momentum)); // GeV
     }
     params.m_momentumAtDca           = startState.GetMomentum();
     params.m_trackStateAtStart       = startState;

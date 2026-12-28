@@ -20,6 +20,10 @@ struct PandoraCaloHitConfig {
   /// Transverse cell size [mm], which sets the scale of the distance cuts in the clustering.
   /// Use 0 to take the size from the hit dimensions.
   double cellSize{0.0};
+
+  /// Material in one cell, along its depth, in radiation and nuclear interaction lengths.
+  double radiationLengths{1.0};
+  double interactionLengths{0.0};
 };
 
 /// The part of the detector covered by a calorimeter.
@@ -48,7 +52,7 @@ struct PandoraPFAConfig {
   /// first, and then in the directory where EICrecon installs its Pandora settings.
   std::string pandoraSettingsFile{"PandoraPFASettings.xml"};
 
-  /// Changes to the values in the settings file, as "AlgorithmType/Parameter=value", for example
+  /// Changes to the values in the settings file, as "Section/Parameter=value", for example
   /// "PfoCreation/MinClusterHadronicEnergy=0.5". The parameter must be present in the file.
   std::vector<std::string> settingsOverrides;
 

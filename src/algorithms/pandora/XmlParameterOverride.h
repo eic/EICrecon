@@ -11,8 +11,9 @@ namespace eicrecon {
 /// Change parameter values in Pandora XML settings.
 ///
 /// @param xmlContent The original XML settings.
-/// @param overrides  Changes, as "AlgorithmType/Parameter=value". A change applies to all
-///                   algorithms of this type, including daughter algorithms.
+/// @param overrides  Changes, as "Section/Parameter=value". The section is an algorithm type,
+///                   or the name of a plugin. A change applies to all algorithms of this type,
+///                   including daughter algorithms.
 /// @return The XML settings with all changes applied.
 /// @throws std::runtime_error if the XML or a change cannot be parsed, or if the parameter is not
 ///         present. Pandora ignores unknown parameters, so they would otherwise go unnoticed.

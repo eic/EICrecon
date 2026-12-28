@@ -43,20 +43,26 @@ private:
       "Pandora settings XML file; relative to the working directory or the installed settings"};
   ParameterRef<std::vector<std::string>> m_settingsOverrides{
       this, "settingsOverrides", config().settingsOverrides,
-      "Changes to the Pandora settings, as AlgorithmType/Parameter=value"};
+      "Changes to the Pandora settings, as Section/Parameter=value"};
 
   // Parameters for each of the calorimeter hit inputs
   struct CaloHitParameters {
     ParameterRef<double> mipEnergy;
     ParameterRef<double> energyScale;
     ParameterRef<double> cellSize;
+    ParameterRef<double> radiationLengths;
+    ParameterRef<double> interactionLengths;
 
     CaloHitParameters(PandoraPFA_factory* owner, const std::string& name, PandoraCaloHitConfig& cfg)
         : mipEnergy{owner, name + "MipEnergy", cfg.mipEnergy, "energy of a MIP in one cell [GeV]"}
         , energyScale{owner, name + "EnergyScale", cfg.energyScale,
                       "factor for the energy which is counted in clusters"}
         , cellSize{owner, name + "CellSize", cfg.cellSize,
-                   "transverse cell size [mm], or 0 for the hit dimensions"} {}
+                   "transverse cell size [mm], or 0 for the hit dimensions"}
+        , radiationLengths{owner, name + "RadiationLengths", cfg.radiationLengths,
+                           "material in one cell [X0]"}
+        , interactionLengths{owner, name + "InteractionLengths", cfg.interactionLengths,
+                             "material in one cell [lambda]"} {}
   };
   CaloHitParameters m_ecalBarrelImaging{this, "ecalBarrelImaging", config().ecalBarrelImaging};
   CaloHitParameters m_ecalBarrelScFi{this, "ecalBarrelScFi", config().ecalBarrelScFi};

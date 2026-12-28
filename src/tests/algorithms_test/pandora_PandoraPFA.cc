@@ -5,6 +5,7 @@
 #include <algorithms/logger.h>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -24,7 +25,9 @@
 #include <string>
 #include <vector>
 
+#include "algorithms/pandora/PandoraBFieldPlugin.h"
 #include "algorithms/pandora/PandoraCalorimeterLayers.h"
+#include "algorithms/pandora/PandoraCoordinates.h"
 #include "algorithms/pandora/PandoraPFA.h"
 #include "algorithms/pandora/PandoraPFAConfig.h"
 #include "algorithms/pandora/XmlParameterOverride.h"
@@ -95,6 +98,13 @@ struct Event {
     }
   }
 
+  // Low energy cluster in the last ScFi layers, at a distance y from the x axis
+  void addFragment(float y) {
+    for (int i = 4; i < 9; ++i) {
+      addHit(scfi, 830.F + 40.F * static_cast<float>(i), y, 0, 0.15F);
+    }
+  }
+
   // Straight forward shower in the x-z plane at the given slope, with 10 hits of 0.2 GeV
   void addForwardShower(float slope) {
     for (int i = 0; i < 10; ++i) {
@@ -147,6 +157,7 @@ TEST_CASE("PandoraPFA makes particles from calorimeter hits", "[PandoraPFA]") {
     REQUIRE(event.particles.size() == 2);
     for (const auto& particle : event.particles) {
       CHECK(particle.getCharge() == 0);
+      CHECK(particle.getPDG() == 22);
       CHECK(particle.getTracks().empty());
       CHECK_THAT(particle.getEnergy(), WithinAbs(1.8, 1e-4));
     }
@@ -196,6 +207,54 @@ TEST_CASE("PandoraPFA associates tracks and clusters", "[PandoraPFA]") {
     CHECK_THAT(neutral.getEnergy(), WithinAbs(1.8, 1e-4));
   }
 
+  SECTION("electron") {
+    event.addBarrelShower(0.F);
+    event.addTrack({1.8, 0, 0}, {{.system     = kBarrelSystem,
+                                  .position   = {800, 0, 0},
+                                  .momentum   = {1.8, 0, 0},
+                                  .pathlength = 800}});
+    event.process(*algo);
+    REQUIRE(event.particles.size() == 1);
+    CHECK(event.particles[0].getPDG() == 11);
+    CHECK_THAT(event.particles[0].getMass(), WithinAbs(0.511e-3, 1e-5));
+  }
+
+  SECTION("two tracks with the same cluster") {
+    event.addBarrelShower(0.F);
+    for (const float y : {0.F, 10.F}) {
+      event.addTrack({3, 0, 0}, {{.system     = kBarrelSystem,
+                                  .position   = {800, y, 0},
+                                  .momentum   = {3, 0, 0},
+                                  .pathlength = 800}});
+    }
+    event.process(*algo);
+    REQUIRE(event.particles.size() == 2);
+    int clusters = 0;
+    for (const auto& particle : event.particles) {
+      CHECK(particle.getCharge() == -1);
+      clusters += particle.getType();
+    }
+    CHECK(clusters == 1);
+  }
+
+  SECTION("fragment of the shower of a track") {
+    event.addBarrelShower(0.F);
+    event.addFragment(150.F);
+
+    // Without the track, this is another particle
+    event.process(*algo);
+    REQUIRE(event.particles.size() == 2);
+
+    event.particles.clear();
+    event.addTrack({5, 0, 0}, {{.system     = kBarrelSystem,
+                                .position   = {800, 0, 0},
+                                .momentum   = {5, 0, 0},
+                                .pathlength = 800}});
+    event.process(*algo);
+    REQUIRE(event.particles.size() == 1);
+    CHECK(event.particles[0].getCharge() == -1);
+  }
+
   SECTION("forward track which crosses the barrel surface outside of the barrel") {
     const float slope = 0.3F;
     event.addForwardShower(slope);
@@ -222,12 +281,41 @@ TEST_CASE("PandoraPFA associates tracks and clusters", "[PandoraPFA]") {
   }
 }
 
+TEST_CASE("PandoraPFA ignores hits without a finite energy", "[PandoraPFA]") {
+  const auto algo = makeAlgorithm(makeConfig());
+  Event event;
+  event.addBarrelShower(0.F);
+  Event::addHit(event.scfi, 830, 10, 0, std::numeric_limits<float>::quiet_NaN());
+  Event::addHit(event.scfi, 830, 0, 10, std::numeric_limits<float>::infinity());
+  event.process(*algo);
+  REQUIRE(event.particles.size() == 1);
+  CHECK_THAT(event.particles[0].getEnergy(), WithinAbs(1.8, 1e-4));
+}
+
+TEST_CASE("Pandora coordinates and magnetic field", "[PandoraPFA]") {
+  // Position and momentum of a track with charge +1 in a field bz, after a turn by a small angle
+  const double bz   = GENERATE(-1.7, 1.7);
+  const double turn = bz > 0 ? -0.1 : 0.1; // clockwise for a field along +z, seen from +z
+  const edm4hep::Vector3f before(1, 0, 0.5);
+  const edm4hep::Vector3f after(std::cos(turn), std::sin(turn), 0.5);
+
+  const eicrecon::PandoraCoordinates coordinates(bz);
+  const auto a = coordinates.toPandora(before);
+  const auto b = coordinates.toPandora(after);
+  CHECK(a.GetX() * b.GetY() - a.GetY() * b.GetX() < 0); // as in a field along +z
+  CHECK(coordinates.fromPandora(b) == after);
+
+  const eicrecon::PandoraBFieldPlugin field(bz);
+  CHECK_THAT(field.GetBField({0, 0, 0}), WithinAbs(1.7, 1e-6));
+  CHECK(eicrecon::PandoraBFieldPlugin(0).GetBField({0, 0, 0}) > 0);
+}
+
 TEST_CASE("PandoraPFA recovers after an event with invalid input", "[PandoraPFA]") {
   const auto algo = makeAlgorithm(makeConfig());
 
   Event bad;
   bad.addBarrelShower(1.F);
-  Event::addHit(bad.scfi, 830, 0, 0, std::numeric_limits<float>::quiet_NaN());
+  Event::addHit(bad.scfi, std::numeric_limits<float>::quiet_NaN(), 0, 0, 0.2F);
   bad.process(*algo);
   CHECK(bad.particles.empty());
 
@@ -260,7 +348,8 @@ TEST_CASE("PandoraPFA does not start without valid settings", "[PandoraPFA]") {
 
 TEST_CASE("PandoraPFA uses the settings overrides", "[PandoraPFA]") {
   auto cfg              = makeConfig();
-  cfg.settingsOverrides = {"PfoCreation/MinClusterHadronicEnergy=10"};
+  cfg.settingsOverrides = {"PfoCreation/MinClusterHadronicEnergy=10",
+                           "PfoCreation/MinClusterElectromagneticEnergy=10"};
   const auto algo       = makeAlgorithm(cfg);
 
   Event event;
@@ -279,6 +368,15 @@ TEST_CASE("Pandora XML overrides", "[PandoraPFA]") {
     CHECK_THAT(changed, ContainsSubstring("<Cut>1</Cut>"));
     CHECK_THAT(changed, ContainsSubstring("<Cut>3.5</Cut>"));
     CHECK_THAT(changed, !ContainsSubstring("<Cut>2</Cut>"));
+  }
+  SECTION("nested algorithms and plugins are changed") {
+    const std::string nested = "<pandora><Plugin><Cut>1</Cut></Plugin>"
+                               "<algorithm type=\"Parent\"><list><algorithm type=\"Daughter\">"
+                               "<Cut>2</Cut></algorithm></list></algorithm></pandora>";
+    const auto changed =
+        eicrecon::applyXmlParameterOverrides(nested, {"Plugin/Cut=3", "Daughter/Cut=4"});
+    CHECK_THAT(changed, ContainsSubstring("<Cut>3</Cut>"));
+    CHECK_THAT(changed, ContainsSubstring("<Cut>4</Cut>"));
   }
   SECTION("invalid overrides are rejected") {
     for (const std::string entry :
