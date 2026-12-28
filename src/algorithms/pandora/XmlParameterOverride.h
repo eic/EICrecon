@@ -4,22 +4,19 @@
 #pragma once
 
 #include <string>
-#include "PandoraPFAConfig.h"
+#include <vector>
 
 namespace eicrecon {
 
-/**
- * @brief Apply parameter overrides to Pandora XML settings
- *
- * This utility modifies XML content by substituting parameter values based on
- * the PandoraPFAConfig structure. Parameters with values > 0 (or >= 0 for int)
- * override the corresponding XML values. Parameters with 0 or negative values
- * preserve the XML defaults.
- *
- * @param xmlContent The original XML settings content
- * @param cfg Configuration containing parameter overrides
- * @return Modified XML content with overrides applied
- */
-std::string applyXmlParameterOverrides(const std::string& xmlContent, const PandoraPFAConfig& cfg);
+/// Change parameter values in Pandora XML settings.
+///
+/// @param xmlContent The original XML settings.
+/// @param overrides  Changes, as "AlgorithmType/Parameter=value". A change applies to all
+///                   algorithms of this type, including daughter algorithms.
+/// @return The XML settings with all changes applied.
+/// @throws std::runtime_error if the XML or a change cannot be parsed, or if the parameter is not
+///         present. Pandora ignores unknown parameters, so they would otherwise go unnoticed.
+std::string applyXmlParameterOverrides(const std::string& xmlContent,
+                                       const std::vector<std::string>& overrides);
 
 } // namespace eicrecon

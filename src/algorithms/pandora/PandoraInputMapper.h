@@ -3,49 +3,51 @@
 
 #pragma once
 
-#include <Api/PandoraApi.h>
 #include <Pandora/Pandora.h>
 #include <Pandora/PandoraEnumeratedTypes.h>
+#include <edm4eic/CalorimeterHit.h>
 #include <edm4eic/CalorimeterHitCollection.h>
+#include <edm4eic/Track.h>
 #include <edm4eic/TrackSegmentCollection.h>
+#include <deque>
+
+#include "PandoraCalorimeterLayers.h"
+#include "PandoraPFAConfig.h"
 
 namespace eicrecon {
 
-/// Technology classification for calorimeter readout systems.
-/// Used to apply technology-specific discrimination and granularity hints.
-enum class CaloTechnology {
-  DEFAULT,            ///< Backward compatibility, no special handling
-  IMAGING_SI,         ///< Silicon imaging calorimeter → ECAL type
-  SCINTILLATING_FIBER ///< ScFi calorimeter → DRC_SCINT type
-};
-
-/// Translates edm4eic calorimeter hits and track projections into PandoraSDK input objects.
+/// Translates edm4eic calorimeter hits and track projections of one event into PandoraSDK input
+/// objects.
 ///
-/// Call addCaloHits() for each calorimeter collection before calling
-/// PandoraApi::ProcessEvent(), then call addTracks() for the track projections.
+/// Pandora identifies its input by the address of the corresponding object in the user framework.
+/// These are the objects owned by this class, which must therefore outlive the Pandora event.
 class PandoraInputMapper {
 public:
-  /// Feed calorimeter hits from an edm4eic collection into @p pandora.
-  ///
-  /// @param pandora       The Pandora instance to receive the hits.
-  /// @param hits          Collection of reconstructed calorimeter hits.
-  /// @param hitType       Pandora hit type (ECAL or HCAL).
-  /// @param hitRegion     Pandora hit region (BARREL or ENDCAP).
-  /// @param mipEquivScale Conversion factor: energy [GeV] → MIP-equivalent energy [MIP].
-  /// @param technology    Readout technology classification (default: DEFAULT for backward compatibility).
-  static void addCaloHits(pandora::Pandora& pandora, const edm4eic::CalorimeterHitCollection& hits,
-                          pandora::HitType hitType, pandora::HitRegion hitRegion,
-                          float mipEquivScale, CaloTechnology technology = CaloTechnology::DEFAULT);
+  explicit PandoraInputMapper(const pandora::Pandora& pandora) : m_pandora(&pandora) {}
 
-  /// Feed track projections from an edm4eic TrackSegment collection into @p pandora.
+  /// Create Pandora hits for a collection of reconstructed calorimeter hits.
   ///
-  /// Each TrackSegment is expected to carry at least two TrackPoint entries:
-  ///   - index 0: point of closest approach (DCA)
-  ///   - last index: projection to calorimeter face
+  /// @param hits      Collection of reconstructed calorimeter hits.
+  /// @param hitType   Pandora hit type; this determines the granularity.
+  /// @param hitRegion Pandora hit region (BARREL or ENDCAP).
+  /// @param config    Energy scales and cell size for this collection.
+  void addCaloHits(const edm4eic::CalorimeterHitCollection& hits, pandora::HitType hitType,
+                   pandora::HitRegion hitRegion, const PandoraCaloHitConfig& config);
+
+  /// Create Pandora tracks for a collection of track projections.
   ///
-  /// @param pandora    The Pandora instance to receive the tracks.
-  /// @param segments   Collection of track projections at the calorimeter surface.
-  static void addTracks(pandora::Pandora& pandora, const edm4eic::TrackSegmentCollection& segments);
+  /// The state at the calorimeter is the first point (by path length) on the front face of one of
+  /// the calorimeters in @p layers. A track without such a point does not reach a calorimeter, and
+  /// is not associated with a cluster. Segments which do not refer to a charged track are ignored.
+  void addTracks(const edm4eic::TrackSegmentCollection& segments,
+                 const PandoraCalorimeterLayers& layers);
+
+private:
+  const pandora::Pandora* m_pandora;
+
+  // A deque does not move its elements when it grows
+  std::deque<edm4eic::CalorimeterHit> m_hits;
+  std::deque<edm4eic::Track> m_tracks;
 }; // end PandoraInputMapper
 
 } // namespace eicrecon

@@ -4,231 +4,178 @@
 #include "PandoraPFA.h"
 
 #include <Api/PandoraApi.h>
+#include <LCContent.h>
 #include <Pandora/PandoraEnumeratedTypes.h>
-#include <fstream>
-#include <sstream>
+#include <Pandora/StatusCodes.h>
+#include <unistd.h>
+#include <cerrno>
+#include <cstdlib>
 #include <filesystem>
-#include <mutex>
+#include <fstream>
+#include <gsl/pointers>
+#include <initializer_list>
+#include <sstream>
+#include <stdexcept>
+#include <system_error>
+#include <tuple>
+#include <vector>
 
-// #include "PandoraGeometryMapper.h"  // Temporarily disabled due to DDRec namespace issues
 #include "PandoraInputMapper.h"
 #include "PandoraOutputMapper.h"
+#include "PandoraPseudoLayerPlugin.h"
 #include "XmlParameterOverride.h"
-
-// Try to include PandoraPFA standard algorithms
-#if __has_include(<PandoraPFANew/PandoraPFANew.h>)
-#include <PandoraPFANew/PandoraPFANew.h>
-#endif
-
-// Include LCContent for EIC-compatible PFA algorithms
-#ifdef HAVE_LCCONTENT
-#include <LCContent.h>
-#endif
+#include "algorithms/pandora/PandoraCalorimeterLayers.h"
+#include "algorithms/pandora/PandoraPFAConfig.h"
 
 namespace eicrecon {
 
-void PandoraPFA::initializePandora() const {
-  m_detector = algorithms::GeoSvc::instance().detector();
+namespace {
 
-  // Create the Pandora instance
-  m_pandora = std::make_unique<pandora::Pandora>("EICPandora");
-
-  // Register LCContent algorithms for EIC-compatible particle flow reconstruction
-#ifdef HAVE_LCCONTENT
-  try {
-    const pandora::StatusCode lcStatus = LCContent::RegisterAlgorithms(*m_pandora);
-    if (lcStatus == pandora::STATUS_CODE_SUCCESS) {
-      info("Registered LCContent EIC-compatible PFA algorithms (23 algorithms in 8 modules)");
-    } else {
-      warning("LCContent::RegisterAlgorithms returned status code {}", static_cast<int>(lcStatus));
+  /// Turn a failed Pandora call during the setup into an exception which stops the job.
+  void require(pandora::StatusCode status, const std::string& what) {
+    if (status != pandora::STATUS_CODE_SUCCESS) {
+      throw std::runtime_error("PandoraPFA: could not " + what + ": " +
+                               pandora::StatusCodeToString(status));
     }
-  } catch (const pandora::StatusCodeException& e) {
-    warning("Could not register LCContent algorithms: {}", e.ToString());
   }
-#else
-  debug("LCContent not available; using minimal algorithm set");
-#endif
 
-  // Register detector geometry with Pandora
-  // TODO: Fix DDRec namespace issues in PandoraGeometryMapper
-  // if (m_detector) {
-  //   PandoraGeometryMapper::registerGeometry(*m_pandora, *m_detector);
-  // } else {
-  //   warning("DD4hep detector not available; Pandora geometry not registered.");
-  // }
+  std::filesystem::path findSettingsFile(const std::filesystem::path& file) {
+    if (std::filesystem::exists(file)) {
+      return file;
+    }
+    const auto installed = std::filesystem::path(PANDORA_SETTINGS_DIR) / file;
+    if (std::filesystem::exists(installed)) {
+      return installed;
+    }
+    throw std::runtime_error("PandoraPFA: settings file '" + file.string() +
+                             "' does not exist, neither does '" + installed.string() + "'");
+  }
 
-  // Load algorithm settings from XML with parameter overrides
-  if (!m_cfg.pandoraSettingsFile.empty()) {
-    // Read the XML settings file
-    std::ifstream xmlFile(m_cfg.pandoraSettingsFile);
-    if (!xmlFile.is_open()) {
-      warning("Could not open Pandora settings file '{}'; running with no algorithms loaded.",
-              m_cfg.pandoraSettingsFile);
-    } else {
-      std::stringstream xmlBuffer;
-      xmlBuffer << xmlFile.rdbuf();
-      xmlFile.close();
-      std::string xmlContent = xmlBuffer.str();
-
-      // Apply parameter overrides from configuration
-      std::string modifiedXml = applyXmlParameterOverrides(xmlContent, m_cfg);
-
-      // Write modified XML to temporary file
-      std::filesystem::path tempPath =
-          std::filesystem::temp_directory_path() /
-          ("pandora_settings_" + std::to_string(std::time(nullptr)) + ".xml");
-      std::ofstream tempFile(tempPath);
-      if (!tempFile.is_open()) {
-        error("Could not create temporary XML file '{}'; using original settings file",
-              tempPath.string());
-        const pandora::StatusCode sc =
-            PandoraApi::ReadSettings(*m_pandora, m_cfg.pandoraSettingsFile);
-        if (sc != pandora::STATUS_CODE_SUCCESS) {
-          warning("Could not read Pandora settings file '{}'; running with no algorithms loaded.",
-                  m_cfg.pandoraSettingsFile);
-        }
-      } else {
-        tempFile << modifiedXml;
-        tempFile.close();
-
-        // Log which parameters are being overridden
-        logParameterOverrides();
-
-        // Load the modified XML
-        const pandora::StatusCode sc = PandoraApi::ReadSettings(*m_pandora, tempPath.string());
-
-        // Clean up temporary file
-        std::filesystem::remove(tempPath);
-
-        if (sc != pandora::STATUS_CODE_SUCCESS) {
-          warning("Could not read Pandora settings; running with no algorithms loaded.");
-        } else {
-          info("Loaded Pandora settings with parameter overrides from '{}'",
-               m_cfg.pandoraSettingsFile);
-        }
+  /// A file with a unique name, which is removed at the end of its life.
+  class TemporaryFile {
+  public:
+    explicit TemporaryFile(const std::string& content)
+        : m_path((std::filesystem::temp_directory_path() / "pandora_settings_XXXXXX").string()) {
+      const int fd = mkstemp(m_path.data());
+      if (fd == -1) {
+        throw std::system_error(errno, std::generic_category(),
+                                "PandoraPFA: could not create temporary file");
+      }
+      close(fd);
+      std::ofstream file(m_path);
+      file << content;
+      file.close();
+      if (!file) {
+        std::error_code ignored;
+        std::filesystem::remove(m_path, ignored);
+        throw std::runtime_error("PandoraPFA: could not write '" + m_path + "'");
       }
     }
+    ~TemporaryFile() {
+      std::error_code ignored;
+      std::filesystem::remove(m_path, ignored);
+    }
+    TemporaryFile(const TemporaryFile&)            = delete;
+    TemporaryFile& operator=(const TemporaryFile&) = delete;
+    TemporaryFile(TemporaryFile&&)                 = delete;
+    TemporaryFile& operator=(TemporaryFile&&)      = delete;
+
+    const std::string& path() const { return m_path; }
+
+  private:
+    std::string m_path;
+  };
+
+} // namespace
+
+void PandoraPFA::init() {
+  m_layers.emplace(m_cfg.calorimeters, *m_geo.detector());
+
+  for (const auto* hits :
+       {&m_cfg.ecalBarrelImaging, &m_cfg.ecalBarrelScFi, &m_cfg.ecalEndcapN, &m_cfg.ecalEndcapP,
+        &m_cfg.hcalBarrel, &m_cfg.hcalEndcapN, &m_cfg.hcalEndcapP, &m_cfg.hcalEndcapPInsert}) {
+    if (!(hits->mipEnergy > 0)) {
+      throw std::runtime_error("PandoraPFA: MIP energies must be positive");
+    }
   }
 
-  // Register hit type granularity hints for dual-readout discrimination
-  // CRITICAL TIMING: Must be called AFTER ReadSettings (line 82-92) which loads XML,
-  // but BEFORE first ProcessEvent (in process() method).
-  try {
-    PANDORA_THROW_RESULT_IF(
-        pandora::STATUS_CODE_SUCCESS, !=,
-        PandoraApi::SetHitTypeGranularity(*m_pandora, pandora::ECAL, pandora::VERY_FINE));
-    PANDORA_THROW_RESULT_IF(
-        pandora::STATUS_CODE_SUCCESS, !=,
-        PandoraApi::SetHitTypeGranularity(*m_pandora, pandora::DRC_SCINT, pandora::FINE));
-    PANDORA_THROW_RESULT_IF(
-        pandora::STATUS_CODE_SUCCESS, !=,
-        PandoraApi::SetHitTypeGranularity(*m_pandora, pandora::HCAL, pandora::COARSE));
-    info("Pandora granularity hints registered: ECAL=VERY_FINE, DRC_SCINT=FINE, HCAL=COARSE");
-  } catch (const pandora::StatusCodeException& e) {
-    warning("Could not register Pandora granularity hints (may be unsupported in this version)");
-  }
+  m_pandora = std::make_unique<pandora::Pandora>("EICPandora");
 
-  // Register PandoraPFA algorithm factories if PandoraPFA is available
-  // This enables the standard PandoraPFA algorithm suite
-#ifdef PANDORA_PFARECONSTRUCTION_H
-  try {
-    pandora::PANDORA_RETURN_RESULT_IF(
-        pandora::STATUS_CODE_SUCCESS, !=,
-        pandora::PandoraPFANew::RegisterAlgorithmFactories(*m_pandora));
-    info("Registered PandoraPFA standard algorithms");
-  } catch (const std::exception& e) {
-    warning("Could not register PandoraPFA algorithms: {}", e.what());
-  }
-#endif
+  require(LCContent::RegisterAlgorithms(*m_pandora), "register the LCContent algorithms");
+
+  // Pandora takes ownership of the plugin. LCContent::RegisterBasicPlugins is not used, because its
+  // pseudo-layer plugin requires a detector which is symmetric in z.
+  require(PandoraApi::SetPseudoLayerPlugin(*m_pandora, new PandoraPseudoLayerPlugin(*m_layers)),
+          "set the pseudo-layer plugin");
+
+  // The hits of the ScFi layers have the type DRC_SCINT, for which Pandora has no default
+  require(PandoraApi::SetHitTypeGranularity(*m_pandora, pandora::ECAL, pandora::VERY_FINE),
+          "set the ECAL granularity");
+  require(PandoraApi::SetHitTypeGranularity(*m_pandora, pandora::DRC_SCINT, pandora::FINE),
+          "set the ScFi granularity");
+  require(PandoraApi::SetHitTypeGranularity(*m_pandora, pandora::HCAL, pandora::COARSE),
+          "set the HCAL granularity");
+
+  readSettings();
 }
 
-void PandoraPFA::process(const PandoraPFA::Input& input, const PandoraPFA::Output& output) const {
-  // Lazy initialization on first call
-  std::call_once(m_initOnce, [this]() { initializePandora(); });
+void PandoraPFA::readSettings() const {
+  const auto file = findSettingsFile(m_cfg.pandoraSettingsFile);
+  info("Loading Pandora settings from '{}'", file.string());
 
-  const auto [ecalBarrelImagingHits, ecalBarrelScFiHits, ecalEndcapHits, hcalBarrelHits,
-              hcalEndcapHits, trackSegments] = input;
-  auto [outputParticles]                     = output;
-
-  // Feed calorimeter hits with technology-specific discrimination
-  // ECAL barrel Imaging → ECAL type with IMAGING_SI technology
-  PandoraInputMapper::addCaloHits(*m_pandora, *ecalBarrelImagingHits, pandora::ECAL,
-                                  pandora::BARREL, m_cfg.ecalMipEquivalentEnergy,
-                                  CaloTechnology::IMAGING_SI);
-
-  // ECAL barrel ScFi → DRC_SCINT type with SCINTILLATING_FIBER technology
-  PandoraInputMapper::addCaloHits(*m_pandora, *ecalBarrelScFiHits, pandora::ECAL, pandora::BARREL,
-                                  m_cfg.ecalMipEquivalentEnergy,
-                                  CaloTechnology::SCINTILLATING_FIBER);
-
-  // Other calorimeters use DEFAULT technology (backward compatible)
-  PandoraInputMapper::addCaloHits(*m_pandora, *ecalEndcapHits, pandora::ECAL, pandora::ENDCAP,
-                                  m_cfg.ecalMipEquivalentEnergy);
-  PandoraInputMapper::addCaloHits(*m_pandora, *hcalBarrelHits, pandora::HCAL, pandora::BARREL,
-                                  m_cfg.hcalMipEquivalentEnergy);
-  PandoraInputMapper::addCaloHits(*m_pandora, *hcalEndcapHits, pandora::HCAL, pandora::ENDCAP,
-                                  m_cfg.hcalMipEquivalentEnergy);
-
-  // Feed track projections
-  PandoraInputMapper::addTracks(*m_pandora, *trackSegments);
-
-  // Run the PFA
-  const pandora::StatusCode sc = PandoraApi::ProcessEvent(*m_pandora);
-  if (sc != pandora::STATUS_CODE_SUCCESS) {
-    error("PandoraApi::ProcessEvent returned error code {}", static_cast<int>(sc));
+  if (m_cfg.settingsOverrides.empty()) {
+    require(PandoraApi::ReadSettings(*m_pandora, file.string()), "read '" + file.string() + "'");
     return;
   }
 
-  // Extract PFOs into output collection
-  PandoraOutputMapper::retrievePFOs(*m_pandora, *outputParticles);
-
-  // Reset Pandora for the next event
-  PANDORA_THROW_RESULT_IF(pandora::STATUS_CODE_SUCCESS, !=, PandoraApi::Reset(*m_pandora));
-
-  debug("PandoraPFA produced {} reconstructed particles", outputParticles->size());
+  for (const auto& entry : m_cfg.settingsOverrides) {
+    info("Pandora settings override: {}", entry);
+  }
+  std::ifstream stream(file);
+  std::stringstream content;
+  content << stream.rdbuf();
+  if (!stream) {
+    throw std::runtime_error("PandoraPFA: could not read '" + file.string() + "'");
+  }
+  // Pandora can only read its settings from a file
+  const TemporaryFile modified(applyXmlParameterOverrides(content.str(), m_cfg.settingsOverrides));
+  require(PandoraApi::ReadSettings(*m_pandora, modified.path()),
+          "read '" + file.string() + "' with overrides");
 }
 
-void PandoraPFA::logParameterOverrides() const {
-  std::vector<std::string> overrides;
+void PandoraPFA::process(const PandoraPFA::Input& input, const PandoraPFA::Output& output) const {
+  const auto [ecalBarrelImagingHits, ecalBarrelScFiHits, ecalEndcapNHits, ecalEndcapPHits,
+              hcalBarrelHits, hcalEndcapNHits, hcalEndcapPHits, hcalEndcapPInsertHits,
+              trackSegments] = input;
+  auto [outputParticles]     = output;
 
-  // Topological clustering
-  if (m_cfg.topologicalMaxCaloHitSeparation > 0) {
-    overrides.push_back("topologicalMaxCaloHitSeparation=" +
-                        std::to_string(m_cfg.topologicalMaxCaloHitSeparation));
-  }
-  if (m_cfg.topologicalMaxClusterSeparation > 0) {
-    overrides.push_back("topologicalMaxClusterSeparation=" +
-                        std::to_string(m_cfg.topologicalMaxClusterSeparation));
-  }
-  if (m_cfg.topologicalMaxClusterCosAngle > 0) {
-    overrides.push_back("topologicalMaxClusterCosAngle=" +
-                        std::to_string(m_cfg.topologicalMaxClusterCosAngle));
-  }
+  // Owns the objects which Pandora refers to, until after the reset below
+  PandoraInputMapper mapper(*m_pandora);
 
-  // Track-cluster association
-  if (m_cfg.trackClusterMaxCaloHitSeparation > 0) {
-    overrides.push_back("trackClusterMaxCaloHitSeparation=" +
-                        std::to_string(m_cfg.trackClusterMaxCaloHitSeparation));
-  }
-  if (m_cfg.trackClusterMaxSeparationFromTrack > 0) {
-    overrides.push_back("trackClusterMaxSeparationFromTrack=" +
-                        std::to_string(m_cfg.trackClusterMaxSeparationFromTrack));
-  }
+  try {
+    mapper.addCaloHits(*ecalBarrelImagingHits, pandora::ECAL, pandora::BARREL,
+                       m_cfg.ecalBarrelImaging);
+    mapper.addCaloHits(*ecalBarrelScFiHits, pandora::DRC_SCINT, pandora::BARREL,
+                       m_cfg.ecalBarrelScFi);
+    mapper.addCaloHits(*ecalEndcapNHits, pandora::ECAL, pandora::ENDCAP, m_cfg.ecalEndcapN);
+    mapper.addCaloHits(*ecalEndcapPHits, pandora::ECAL, pandora::ENDCAP, m_cfg.ecalEndcapP);
+    mapper.addCaloHits(*hcalBarrelHits, pandora::HCAL, pandora::BARREL, m_cfg.hcalBarrel);
+    mapper.addCaloHits(*hcalEndcapNHits, pandora::HCAL, pandora::ENDCAP, m_cfg.hcalEndcapN);
+    mapper.addCaloHits(*hcalEndcapPHits, pandora::HCAL, pandora::ENDCAP, m_cfg.hcalEndcapP);
+    mapper.addCaloHits(*hcalEndcapPInsertHits, pandora::HCAL, pandora::ENDCAP,
+                       m_cfg.hcalEndcapPInsert);
+    mapper.addTracks(*trackSegments, *m_layers);
 
-  // Neutral PFO creation
-  if (m_cfg.neutralPfoMinClusterEnergy > 0) {
-    overrides.push_back("neutralPfoMinClusterEnergy=" +
-                        std::to_string(m_cfg.neutralPfoMinClusterEnergy));
+    PANDORA_THROW_RESULT_IF(pandora::STATUS_CODE_SUCCESS, !=, PandoraApi::ProcessEvent(*m_pandora));
+    PandoraOutputMapper::retrievePFOs(*m_pandora, *outputParticles);
+  } catch (const pandora::StatusCodeException& e) {
+    error("Pandora failed for this event: {}", e.ToString());
   }
 
-  if (!overrides.empty()) {
-    info("Pandora parameter overrides active:");
-    for (const auto& override : overrides) {
-      info("  - {}", override);
-    }
-  } else {
-    debug("No Pandora parameter overrides; using XML defaults");
-  }
+  // Always reset, so that a failure does not affect the next event
+  require(PandoraApi::Reset(*m_pandora), "reset after an event");
+
+  debug("PandoraPFA produced {} reconstructed particles", outputParticles->size());
 }
 
 } // namespace eicrecon

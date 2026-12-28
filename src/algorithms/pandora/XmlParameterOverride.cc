@@ -3,89 +3,62 @@
 
 #include "XmlParameterOverride.h"
 
-#include <regex>
-#include <sstream>
-#include <iomanip>
+#include <Xml/tinyxml.h>
+#include <stdexcept>
 
 namespace eicrecon {
 
 namespace {
 
-  /**
- * @brief Replace XML element value if condition is met
- *
- * @param xmlContent XML string to modify
- * @param elementName XML element name (tag)
- * @param newValue New value to substitute
- * @param shouldApply Whether to apply the override
- * @return Modified XML content
- */
-  std::string replaceXmlElement(const std::string& xmlContent, const std::string& elementName,
-                                const std::string& newValue, bool shouldApply) {
-    if (!shouldApply) {
-      return xmlContent;
+  /// Set a parameter in all algorithms of a given type below @p parent.
+  /// @return The number of values which were set.
+  unsigned int setParameter(pandora::TiXmlElement& parent, const std::string& algorithmType,
+                            const std::string& parameter, const std::string& value) {
+    unsigned int count = 0;
+    for (auto* algorithm = parent.FirstChildElement("algorithm"); algorithm != nullptr;
+         algorithm       = algorithm->NextSiblingElement("algorithm")) {
+      const char* type = algorithm->Attribute("type");
+      if (type != nullptr && algorithmType == type) {
+        for (auto* element = algorithm->FirstChildElement(parameter); element != nullptr;
+             element       = element->NextSiblingElement(parameter)) {
+          element->Clear();
+          element->InsertEndChild(pandora::TiXmlText(value));
+          ++count;
+        }
+      }
+      count += setParameter(*algorithm, algorithmType, parameter, value);
     }
-
-    // Pattern: <ElementName>any_value</ElementName>
-    // Captures the opening tag, replaces the content, preserves closing tag
-    std::string pattern = "(<" + elementName + ">)[^<]*(</" + elementName + ">)";
-    std::regex regex(pattern);
-
-    std::string replacement = "$1" + newValue + "$2";
-    return std::regex_replace(xmlContent, regex, replacement);
+    return count;
   }
 
-} // anonymous namespace
+} // namespace
 
-std::string applyXmlParameterOverrides(const std::string& xmlContent, const PandoraPFAConfig& cfg) {
-  std::string modifiedXml = xmlContent;
-  std::ostringstream valueStream;
-
-  // Topological clustering parameters
-  if (cfg.topologicalMaxCaloHitSeparation > 0) {
-    valueStream.str("");
-    valueStream << cfg.topologicalMaxCaloHitSeparation;
-    modifiedXml = replaceXmlElement(modifiedXml, "TopologicalAssociationMaxCaloHitSeparation",
-                                    valueStream.str(), true);
+std::string applyXmlParameterOverrides(const std::string& xmlContent,
+                                       const std::vector<std::string>& overrides) {
+  pandora::TiXmlDocument document;
+  document.Parse(xmlContent.c_str());
+  if (document.Error() || document.RootElement() == nullptr) {
+    throw std::runtime_error(std::string("Pandora settings are not valid XML: ") +
+                             document.ErrorDesc());
   }
 
-  if (cfg.topologicalMaxClusterSeparation > 0) {
-    valueStream.str("");
-    valueStream << cfg.topologicalMaxClusterSeparation;
-    modifiedXml = replaceXmlElement(modifiedXml, "TopologicalAssociationMaxClusterSeparation",
-                                    valueStream.str(), true);
+  for (const auto& entry : overrides) {
+    const auto slash  = entry.find('/');
+    const auto equals = entry.find('=');
+    if (slash == 0 || equals == std::string::npos || slash >= equals || equals - slash == 1) {
+      throw std::runtime_error("Pandora settings override '" + entry +
+                               "' is not of the form AlgorithmType/Parameter=value");
+    }
+    if (setParameter(*document.RootElement(), entry.substr(0, slash),
+                     entry.substr(slash + 1, equals - slash - 1), entry.substr(equals + 1)) == 0) {
+      throw std::runtime_error("Pandora settings override '" + entry +
+                               "' does not match any parameter in the settings file");
+    }
   }
 
-  if (cfg.topologicalMaxClusterCosAngle > 0) {
-    valueStream.str("");
-    valueStream << std::fixed << std::setprecision(4) << cfg.topologicalMaxClusterCosAngle;
-    modifiedXml = replaceXmlElement(modifiedXml, "TopologicalAssociationMaxClusterCosAngle",
-                                    valueStream.str(), true);
-  }
-
-  // Track-cluster association parameters
-  if (cfg.trackClusterMaxCaloHitSeparation > 0) {
-    valueStream.str("");
-    valueStream << cfg.trackClusterMaxCaloHitSeparation;
-    modifiedXml = replaceXmlElement(modifiedXml, "TrackClusterAssociationMaxCaloHitSeparation",
-                                    valueStream.str(), true);
-  }
-
-  if (cfg.trackClusterMaxSeparationFromTrack > 0) {
-    valueStream.str("");
-    valueStream << cfg.trackClusterMaxSeparationFromTrack;
-    modifiedXml = replaceXmlElement(modifiedXml, "TrackClusterAssociationMaxSeparationFromTrack",
-                                    valueStream.str(), true);
-  }
-
-  // Neutral PFO creation parameters
-  if (cfg.neutralPfoMinClusterEnergy > 0) {
-    valueStream.str("");
-    valueStream << std::fixed << std::setprecision(3) << cfg.neutralPfoMinClusterEnergy;
-    modifiedXml = replaceXmlElement(modifiedXml, "MinClusterEnergy", valueStream.str(), true);
-  }
-
-  return modifiedXml;
+  pandora::TiXmlPrinter printer;
+  document.Accept(&printer);
+  return printer.Str();
 }
 
 } // namespace eicrecon

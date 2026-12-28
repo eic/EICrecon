@@ -3,28 +3,34 @@
 
 #pragma once
 
+#include <Pandora/Pandora.h>
 #include <algorithms/algorithm.h>
 #include <algorithms/geo.h>
 #include <edm4eic/CalorimeterHitCollection.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4eic/TrackSegmentCollection.h>
-#include <Pandora/Pandora.h>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
+#include "PandoraCalorimeterLayers.h"
 #include "PandoraPFAConfig.h"
 #include "algorithms/interfaces/WithPodConfig.h"
 
 namespace eicrecon {
 
-/// Input: (ecalBarrelImaging, ecalBarrelScFi, ecalEndcap, hcalBarrel, hcalEndcap calo hits) + track projections
+/// Input: calorimeter hits + track projections
 /// Output: reconstructed particles from PandoraPFA
 using PandoraPFAAlgorithm = algorithms::Algorithm<
-    algorithms::Input<edm4eic::CalorimeterHitCollection, // ECAL barrel Imaging
+    algorithms::Input<edm4eic::CalorimeterHitCollection, // ECAL barrel imaging
                       edm4eic::CalorimeterHitCollection, // ECAL barrel ScFi
-                      edm4eic::CalorimeterHitCollection, // ECAL endcap
+                      edm4eic::CalorimeterHitCollection, // ECAL backward endcap
+                      edm4eic::CalorimeterHitCollection, // ECAL forward endcap
                       edm4eic::CalorimeterHitCollection, // HCAL barrel
-                      edm4eic::CalorimeterHitCollection, // HCAL endcap
+                      edm4eic::CalorimeterHitCollection, // HCAL backward endcap
+                      edm4eic::CalorimeterHitCollection, // HCAL forward endcap
+                      edm4eic::CalorimeterHitCollection, // HCAL forward endcap insert
                       edm4eic::TrackSegmentCollection>,  // track projections
     algorithms::Output<edm4eic::ReconstructedParticleCollection>>;
 
@@ -33,7 +39,7 @@ using PandoraPFAAlgorithm = algorithms::Algorithm<
 // ============================================================================
 /*! A JANA2-compatible algorithm wrapper around the PandoraSDK particle-flow
  *  framework.  One pandora::Pandora instance is owned per algorithm instance
- *  (i.e. per JANA thread); geometry is registered once during init().
+ *  and set up once during init().
  *
  *  For each event, calorimeter hits and track projections are fed into
  *  Pandora via PandoraInputMapper, PandoraApi::ProcessEvent() is called,
@@ -44,29 +50,29 @@ public:
   PandoraPFA(std::string_view name)
       : PandoraPFAAlgorithm{name,
                             {"inputECalBarrelImagingHits", "inputECalBarrelScFiHits",
-                             "inputECalEndcapHits", "inputHCalBarrelHits", "inputHCalEndcapHits",
-                             "inputTrackProjections"},
+                             "inputECalEndcapNHits", "inputECalEndcapPHits", "inputHCalBarrelHits",
+                             "inputHCalEndcapNHits", "inputHCalEndcapPHits",
+                             "inputHCalEndcapPInsertHits", "inputTrackProjections"},
                             {"outputParticles"},
                             "PandoraPFA particle-flow algorithm"} {}
 
+  /// Set up Pandora.
+  /// @throws std::runtime_error if this fails, since there would be no particles without it.
+  void init() final;
+
   /// Execute the algorithm for a single event.
-  void process(const Input&, const Output&) const override;
+  void process(const Input& input, const Output& output) const final;
 
 private:
-  /// Lazy initialization of Pandora instance (called once on first process)
-  void initializePandora() const;
+  const algorithms::GeoSvc& m_geo = algorithms::GeoSvc::instance();
 
-  /// Log which parameter overrides are active
-  void logParameterOverrides() const;
+  /// Load the settings file, with the configured overrides.
+  void readSettings() const;
 
-  /// The owned Pandora instance (one per algorithm instance / thread).
-  mutable std::unique_ptr<pandora::Pandora> m_pandora;
+  std::optional<PandoraCalorimeterLayers> m_layers;
 
-  /// Reference to the DD4hep detector (obtained from GeoSvc).
-  mutable const dd4hep::Detector* m_detector{nullptr};
-
-  /// Initialization flag
-  mutable std::once_flag m_initOnce;
+  /// The owned Pandora instance (one per algorithm instance).
+  std::unique_ptr<pandora::Pandora> m_pandora;
 }; // end PandoraPFA
 
 } // namespace eicrecon

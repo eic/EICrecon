@@ -3,10 +3,10 @@
 
 #pragma once
 
-#include <edm4eic/CalorimeterHitCollection.h>
-#include <edm4eic/ReconstructedParticleCollection.h>
-#include <edm4eic/TrackSegmentCollection.h>
+#include <cstdint>
+#include <memory>
 #include <string>
+#include <vector>
 
 #include "algorithms/pandora/PandoraPFA.h"
 #include "algorithms/pandora/PandoraPFAConfig.h"
@@ -21,19 +21,51 @@ public:
 private:
   std::unique_ptr<AlgoT> m_algo;
 
-  // Calorimeter hit inputs (multiple collections per subsystem)
+  // Calorimeter hit inputs
   PodioInput<edm4eic::CalorimeterHit> m_ecal_barrel_imaging_input{this};
   PodioInput<edm4eic::CalorimeterHit> m_ecal_barrel_scfi_input{this};
   PodioInput<edm4eic::CalorimeterHit> m_ecal_endcap_n_input{this};
   PodioInput<edm4eic::CalorimeterHit> m_ecal_endcap_p_input{this};
   PodioInput<edm4eic::CalorimeterHit> m_hcal_barrel_input{this};
   PodioInput<edm4eic::CalorimeterHit> m_hcal_endcap_n_input{this};
+  PodioInput<edm4eic::CalorimeterHit> m_hcal_endcap_p_input{this};
+  PodioInput<edm4eic::CalorimeterHit> m_hcal_endcap_p_insert_input{this};
 
   // Track projections input
   PodioInput<edm4eic::TrackSegment> m_track_segment_input{this};
 
   // Output particles
   PodioOutput<edm4eic::ReconstructedParticle> m_particles_output{this};
+
+  // Pandora settings
+  ParameterRef<std::string> m_pandoraSettingsFile{
+      this, "pandoraSettingsFile", config().pandoraSettingsFile,
+      "Pandora settings XML file; relative to the working directory or the installed settings"};
+  ParameterRef<std::vector<std::string>> m_settingsOverrides{
+      this, "settingsOverrides", config().settingsOverrides,
+      "Changes to the Pandora settings, as AlgorithmType/Parameter=value"};
+
+  // Parameters for each of the calorimeter hit inputs
+  struct CaloHitParameters {
+    ParameterRef<double> mipEnergy;
+    ParameterRef<double> energyScale;
+    ParameterRef<double> cellSize;
+
+    CaloHitParameters(PandoraPFA_factory* owner, const std::string& name, PandoraCaloHitConfig& cfg)
+        : mipEnergy{owner, name + "MipEnergy", cfg.mipEnergy, "energy of a MIP in one cell [GeV]"}
+        , energyScale{owner, name + "EnergyScale", cfg.energyScale,
+                      "factor for the energy which is counted in clusters"}
+        , cellSize{owner, name + "CellSize", cfg.cellSize,
+                   "transverse cell size [mm], or 0 for the hit dimensions"} {}
+  };
+  CaloHitParameters m_ecalBarrelImaging{this, "ecalBarrelImaging", config().ecalBarrelImaging};
+  CaloHitParameters m_ecalBarrelScFi{this, "ecalBarrelScFi", config().ecalBarrelScFi};
+  CaloHitParameters m_ecalEndcapN{this, "ecalEndcapN", config().ecalEndcapN};
+  CaloHitParameters m_ecalEndcapP{this, "ecalEndcapP", config().ecalEndcapP};
+  CaloHitParameters m_hcalBarrel{this, "hcalBarrel", config().hcalBarrel};
+  CaloHitParameters m_hcalEndcapN{this, "hcalEndcapN", config().hcalEndcapN};
+  CaloHitParameters m_hcalEndcapP{this, "hcalEndcapP", config().hcalEndcapP};
+  CaloHitParameters m_hcalEndcapPInsert{this, "hcalEndcapPInsert", config().hcalEndcapPInsert};
 
 public:
   void Configure() {
@@ -44,41 +76,10 @@ public:
   }
 
   void Process(int32_t /*run_number*/, uint64_t /*event_number*/) {
-    // Pass separate barrel imaging and scfi collections (no merging!)
-    auto ecal_barrel_imaging = std::make_unique<edm4eic::CalorimeterHitCollection>();
-    for (const auto& hit : *m_ecal_barrel_imaging_input()) {
-      ecal_barrel_imaging->push_back(hit.clone());
-    }
-
-    auto ecal_barrel_scfi = std::make_unique<edm4eic::CalorimeterHitCollection>();
-    for (const auto& hit : *m_ecal_barrel_scfi_input()) {
-      ecal_barrel_scfi->push_back(hit.clone());
-    }
-
-    // Combine endcap N + P hits
-    auto ecal_endcap_combined = std::make_unique<edm4eic::CalorimeterHitCollection>();
-    for (const auto& hit : *m_ecal_endcap_n_input()) {
-      ecal_endcap_combined->push_back(hit.clone());
-    }
-    for (const auto& hit : *m_ecal_endcap_p_input()) {
-      ecal_endcap_combined->push_back(hit.clone());
-    }
-
-    // Combine hcal barrel + endcap N hits
-    auto hcal_barrel_combined = std::make_unique<edm4eic::CalorimeterHitCollection>();
-    for (const auto& hit : *m_hcal_barrel_input()) {
-      hcal_barrel_combined->push_back(hit.clone());
-    }
-
-    auto hcal_endcap_combined = std::make_unique<edm4eic::CalorimeterHitCollection>();
-    for (const auto& hit : *m_hcal_endcap_n_input()) {
-      hcal_endcap_combined->push_back(hit.clone());
-    }
-
-    // Pass separate Imaging and ScFi collections to algorithm
-    m_algo->process({ecal_barrel_imaging.get(), ecal_barrel_scfi.get(), ecal_endcap_combined.get(),
-                     hcal_barrel_combined.get(), hcal_endcap_combined.get(),
-                     m_track_segment_input()},
+    m_algo->process({m_ecal_barrel_imaging_input(), m_ecal_barrel_scfi_input(),
+                     m_ecal_endcap_n_input(), m_ecal_endcap_p_input(), m_hcal_barrel_input(),
+                     m_hcal_endcap_n_input(), m_hcal_endcap_p_input(),
+                     m_hcal_endcap_p_insert_input(), m_track_segment_input()},
                     {m_particles_output().get()});
   }
 }; // end PandoraPFA_factory

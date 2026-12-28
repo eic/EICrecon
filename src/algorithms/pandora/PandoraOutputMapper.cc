@@ -3,10 +3,15 @@
 
 #include "PandoraOutputMapper.h"
 
+#include <Api/PandoraApi.h>
 #include <Objects/CartesianVector.h>
 #include <Objects/ParticleFlowObject.h>
+#include <Objects/Track.h>
 #include <Pandora/PandoraInternal.h>
+#include <Pandora/StatusCodes.h>
+#include <edm4eic/Track.h>
 #include <edm4hep/Vector3f.h>
+#include <cstdint>
 
 namespace eicrecon {
 
@@ -26,22 +31,19 @@ void PandoraOutputMapper::retrievePFOs(const pandora::Pandora& pandora,
     particle.setPDG(pfo->GetParticleId());
     particle.setCharge(static_cast<float>(pfo->GetCharge()));
 
-    // Energy
-    particle.setEnergy(pfo->GetEnergy());
-
-    // Momentum
+    // Energy, momentum and mass
     const pandora::CartesianVector& mom = pfo->GetMomentum();
+    particle.setEnergy(pfo->GetEnergy());
     particle.setMomentum(edm4hep::Vector3f(mom.GetX(), mom.GetY(), mom.GetZ()));
+    particle.setMass(pfo->GetMass());
 
-    // Mass: derive from energy-momentum relation
-    const float e     = pfo->GetEnergy();
-    const float p2    = mom.GetX() * mom.GetX() + mom.GetY() * mom.GetY() + mom.GetZ() * mom.GetZ();
-    const float mass2 = e * e - p2;
-    particle.setMass(mass2 > 0.f ? std::sqrt(mass2) : 0.f);
+    // Number of associated clusters, until the clusters themselves are written out
+    particle.setType(static_cast<std::int32_t>(pfo->GetClusterList().size()));
 
-    // Goodnness-of-fit / type: use number of associated clusters as a proxy
-    // (a proper chi2 would require a full refit not available at this stage)
-    particle.setType(static_cast<int16_t>(pfo->GetClusterList().size()));
+    // The parent address is that of the track in PandoraInputMapper
+    for (const pandora::Track* track : pfo->GetTrackList()) {
+      particle.addToTracks(*static_cast<const edm4eic::Track*>(track->GetParentAddress()));
+    }
   }
 }
 

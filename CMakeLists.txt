@@ -284,8 +284,15 @@ endif()
 # ONNX Runtime
 find_package(onnxruntime ${onnxruntime_MIN_VERSION} CONFIG)
 
-# PandoraSDK (optional — enables Pandora-based particle flow)
+# PandoraSDK and LCContent (optional — enable Pandora-based particle flow)
 find_package(PandoraSDK CONFIG)
+find_package(LCContent CONFIG)
+if(PandoraSDK_FOUND AND NOT TARGET PandoraPFA::PandoraSDK)
+  # LCContent also links to the target with this name
+  message(
+    FATAL_ERROR
+      "PandoraSDK was found but does not provide PandoraPFA::PandoraSDK")
+endif()
 
 # ZeroMQ
 if(NOT TARGET libzmq)

@@ -13,31 +13,18 @@ plugin_glob_all(${PLUGIN_NAME})
 plugin_add_algorithms(${PLUGIN_NAME})
 plugin_add_event_model(${PLUGIN_NAME})
 
-# Find PandoraPFA (optional, for algorithm registration)
-find_package(PandoraPFA CONFIG QUIET)
-
-# Find LCContent (optional, provides EIC-compatible PFA algorithms)
-find_package(LCContent CONFIG QUIET)
-
 # Add libraries (same as target_include_directories but for both plugin and
 # library)
-if(PandoraPFA_FOUND)
-  plugin_link_libraries(${PLUGIN_NAME} PandoraPFA::PandoraSDK
-                        PandoraPFA::PandoraPFA DD4hep::DDRec)
-else()
-  plugin_link_libraries(${PLUGIN_NAME} PandoraPFA::PandoraSDK DD4hep::DDRec)
-endif()
+plugin_link_libraries(
+  ${PLUGIN_NAME} PandoraPFA::PandoraSDK LCContent::LCContent DD4hep::DDRec
+  particle_service_library)
 
-# Link LCContent if available and add preprocessor definition
-if(LCContent_FOUND)
-  plugin_link_libraries(${PLUGIN_NAME} LCContent::LCContent)
-  target_compile_definitions(${PLUGIN_NAME}_library PRIVATE HAVE_LCCONTENT)
-  message(STATUS "LCContent found: will register EIC-compatible PFA algorithms")
-else()
-  message(
-    STATUS "LCContent not found: PandoraPFA will use minimal algorithm set")
-endif()
-
-# Install default Pandora settings XML alongside the library
+# Default Pandora settings, and the directory where they are found at run time
+set(PANDORA_SETTINGS_SUBDIR ${CMAKE_PROJECT_NAME}/pandora)
+target_compile_definitions(
+  ${PLUGIN_NAME}_library
+  PRIVATE
+    PANDORA_SETTINGS_DIR="${CMAKE_INSTALL_FULL_DATADIR}/${PANDORA_SETTINGS_SUBDIR}"
+)
 install(FILES data/PandoraPFASettings.xml
-        DESTINATION ${CMAKE_INSTALL_DATADIR}/${CMAKE_PROJECT_NAME}/pandora)
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/${PANDORA_SETTINGS_SUBDIR})

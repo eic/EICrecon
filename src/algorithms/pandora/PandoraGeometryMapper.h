@@ -3,12 +3,11 @@
 
 #pragma once
 
-#include <Api/PandoraApi.h>
 #include <DD4hep/Detector.h>
 #include <DDRec/DetectorData.h>
 #include <Pandora/Pandora.h>
+#include <Pandora/PandoraEnumeratedTypes.h>
 #include <string>
-#include <vector>
 
 namespace eicrecon {
 
@@ -18,6 +17,9 @@ namespace eicrecon {
 /// is fully loaded).  Each call to registerGeometry() registers all relevant
 /// sub-detectors (ECAL barrel/endcap, HCAL barrel/endcap) with the supplied
 /// pandora::Pandora instance.
+///
+/// This is not used by PandoraPFA yet: it requires the LayeredCalorimeterData extension, which none
+/// of the ePIC calorimeters provides.
 class PandoraGeometryMapper {
 public:
   /// Register all EIC sub-detectors with @p pandora using geometry from @p detector.

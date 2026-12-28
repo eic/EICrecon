@@ -3,10 +3,7 @@
 
 #pragma once
 
-#include <Api/PandoraApi.h>
-#include <Objects/ParticleFlowObject.h>
 #include <Pandora/Pandora.h>
-#include <edm4eic/MutableReconstructedParticle.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 
 namespace eicrecon {
@@ -16,7 +13,8 @@ class PandoraOutputMapper {
 public:
   /// Convert all PFOs from the current Pandora event into @p outputParticles.
   ///
-  /// @param pandora          The Pandora instance after ProcessEvent() has been called.
+  /// @param pandora          The Pandora instance after ProcessEvent() has been called. The
+  ///                         PandoraInputMapper of this event must still exist.
   /// @param outputParticles  Collection to receive the output reconstructed particles.
   static void retrievePFOs(const pandora::Pandora& pandora,
                            edm4eic::ReconstructedParticleCollection& outputParticles);
