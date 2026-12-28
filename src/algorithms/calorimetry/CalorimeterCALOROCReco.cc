@@ -336,8 +336,12 @@ std::optional<double> CalorimeterCALOROCReco::_calibrateEnergyLUT(std::uint64_t 
     return std::nullopt;
   }
 
-  // Apply calibration.
-  return (charge / factor->second) * m_cfg.slope + m_cfg.intercept;
+  // Apply calibration. Pedestal subtraction can leave a nearly empty channel at or below zero.
+  const double energy = (charge / factor->second) * m_cfg.slope + m_cfg.intercept;
+  if (energy <= 0) {
+    return std::nullopt;
+  }
+  return energy;
 }
 
 double CalorimeterCALOROCReco::_timeWalkCorrection(const PulseProperties& samples) const {
