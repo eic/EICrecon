@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 EICrecon authors
 
+#include <Objects/CartesianVector.h>
 #include <algorithms/geo.h>
 #include <algorithms/logger.h>
 #include <catch2/catch_message.hpp>

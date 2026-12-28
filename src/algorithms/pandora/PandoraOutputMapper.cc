@@ -11,6 +11,8 @@
 #include <edm4eic/Track.h>
 #include <cstdint>
 
+#include "algorithms/pandora/PandoraCoordinates.h"
+
 namespace eicrecon {
 
 void PandoraOutputMapper::retrievePFOs(const pandora::Pandora& pandora,

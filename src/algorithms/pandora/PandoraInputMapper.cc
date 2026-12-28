@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "algorithms/pandora/PandoraCalorimeterLayers.h"
+#include "algorithms/pandora/PandoraCoordinates.h"
 #include "algorithms/pandora/PandoraPFAConfig.h"
 #include "services/particle/ParticleSvc.h"
 

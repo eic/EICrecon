@@ -9,11 +9,12 @@
 #include <Evaluator/DD4hepUnits.h>
 #include <LCContent.h>
 #include <LCPlugins/LCShowerProfilePlugin.h>
+#include <Math/GenVector/Cartesian3D.h>
+#include <Math/GenVector/DisplacementVector3D.h>
 #include <Pandora/PandoraEnumeratedTypes.h>
 #include <Pandora/StatusCodes.h>
 #include <unistd.h>
 #include <cerrno>
-#include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -32,6 +33,7 @@
 #include "PandoraPseudoLayerPlugin.h"
 #include "XmlParameterOverride.h"
 #include "algorithms/pandora/PandoraCalorimeterLayers.h"
+#include "algorithms/pandora/PandoraCoordinates.h"
 #include "algorithms/pandora/PandoraPFAConfig.h"
 
 namespace eicrecon {

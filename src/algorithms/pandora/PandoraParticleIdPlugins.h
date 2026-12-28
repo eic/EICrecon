@@ -5,12 +5,6 @@
 
 #include <Pandora/StatusCodes.h>
 #include <Plugins/ParticleIdPlugin.h>
-#include <Xml/tinyxml.h>
-
-namespace pandora {
-class Cluster;
-class ParticleFlowObject;
-} // namespace pandora
 
 namespace eicrecon {
 

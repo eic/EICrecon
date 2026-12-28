@@ -11,8 +11,11 @@
 #include <Objects/ParticleFlowObject.h>
 #include <Objects/Track.h>
 #include <Pandora/PandoraEnumeratedTypes.h>
-#include <Pandora/PandoraInternal.h>
 #include <Pandora/StatusCodes.h>
+#include <Xml/tinyxml.h>
+#include <list>
+#include <string>
+#include <utility>
 
 namespace eicrecon {
 
