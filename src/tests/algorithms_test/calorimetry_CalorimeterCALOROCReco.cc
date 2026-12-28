@@ -24,7 +24,7 @@
 #include <edm4hep/Vector3f.h>
 #include <podio/ObjectID.h>
 #include <podio/detail/Link.h>
-#include <stddef.h>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <filesystem>
