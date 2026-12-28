@@ -3,12 +3,14 @@
 
 #pragma once
 
+#include <DD4hep/Detector.h>
+#include <Pandora/Pandora.h>
 #include <algorithms/algorithm.h>
-#include <algorithms/geo.h>
 #include <edm4eic/CalorimeterHitCollection.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4eic/TrackSegmentCollection.h>
-#include <Pandora/Pandora.h>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 

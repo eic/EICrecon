@@ -3,12 +3,17 @@
 
 #include "PandoraGeometryMapper.h"
 
+#include <Api/PandoraApi.h>
 #include <DD4hep/DetElement.h>
-#include <DD4hep/Volumes.h>
 #include <DDRec/DetectorData.h>
+#include <Evaluator/DD4hepUnits.h>
+#include <Pandora/ObjectCreation.h>
 #include <Pandora/PandoraEnumeratedTypes.h>
-
-#include <stdexcept>
+#include <Pandora/StatusCodes.h>
+#include <Parsers/Primitives.h>
+#include <map>
+#include <utility>
+#include <vector>
 
 namespace eicrecon {
 

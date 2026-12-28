@@ -3,11 +3,18 @@
 
 #include "PandoraInputMapper.h"
 
-#include <cstdint>
+#include <Api/PandoraApi.h>
+#include <Objects/CartesianVector.h>
+#include <Objects/TrackState.h>
+#include <Pandora/StatusCodes.h>
+#include <edm4eic/Track.h>
 #include <edm4eic/TrackPoint.h>
-#include <edm4eic/TrackSegment.h>
-#include <edm4hep/utils/vector_utils.h>
-#include <Pandora/PandoraInputTypes.h>
+#include <edm4hep/Vector3f.h>
+#include <podio/ObjectID.h>
+#include <podio/RelationRange.h>
+#include <stdlib.h>
+#include <cmath>
+#include <cstdint>
 
 namespace eicrecon {
 

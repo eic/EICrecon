@@ -5,15 +5,22 @@
 
 #include <Api/PandoraApi.h>
 #include <Pandora/PandoraEnumeratedTypes.h>
-#include <fstream>
-#include <sstream>
+#include <Pandora/StatusCodes.h>
+#include <algorithms/geo.h>
+#include <ctime>
 #include <filesystem>
+#include <fstream>
+#include <gsl/pointers>
 #include <mutex>
+#include <sstream>
+#include <tuple>
+#include <vector>
 
 // #include "PandoraGeometryMapper.h"  // Temporarily disabled due to DDRec namespace issues
 #include "PandoraInputMapper.h"
 #include "PandoraOutputMapper.h"
 #include "XmlParameterOverride.h"
+#include "algorithms/pandora/PandoraPFAConfig.h"
 
 // Try to include PandoraPFA standard algorithms
 #if __has_include(<PandoraPFANew/PandoraPFANew.h>)

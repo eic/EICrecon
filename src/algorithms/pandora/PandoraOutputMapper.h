@@ -3,10 +3,7 @@
 
 #pragma once
 
-#include <Api/PandoraApi.h>
-#include <Objects/ParticleFlowObject.h>
 #include <Pandora/Pandora.h>
-#include <edm4eic/MutableReconstructedParticle.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 
 namespace eicrecon {

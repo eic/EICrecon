@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include <Api/PandoraApi.h>
 #include <Pandora/Pandora.h>
 #include <Pandora/PandoraEnumeratedTypes.h>
 #include <edm4eic/CalorimeterHitCollection.h>
