@@ -6,6 +6,7 @@
 #include <DD4hep/Readout.h>
 #include <algorithms/geo.h>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <edm4eic/CALOROC1BSample.h>
@@ -328,6 +329,46 @@ TEST_CASE("CalorimeterCALOROCReco: NpeHit without ADC hit is dropped",
 
   REQUIRE(recohits->empty());
   REQUIRE(rawhits->empty());
+}
+
+// ────────────────────────────────────────────────────────────────────────────────
+// Hits at or below zero energy after pedestal subtraction are dropped
+// ────────────────────────────────────────────────────────────────────────────────
+TEST_CASE("CalorimeterCALOROCReco: hit without positive energy is dropped",
+          "[CalorimeterCALOROCReco][Energy]") {
+
+  const std::string lut_path =
+      std::filesystem::temp_directory_path() / "caloroc_test_lut_pedestal.txt";
+  write_lut_file(lut_path);
+
+  auto cfg        = make_cfg(lut_path);
+  cfg.pedestalADC = 25.0;
+
+  eicrecon::CalorimeterCALOROCReco algo("CALOROCRecoPedestal");
+  algo.applyConfig(cfg);
+  algo.init();
+
+  const uint64_t cellID = make_cell_id();
+
+  // below, at and above the pedestal
+  const uint16_t adc         = GENERATE(24, 25, 26);
+  const size_t expected_hits = adc > cfg.pedestalADC ? 1 : 0;
+  CAPTURE(adc);
+
+  edm4eic::RawCALOROCHitCollection adc_coll;
+  make_raw_hit(adc_coll, cellID, 0, 0, adc, 0, 512);
+
+  edm4hep::SimCalorimeterHitCollection npe_coll;
+  edm4hep::CaloHitContributionCollection contribs_coll;
+  make_npe_hit(npe_coll, contribs_coll, cellID, {0.F, 0.F, 0.F}, {60.F});
+
+  auto recohits = std::make_unique<edm4eic::CalorimeterHitCollection>();
+  auto rawhits  = std::make_unique<edm4hep::RawCalorimeterHitCollection>();
+
+  algo.process({&npe_coll, &adc_coll, nullptr}, {recohits.get(), rawhits.get(), nullptr, nullptr});
+
+  REQUIRE(recohits->size() == expected_hits);
+  REQUIRE(rawhits->size() == expected_hits);
 }
 
 // ────────────────────────────────────────────────────────────────────────────────
