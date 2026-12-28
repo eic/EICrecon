@@ -70,6 +70,17 @@ target_link_libraries(
           podio::podio
           podio::podioIO)
 
+# Pandora is an optional dependency
+if(PandoraSDK_FOUND AND LCContent_FOUND)
+  target_sources(${TEST_NAME} PRIVATE pandora_PandoraPFA.cc)
+  target_compile_definitions(
+    ${TEST_NAME}
+    PRIVATE
+      PANDORA_TEST_SETTINGS="${PROJECT_SOURCE_DIR}/src/algorithms/pandora/data/PandoraPFASettings.xml"
+  )
+  target_link_libraries(${TEST_NAME} PRIVATE algorithms_pandora_library)
+endif()
+
 # Install executable
 install(TARGETS ${TEST_NAME} DESTINATION bin)
 
