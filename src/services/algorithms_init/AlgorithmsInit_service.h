@@ -9,8 +9,10 @@
 #include <algorithms/logger.h>
 #include <algorithms/random.h>
 #include <algorithms/service.h>
+#include <exception>
 #include <spdlog/common.h>
 #include <spdlog/logger.h>
+#include <string>
 
 #include "algorithms/interfaces/ActsSvc.h"
 #include "algorithms/interfaces/UniqueIDGenSvc.h"
@@ -85,7 +87,21 @@ public:
 
     // Register a particle service
     [[maybe_unused]] auto& particleSvc = algorithms::ParticleSvc::instance();
-    serviceSvc.add<algorithms::ParticleSvc>(&particleSvc);
+    std::string particleTable;
+    this->GetApplication()->SetDefaultParameter("particle:table", particleTable,
+                                                "Particle table file in Scikit-HEP particle CSV "
+                                                "format (empty: table embedded at build time)");
+    particleSvc.setProperty("table", particleTable);
+    serviceSvc.setInit<algorithms::ParticleSvc>([this](auto&& p) {
+      try {
+        p.init();
+      } catch (const std::exception& e) {
+        // ServiceSvc only reports which service failed, not why
+        this->m_log->error("{}", e.what());
+        throw;
+      }
+      this->m_log->info("Particle table: {} ({} particles)", p.source(), p.particleMap()->size());
+    });
 
     // Register a unique ID service
     [[maybe_unused]] auto& uniqueIDGenSvc = algorithms::UniqueIDGenSvc::instance();
