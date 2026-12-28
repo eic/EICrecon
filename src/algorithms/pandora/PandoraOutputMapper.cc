@@ -3,10 +3,14 @@
 
 #include "PandoraOutputMapper.h"
 
+#include <Api/PandoraApi.h>
 #include <Objects/CartesianVector.h>
 #include <Objects/ParticleFlowObject.h>
 #include <Pandora/PandoraInternal.h>
+#include <Pandora/StatusCodes.h>
 #include <edm4hep/Vector3f.h>
+#include <stdint.h>
+#include <cmath>
 
 namespace eicrecon {
 

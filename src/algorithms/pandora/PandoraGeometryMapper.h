@@ -3,12 +3,11 @@
 
 #pragma once
 
-#include <Api/PandoraApi.h>
 #include <DD4hep/Detector.h>
 #include <DDRec/DetectorData.h>
 #include <Pandora/Pandora.h>
+#include <Pandora/PandoraEnumeratedTypes.h>
 #include <string>
-#include <vector>
 
 namespace eicrecon {
 

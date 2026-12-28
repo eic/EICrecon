@@ -3,9 +3,11 @@
 
 #include "XmlParameterOverride.h"
 
+#include <iomanip>
 #include <regex>
 #include <sstream>
-#include <iomanip>
+
+#include "algorithms/pandora/PandoraPFAConfig.h"
 
 namespace eicrecon {
 
