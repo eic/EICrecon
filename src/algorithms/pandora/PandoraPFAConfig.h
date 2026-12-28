@@ -50,10 +50,10 @@ struct PandoraPFAConfig {
 
   /// Changes to the values in the settings file, as "AlgorithmType/Parameter=value", for example
   /// "PfoCreation/MinClusterHadronicEnergy=0.5". The parameter must be present in the file.
-  std::vector<std::string> settingsOverrides{};
+  std::vector<std::string> settingsOverrides;
 
   /// Calorimeters, ordered from the inside to the outside within each region.
-  std::vector<PandoraCalorimeterConfig> calorimeters{};
+  std::vector<PandoraCalorimeterConfig> calorimeters;
 
   PandoraCaloHitConfig ecalBarrelImaging{};
   PandoraCaloHitConfig ecalBarrelScFi{};

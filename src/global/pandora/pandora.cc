@@ -29,6 +29,7 @@ void InitPlugin(JApplication* app) {
        "HcalEndcapPInsertRecHits", "CalorimeterTrackProjections"},
       {"PandoraPFAParticles"},
       {
+          .settingsOverrides = {},
           // Ordered from the inside to the outside. Calorimeters which are read out in one depth
           // have one layer.
           .calorimeters =
