@@ -6,6 +6,7 @@
 #include <DD4hep/Readout.h>
 #include <Evaluator/DD4hepUnits.h>
 #include <algorithms/geo.h>
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -17,9 +18,9 @@
 #include <spdlog/common.h>
 #include <spdlog/logger.h>
 #include <spdlog/spdlog.h>
-#include <gsl/pointers>
 #include <cmath>
 #include <cstddef>
+#include <gsl/pointers>
 #include <limits>
 #include <memory>
 #include <string>
