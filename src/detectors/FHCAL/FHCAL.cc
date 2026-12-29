@@ -182,7 +182,11 @@ void InitPlugin(JApplication* app) {
        "HcalEndcapPInsertTruthClusterLinksWithoutShapes"},
       {"HcalEndcapPInsertTruthClusters", "HcalEndcapPInsertTruthClusterLinks",
        "HcalEndcapPInsertTruthClusterAssociations"},
-      {.longitudinalShowerInfoAvailable = true, .energyWeight = "log", .logWeightBase = 3.6}, app));
+      {.longitudinalShowerInfoAvailable = true,
+       .energyWeight                    = "log",
+       .sampFrac                        = 0.0257,
+       .logWeightBase                   = 3.6},
+      app));
 
   app->Add(new JOmniFactoryGeneratorT<CalorimeterClusterRecoCoG_factory>(
       "HcalEndcapPInsertClustersWithoutShapes",

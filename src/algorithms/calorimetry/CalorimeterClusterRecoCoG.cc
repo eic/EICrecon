@@ -108,7 +108,7 @@ CalorimeterClusterRecoCoG::reconstruct(const edm4eic::ProtoCluster& pcl) const {
   float totalE = 0.;
   // Used to optionally constrain the cluster eta to those of the contributing hits
   float minHitEta = std::numeric_limits<float>::max();
-  float maxHitEta = std::numeric_limits<float>::min();
+  float maxHitEta = std::numeric_limits<float>::lowest();
 
   double time      = 0;
   double timeError = 0;
