@@ -131,7 +131,8 @@ jobs:
           - CXX: clang++
             CMAKE_BUILD_TYPE: RelWithDebInfo
             CXXFLAGS: -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer
-            release: nightly
+            # eicrecon-perf downloads this build by env.release
+            release: ${{ fromJSON(needs.env.outputs.release_json)[0] }}
             USE_ASAN: OFF
             USE_TSAN: OFF
             USE_UBSAN: OFF
