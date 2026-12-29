@@ -9,6 +9,7 @@
 #include <podio/detail/LinkCollectionImpl.h>
 #include <cmath>
 #include <initializer_list>
+#include <optional>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -133,15 +134,9 @@ std::map<int, edm4eic::Cluster> TruthEnergyPositionClusterMerger::indexedCluster
   std::map<int, edm4eic::Cluster> matched = {};
 
   for (const auto& cluster : clusters) {
-    int mcID = -1;
-
-    // find associated particle
-    for (const auto& assoc : associations) {
-      if (assoc.getRec() == cluster) {
-        mcID = assoc.getSim().getObjectID().index;
-        break;
-      }
-    }
+    // find the associated particle with the largest weight
+    const auto best = truth::bestAssociation(&associations, cluster);
+    const int mcID  = best ? best->getSim().getObjectID().index : -1;
 
     trace(" --> Found cluster: {} with mcID {} and energy {}", cluster.getObjectID().index, mcID,
           cluster.getEnergy());
