@@ -9,10 +9,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
-#include <limits>
 #include <stdexcept>
 #include <tuple>
-#include <vector>
 
 #include "CalorimeterParticleIDPreML.h"
 #include "algorithms/interfaces/LinkTruthUtils.h"
@@ -50,19 +48,12 @@ void CalorimeterParticleIDPreML::process(const CalorimeterParticleIDPreML::Input
     edm4hep::MCParticle best_sim;
     if (fill_targets) {
       // FIXME: use track momentum once matching to tracks becomes available
-      float best_weight = std::numeric_limits<float>::lowest();
-      bool found_assoc  = false;
-      for (const auto& [sim_particle, weight] : link_nav.linked(cluster)) {
-        if (!found_assoc || weight > best_weight) {
-          best_sim    = sim_particle;
-          best_weight = weight;
-          found_assoc = true;
-        }
-      }
-      if (!found_assoc) {
+      const auto best = truth::bestLinked(link_nav.linked(cluster));
+      if (!best) {
         error("Can't find link for cluster. Targets cannot be constructed.");
         throw std::runtime_error("Missing cluster-particle link required for target tensor");
       }
+      best_sim = best->o;
       momentum = edm4hep::utils::magnitude(best_sim.getMomentum());
     }
 
