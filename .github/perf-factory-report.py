@@ -44,17 +44,25 @@ def frame_component(frame):
 
 
 def samples(stream):
-    """Yield the list of stack frames (leaf first) of each sample."""
+    """Yield the list of stack frames (leaf first) of each sample.
+
+    Stack frames are indented with a tab. Any other nonblank line is a sample
+    header, which perf pads with leading spaces (right-aligned command name)
+    for events without call graphs. Those samples are also not separated by
+    blank lines, so a header always ends the previous sample.
+    """
     stack = None
     for line in stream:
         if not line.strip():
             if stack is not None:
                 yield stack
             stack = None
-        elif line[0] in " \t":
+        elif line[0] == "\t":
             if stack is not None:
                 stack.append(line.strip())
         else:
+            if stack is not None:
+                yield stack
             stack = []  # sample header line
     if stack is not None:
         yield stack
