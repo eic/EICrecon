@@ -85,6 +85,10 @@ private:
       this, "deltaThetaMax", config().deltaThetaMax,
       "max difference in rad between the r-z polar angles of the bottom-middle and middle-top "
       "seed segments; <= 0 disables (Seeding2 only; Orthogonal always applies 5 mrad)"};
+  ParameterRef<float> m_hitErrorScale{
+      this, "hitErrorScale", config().hitErrorScale,
+      "tolerance in standard deviations of the measurement term of the r-z segment "
+      "compatibility cut, applied by scaling the space point variances (Seeding2 only)"};
   ParameterRef<float> m_locaError{this, "loc_a_Error", config().locaError,
                                   "error on loc a for track parameter estimation"};
   ParameterRef<float> m_locbError{this, "loc_b_Error", config().locbError,

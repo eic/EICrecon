@@ -442,13 +442,15 @@ void TrackSeeding::process(const Input& input, const Output& output) const {
       const float varZ = hit.getPositionError().zz;
 #endif
 
+      const float errScale2 = m_cfg.hitErrorScale * m_cfg.hitErrorScale;
+
       Acts::SpacePointIndex2 spIdx = spacePoints.size();
       auto sp                      = spacePoints.createSpacePoint();
       sp.xy()                      = {hx, hy};
       sp.zr()                      = {hz, hr};
       sp.phi()                     = std::atan2(hy, hx);
-      sp.varianceZ()               = varZ;
-      sp.varianceR()               = varR;
+      sp.varianceZ()               = errScale2 * varZ;
+      sp.varianceR()               = errScale2 * varR;
 #if TRACKSEEDING_HAS_SEEDING
       sp.copiedFromIndex() = i;
 #else

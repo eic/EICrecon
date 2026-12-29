@@ -138,6 +138,13 @@ struct TrackSeedingConfig {
   /// Set to a value <= 0 to disable. (Seeding2 only: Orthogonal always applies 5 mrad.)
   float deltaThetaMax = 0.005 * Acts::UnitConstants::rad;
 
+  /// Tolerance of the measurement term of the Acts r-z segment compatibility cut, in
+  /// standard deviations. Acts accepts |dcotTheta| up to sqrt(error2 + scattering2), where
+  /// sigmaScattering only scales the scattering term, so without this the measurement part
+  /// is a 1 sigma window. Applied by scaling the space point variances; it is not a
+  /// correction to the hit errors themselves, which match the residuals. (Seeding2 only.)
+  float hitErrorScale = 1.0;
+
   //////////////////////////////////////////////////////////////////////////
   /// MIDDLE SPACE POINT REGION
 

@@ -249,7 +249,17 @@ void InitPlugin(JApplication* app) {
 
   app->Add(new JOmniFactoryGeneratorT<TrackSeeding_factory>(
       "CentralTrackSeeds", {"CentralTrackingRecHits"},
-      {"CentralTrackSeeds", "CentralTrackSeedParameters"}, {}, app));
+      {"CentralTrackSeeds", "CentralTrackSeedParameters"},
+      {
+          // deltaPhiMax is widened from the Acts default of 0.085 to keep low-pT
+          // tracks; the r-z segment compatibility cut (sigmaScattering,
+          // hitErrorScale) replaces the fixed deltaThetaMax cut.
+          .deltaPhiMax     = 0.134,
+          .sigmaScattering = 0.1318,
+          .deltaThetaMax   = 0.0,
+          .hitErrorScale   = 8.3,
+      },
+      app));
 
   app->Add(new JOmniFactoryGeneratorT<CKFTracking_factory>(
       "CentralCKFTrajectories", {"CentralTrackSeeds", "CentralTrackerMeasurements"},
