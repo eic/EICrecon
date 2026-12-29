@@ -170,7 +170,13 @@ void JEventProcessorManagedPODIO::ProcessFileRequest(const nlohmann::json& reque
       // Reset per-file writer state and open the output file while holding
       // m_file_mutex so that no JANA worker thread can observe
       // m_file_processing_active==true before m_writer is fully initialised.
-      m_collections_to_write.clear();
+      {
+        std::lock_guard<std::mutex> writer_lock(m_mutex);
+        m_collections_to_write.clear();
+        // Re-prune against the first event of this file: collections absent here may differ
+        // from the previous file.
+        m_collections_to_write_pruned = false;
+      }
       std::destroy_at(&m_is_first_event);
       std::construct_at(&m_is_first_event);
       OpenOutputFile(output_file);
@@ -312,9 +318,11 @@ void JEventProcessorManagedPODIO::Process(const std::shared_ptr<const JEvent>& e
 
     m_events_processed++;
 
-    // Check completion while we still hold the lock so that concurrent
-    // Process() threads cannot race into a second close.
-    if (IsCurrentFileComplete()) {
+    // Complete only once every event emitted for this file has been written. With nthreads > 1
+    // the source finishes emitting while earlier events are still in flight, so the source's
+    // "all emitted" flag is not sufficient. Checked under the lock so that only one Process()
+    // call can close the file.
+    if (m_events_processed >= GetNeventsInCurrentFile()) {
       m_file_processing_active = false;
       should_close             = true;
     }
@@ -374,20 +382,6 @@ void JEventProcessorManagedPODIO::NotifySourceNewFile(const std::string& input_f
       break;
     }
   }
-}
-
-bool JEventProcessorManagedPODIO::IsCurrentFileComplete() {
-  auto* app                 = GetApplication();
-  auto component_manager    = app->GetService<JComponentManager>();
-  const auto& event_sources = eicrecon::jana_compat::GetEventSources(component_manager);
-
-  for (auto* source : event_sources) {
-    auto* managed_source = dynamic_cast<JEventSourceManagedPODIO*>(source);
-    if (managed_source != nullptr) {
-      return managed_source->IsFileProcessingComplete();
-    }
-  }
-  return false;
 }
 
 std::size_t JEventProcessorManagedPODIO::GetNeventsInCurrentFile() {

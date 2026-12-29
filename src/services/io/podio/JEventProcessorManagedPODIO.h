@@ -33,7 +33,6 @@ private:
   void OpenOutputFile(const std::string& output_file);
   nlohmann::json CloseOutputFile();
   void NotifySourceNewFile(const std::string& input_file, uint64_t nskip, uint64_t nevents);
-  bool IsCurrentFileComplete();
   std::size_t GetNeventsInCurrentFile();
 
   // ZeroMQ components

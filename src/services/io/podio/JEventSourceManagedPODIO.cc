@@ -7,6 +7,7 @@
 #include <spdlog/logger.h>
 #include <exception>
 #include <memory>
+#include <stdexcept>
 
 #include "services/io/podio/JEventSourcePODIO.h"
 #include "services/log/Log_service.h"
@@ -18,9 +19,18 @@ JEventSourceManagedPODIO::JEventSourceManagedPODIO(std::string resource_name, JA
   m_log = GetApplication()->GetService<Log_service>()->logger("JEventSourceManagedPODIO");
 }
 
-JEventSourceManagedPODIO::~JEventSourceManagedPODIO() {}
+JEventSourceManagedPODIO::~JEventSourceManagedPODIO() = default;
 
 void JEventSourceManagedPODIO::Open() {
+  // JANA's global jana:nskip / jana:nevents count events over the lifetime of this source,
+  // not per file: skipped events never reach Process(), so a file's output would never be
+  // closed. Per-file skip/limit must come from the request's nskip/nevents fields instead.
+  if (GetNSkip() > 0 || GetNEvents() > 0) {
+    throw std::runtime_error(fmt::format(
+        "jana:nskip ({}) and jana:nevents ({}) are not supported in managed mode; use the "
+        "per-request \"nskip\" and \"nevents\" fields instead",
+        GetNSkip(), GetNEvents()));
+  }
   m_log->info("Opening managed PODIO source - waiting for file requests");
 }
 
