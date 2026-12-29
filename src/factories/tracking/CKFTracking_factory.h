@@ -59,6 +59,10 @@ private:
       this, "TimeReadouts", config().timeReadouts,
       "Readouts whose measurements include time in the ACTS CKF measurement calibration"};
 
+  ParameterRef<CKFTrackingConfig::Smoother> m_smoother{
+      this, "Smoother", config().smoother,
+      "Smoother applied to the found tracks: mbf (modified Bryson-Frazier) or gain_matrix"};
+
   Service<ACTSGeo_service> m_ACTSGeoSvc{this};
 
 public:

@@ -42,7 +42,9 @@
 #include <Acts/Surfaces/Surface.hpp>
 #include <Acts/TrackFinding/CombinatorialKalmanFilterExtensions.hpp>
 #include <Acts/TrackFinding/TrackStateCreator.hpp>
+#include <Acts/TrackFitting/GainMatrixSmoother.hpp>
 #include <Acts/TrackFitting/GainMatrixUpdater.hpp>
+#include <Acts/TrackFitting/MbfSmoother.hpp>
 #include <Acts/Utilities/CalibrationContext.hpp>
 #include <Acts/Utilities/Logger.hpp>
 #include <Acts/Utilities/TrackHelpers.hpp>
@@ -555,7 +557,10 @@ void CKFTracking::process(const Input& input, const Output& output) const {
         continue;
       }
 
-      auto smoothingResult = Acts::smoothTrack(gctx, track, acts_logger());
+      auto smoothingResult =
+          m_cfg.smoother == CKFTrackingConfig::Smoother::Mbf
+              ? Acts::smoothTrack(gctx, track, acts_logger(), Acts::MbfSmoother{})
+              : Acts::smoothTrack(gctx, track, acts_logger(), Acts::GainMatrixSmoother{});
       if (!smoothingResult.ok()) {
         debug("Smoothing for seed {} and track {} failed with error {}", iseed, track.index(),
               smoothingResult.error().message());
