@@ -14,7 +14,8 @@
 #include <edm4eic/unit_system.h>
 #include <edm4hep/RawCalorimeterHitCollection.h>
 #include <edm4hep/SimCalorimeterHitCollection.h>
-#include <podio/detail/LinkCollectionIterator.h>
+#include <edm4hep/Vector3f.h>
+#include <podio/detail/Link.h>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
