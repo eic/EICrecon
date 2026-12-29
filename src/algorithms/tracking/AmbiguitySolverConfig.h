@@ -10,7 +10,7 @@
 namespace eicrecon {
 struct AmbiguitySolverConfig {
   /// Maximum amount of shared hits per track.
-  std::uint32_t maximum_shared_hits = 1;
+  std::uint32_t maximum_shared_hits = 0;
   /// Maximum number of iterations
   std::uint32_t maximum_iterations = 100000;
   /// Minimum number of measurement to form a track.
