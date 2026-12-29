@@ -5,6 +5,8 @@
 #pragma once
 
 #include <Evaluator/DD4hepUnits.h>
+#include <edm4eic/unit_system.h>
+#include <cmath>
 
 struct TrackParamTruthInitConfig {
 
@@ -23,4 +25,19 @@ struct TrackParamTruthInitConfig {
    *  detector, which degrades or eliminates CKF efficiency.
    */
   bool useVertexAsPerigee = false;
+
+  //////////////////////////////////////////////////////////////////////////
+  /// SEED PARAMETER COVARIANCE (standard deviations, as in TrackSeedingConfig)
+
+  double locaError   = 1. * edm4eic::unit::mm;
+  double locbError   = 1. * edm4eic::unit::mm;
+  double phiError    = std::sqrt(0.05) * edm4eic::unit::rad;
+  double thetaError  = 0.1 * edm4eic::unit::rad;
+  double qOverPError = std::sqrt(0.1) / edm4eic::unit::GeV;
+  /** Large compared to the time resolution of the detectors, but not
+   *  arbitrarily large: the Kalman smoother inverts the predicted covariance,
+   *  which has to remain well-conditioned in double precision. With 100 us the
+   *  covariance of tracks with time measurements becomes indefinite.
+   */
+  double timeError = 2. * edm4eic::unit::us;
 };

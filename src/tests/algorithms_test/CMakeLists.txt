@@ -27,6 +27,7 @@ add_executable(
   digi_SiliconChargeSharing.cc
   interfaces_UniqueIDGenSvc.cc
   tracking_B0TrackSeeding.cc
+  tracking_TrackParamTruthInit.cc
   tracking_TrackSeeding.cc
   tracking_EventT0FromVertex.cc
   tracking_ParticleHypothesisFromPdg.cc

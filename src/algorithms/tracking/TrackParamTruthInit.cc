@@ -10,6 +10,7 @@
 #include <Evaluator/DD4hepUnits.h>
 #include <algorithms/logger.h>
 #include <edm4eic/Cov6f.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector2f.h>
 #include <edm4hep/Vector3d.h>
 #include <edm4hep/Vector3f.h>
@@ -144,12 +145,12 @@ void TrackParamTruthInit::process(const Input& input, const Output& output) cons
     track_parameter.setQOverP(charge / (pinit / dd4hep::GeV)); // Q/p [e/GeV]
     track_parameter.setTime(mcparticle.getTime());             // time [ns]
     edm4eic::Cov6f cov;
-    cov(0, 0) = 1.0;  // loc0
-    cov(1, 1) = 1.0;  // loc1
-    cov(2, 2) = 0.05; // phi
-    cov(3, 3) = 0.01; // theta
-    cov(4, 4) = 0.1;  // qOverP
-    cov(5, 5) = 10e9; // time
+    cov(0, 0) = std::pow(m_cfg.locaError / edm4eic::unit::mm, 2);    // loc0 variance in mm^2
+    cov(1, 1) = std::pow(m_cfg.locbError / edm4eic::unit::mm, 2);    // loc1 variance in mm^2
+    cov(2, 2) = std::pow(m_cfg.phiError / edm4eic::unit::rad, 2);    // phi variance in rad^2
+    cov(3, 3) = std::pow(m_cfg.thetaError / edm4eic::unit::rad, 2);  // theta variance in rad^2
+    cov(4, 4) = std::pow(m_cfg.qOverPError * edm4eic::unit::GeV, 2); // q/p variance in (e/GeV)^2
+    cov(5, 5) = std::pow(m_cfg.timeError / edm4eic::unit::ns, 2);    // time variance in ns^2
     track_parameter.setCovariance(cov);
 
     // Insert into edm4eic::TrackSeeds
