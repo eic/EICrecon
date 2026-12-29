@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2022 - 2025, Dmitry Romanov,  Wouter Deconinck, Kolja Kauder, Barak Schmookler, Honey Khindri, Dmitry Kalinkin
 
-#include <Evaluator/DD4hepUnits.h>
 #include <JANA/JApplication.h>
 #include <JANA/JApplicationFwd.h>
 #include <JANA/Utils/JTypeInfo.h>
 #include <TMath.h>
 #include <edm4eic/unit_system.h>
 #include <edm4hep/SimTrackerHit.h>
-#include <cmath>
 #include <map>
 #include <memory>
 #include <string>
@@ -50,7 +48,7 @@ void InitPlugin(JApplication* app) {
           .sigma_mode     = SiliconChargeSharingConfig::ESigmaMode::rel,
           .sigma_sharingx = 0.5,
           .sigma_sharingy = 0.5,
-          .min_edep       = 6 * dd4hep::keV,
+          .min_edep       = 6 * edm4eic::unit::keV,
           .readout        = "TOFEndcapHits",
       },
       app));
@@ -81,7 +79,7 @@ void InitPlugin(JApplication* app) {
   const double x_when_landau_min = -0.22278;
   const double landau_min        = TMath::Landau(x_when_landau_min, 0, 1, true);
   const double sigma_analog      = 0.293951 * edm4eic::unit::ns;
-  const double Vm                = 3e-4 * dd4hep::GeV;
+  const double Vm                = 3e-4 * edm4eic::unit::GeV;
   const double adc_range         = 256;
 
   const double gain = -adc_range / Vm / landau_min * sigma_analog;

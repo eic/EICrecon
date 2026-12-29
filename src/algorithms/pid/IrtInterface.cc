@@ -30,9 +30,10 @@
 #include <podio/LinkNavigator.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
-#include <stdint.h>
+#include <cstdint>
 #include <gsl/pointers>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <random>
 #include <set>
@@ -238,8 +239,22 @@ void IrtInterface::process(const IrtInterface::Input& input,
       continue;
     }
 
+    auto parents = mcparticle.getParents();
+    if (parents.size() != 1) {
+      continue;
+    }
+    unsigned parent_id = mcparticle.parents_begin()->id().index;
+    auto parent_it     = MCParticle_to_ChargedParticle.find(parent_id);
+    if (parent_it == MCParticle_to_ChargedParticle.end()) {
+      continue;
+    }
+    auto* parent = parent_it->second;
+
     // Create an optical photon class instance and populate it; units: [mm], [ns], [eV];
-    auto* photon = new IRT2::OpticalPhoton();
+    // (only after the checks above, so that rejected hits do not leak a photon);
+    // owned here until handed over to the event structure, freed at the end of the iteration otherwise;
+    auto photon_owner = std::make_unique<IRT2::OpticalPhoton>();
+    auto* photon      = photon_owner.get();
 
     // Information provided by the hit itself: detection position and time;
     photon->SetDetectionPosition(Tools::PodioVector3_to_TVector3(mchit.getPosition()));
@@ -250,16 +265,6 @@ void IrtInterface::process(const IrtInterface::Input& input,
     photon->SetVertexMomentum((1 / edm4eic::unit::eV) *
                               Tools::PodioVector3_to_TVector3(mcparticle.getMomentum()));
     photon->SetVertexTime(mcparticle.getTime());
-
-    auto parents = mcparticle.getParents();
-    if (parents.size() != 1) {
-      continue;
-    }
-    unsigned parent_id = mcparticle.parents_begin()->id().index;
-    if (!MCParticle_to_ChargedParticle.contains(parent_id)) {
-      continue;
-    }
-    auto* parent = MCParticle_to_ChargedParticle[parent_id];
 
     TVector3 vtx = Tools::PodioVector3_to_TVector3(mcparticle.getVertex());
     // FIXME: may want to use the very first projection rather than the IP info?;
@@ -278,13 +283,13 @@ void IrtInterface::process(const IrtInterface::Input& input,
               rad->m_RefractiveIndex->GetInterpolatedValue(e, DataInterpolation::FirstOrder));
       }
 
-      auto history = parent->FindRadiatorHistory(radiator);
+      auto* history = parent->FindRadiatorHistory(radiator);
       // FIXME: this check is redundant?;
-      if (history) {
-        history->AddOpticalPhoton(photon);
+      if (history != nullptr) {
+        history->AddOpticalPhoton(photon_owner.release());
       } //if
     } else {
-      parent->AddOrphanPhoton(photon);
+      parent->AddOrphanPhoton(photon_owner.release());
     } //if
 
     // FIXME: this is kind of a hack (assume a single type of photodetectors); should be fine

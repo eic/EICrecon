@@ -175,6 +175,10 @@ subgraph Projections and Vertexing
     ReconstructedChargedParticles --> IterativeVertexFinder
     IterativeVertexFinder --> CentralTrackVertices:::col
 
+    EventT0FromVertex:::alg
+    CentralTrackVertices --> EventT0FromVertex
+    EventT0FromVertex --> CentralTrackVerticesEventT0:::col
+
     TrackPropagation:::alg
     CentralCKFActsTracks --> TrackPropagation
     CentralCKFActsTrajectories --> TrackPropagation
@@ -318,6 +322,7 @@ In progress...
 - ReconstructedChargedParticleAssociations ([edm4eic::MCRecoParticleAssociation](https://github.com/eic/EDM4eic/blob/v8.2.0/edm4eic.yaml#L533-L542)) -- Copy of CentralCKFTrackAssociations to associate ReconstructedChargedParticle and MCParticle
 - CentralTrackSegments ([edm4eic::TrackSegment](https://github.com/eic/EDM4eic/blob/v8.2.0/edm4eic.yaml#L473-L482)) -- Track segment with link to track information at various tracking detector layers ([edm4eic::TrackPoint](https://github.com/eic/EDM4eic/blob/v8.2.0/edm4eic.yaml#L159-L174))
 - CentralTrackVertices ([edm4eic::Vertex](https://github.com/eic/EDM4eic/blob/v8.2.0/edm4eic.yaml#L159-L174)) -- Reconstructed primary vertex (vertices)
+- CentralTrackVerticesEventT0 ([edm4eic::Vertex](https://github.com/eic/EDM4eic/blob/v8.2.0/edm4eic.yaml#L159-L174)) -- Event time t0 estimated from the z of the primary vertex in CentralTrackVertices (see below)
 - CalorimeterTrackProjections ([edm4eic::TrackSegment](https://github.com/eic/EDM4eic/blob/v8.2.0/edm4eic.yaml#L473-L482)) -- Track projection at calorimeter detectors
 
 ## Seed segment alignment cut (`deltaThetaMax`)
@@ -355,6 +360,90 @@ Two small differences with respect to the Orthogonal implementation remain: the 
 after the compatible-seed weight has been computed, so a top candidate that fails the cut can
 still contribute to the weight of a neighbouring seed, and the parameter has no effect with
 `seedingMethod=orthogonal`, where the 5 mrad value is fixed inside Acts.
+
+## Event time from the primary vertex (`EventT0FromVertex`)
+
+Pass-1 tracking is space-only: the seeds have time 0 and no measurement constrains time, so the
+time of the `CentralTrackVertices` vertices carries no information. The vertex z does: in the
+colliding bunches the collision time and position are correlated, and for a short electron bunch
+against a long proton bunch the collision time is close to a linear function of z.
+`EventT0FromVertex` uses this to estimate the event time t0, for example as a time prior for
+time-aware tracking.
+
+It takes the primary vertex of the input collection (most associated particles, then lowest
+chi2/ndf, then lowest index, so the choice does not depend on threading) and writes one
+`edm4eic::Vertex` to `CentralTrackVerticesEventT0`: a copy of that vertex with
+
+```
+t0       = timeOffset + timeVsZSlope * (z - zReference)                       -> position.t [ns]
+sigma_t0 = sqrt(intrinsicTimeResolution^2 + timeVsZSlope^2 * sigma_z^2)       -> positionError.tt [ns^2]
+cov(t, i) = timeVsZSlope * cov(z, i), i = x, y, z                             -> positionError.xt, yt, zt
+```
+
+Events without a vertex get an empty collection.
+
+**t0 is relative to the bunch crossing.** The algorithm gives the collision time relative to the
+nominal time at which the bunch centres cross at z = 0, and takes that crossing to be at t = 0. This
+holds for single-event (signal-only) simulation, where the defaults and the 23 ps resolution below
+were measured. EICrecon has no bunch-crossing time: hit times are absolute times in the event or
+time frame. In time-frame or signal-background-merged samples the signal collision sits at an
+arbitrary time in the frame (`SignalBackgroundMerger` draws it uniformly within the frame), so
+`position.t` is off by that time and `positionError.tt` greatly understates the error. In such
+samples t0 is only usable after adding the crossing time from another source (the accelerator
+clock in data, or a coarse track-time estimate matched to a crossing). Do not use it there as an
+absolute time prior.
+
+| Parameter | Default | Unit |
+|-----------|---------|------|
+| `timeOffset` | 0 | ns |
+| `timeVsZSlope` | -3.27e-3 | ns/mm |
+| `zReference` | 0 | mm |
+| `intrinsicTimeResolution` | 0.023 | ns |
+
+```
+-Ptracking:CentralTrackVerticesEventT0:timeVsZSlope=-3.27e-3
+```
+
+The defaults were fitted to pythia8 DIS NC 10x100 GeV, minQ2=10, with beam effects
+(`beamEffects_xAngle=-0.025_hiDiv`, bunch lengths 7 mm for electrons and 70 mm for protons):
+the true collision time against the reconstructed vertex z gives a slope of
+-3.269 +- 0.019 ps/mm (about -1/c), an offset of 0.04 +- 0.68 ps and a residual width of 23 ps.
+At fixed z the collision time still varies by 23 ps (the same with true z), so this is the
+resolution z alone can give; the vertex z resolution (about 50 um, i.e. 0.2 ps) is negligible.
+On an independent sample the t0 residual has a core width of 21 +- 1 ps (RMS 23 ps) and the
+pull a width of 0.9 to 1.0, against a 120 ps spread of the event time without any t0. The
+correlation depends on the bunch lengths: with equal electron and proton bunch lengths z carries
+no time information. For bunch lengths sigma_e and sigma_p, the slope is about
+-(sigma_p^2 - sigma_e^2) / ((sigma_p^2 + sigma_e^2) c) and the spread at fixed z about
+sigma_e sigma_p / (c sqrt(sigma_e^2 + sigma_p^2)), which is close to sigma_e / c.
+
+Measured at generator level (50k events per setting, pythia8 DIS NC, minQ2=10,
+`beamEffects_xAngle=-0.025_hiDiv`):
+
+| Beam | sigma_e, sigma_p [mm] | `timeVsZSlope` [ps/mm] | spread at fixed z [ps] | event time RMS [ps] |
+|------|-----------------------|------------------------|------------------------|---------------------|
+| 5x41   | 7.1, 74.9 | -3.277 | 23.3 | 125 |
+| 5x100  | 7.0, 69.7 | -3.268 | 23.2 | 117 |
+| 10x100 | 7.1, 69.9 | -3.267 | 23.3 | 117 |
+| 10x275 | 7.1, 59.9 | -3.244 | 23.1 | 101 |
+| 18x275 | 9.0, 60.0 | -3.188 | 29.6 | 101 |
+
+The defaults suit all of these settings for t0 itself: the largest slope difference
+(18x275) adds about 2.5 ps in quadrature. At 18x275 the longer electron bunch gives a 30 ps
+spread, so set `intrinsicTimeResolution=0.030` there, or the quoted uncertainty is about 25% too
+small (pull width about 1.3):
+
+```
+-Ptracking:CentralTrackVerticesEventT0:intrinsicTimeResolution=0.030
+```
+
+Other settings (high-acceptance optics, nuclear beams) need their own parameters.
+`src/scripts/event_t0_from_vertex.py` measures them at generator level from HepMC3 tree files
+(`beam`), fits them from eicrecon output with `MCParticles` and `CentralTrackVertices` (`fit`),
+and checks the result (`validate`).
+
+In all of these settings the vertex x also carries time information (crab crossing): a linear x
+term would lower the spread at fixed z to 14-20 ps. `EventT0FromVertex` uses z only.
 
 ## Acts information
 - [Instructions for creating Acts Material Map](https://github.com/eic/epic/tree/main/scripts/material_map#material-map-for-acts)

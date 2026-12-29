@@ -40,7 +40,14 @@ struct CKFTrackingConfig {
 
   /// PDG code of the particle hypothesis assigned to the initial track parameters, used for
   /// material effects during propagation. Sign is ignored. Default: charged pion.
+  /// With useSeedParticleHypothesis, this is the fallback for seeds without a usable PDG code.
   int particleHypothesisPdg = 211;
+
+  /// Use the particle hypothesis carried by each seed (TrackSeed.params.pdg) when it is set and
+  /// supported (|PDG| of e, mu, pi, K or p); otherwise use particleHypothesisPdg. Seeds from
+  /// TrackSeeding, TrackParamTruthInit and B0TrackSeeding leave the PDG code at 0, so they keep
+  /// the default hypothesis.
+  bool useSeedParticleHypothesis = true;
 
   // --- Per-branch stopping for the CKF ---
   // A branch whose fit has diverged keeps inflating its covariance until it

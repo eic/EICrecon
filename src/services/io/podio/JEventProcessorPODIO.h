@@ -64,6 +64,10 @@ public:
   }
 
 protected:
+  /// Create a writer for the given output file and lowercase backend name using the configured
+  /// compression
+  podio::Writer MakeWriter(const std::string& output_file, const std::string& backend_lower) const;
+
   /// Propagate all non-"events" frames from any JEventSourcePODIO input source(s)
   /// to the output file.
   void PropagateNonEventCategories();
@@ -77,6 +81,7 @@ public:
   std::string m_output_file          = "podio_output.root";
   std::string m_output_file_copy_dir = "";
   std::string m_output_backend       = "root";
+  int m_output_compression           = -1;            // negative means writer default
   std::set<std::string> m_output_collections;         // config. parameter
   std::set<std::string> m_output_exclude_collections; // config. parameter
   std::vector<std::string> m_collections_to_write;    // derived from above config. parameters

@@ -27,8 +27,8 @@ Each plugin or even factory can create its own logger, which clones default logg
 but then could be set separately. But convention `<prefix>:LogLevel=<level>`. E.g.:
 
 ```bash
--Pacts:LogLevel=debug
--PTracking:CentralTrackingParticles:LogLevel=trace
+-PCentralCKFTruthSeededTrajectories:LogLevel=debug
+-PEcalEndcapNClusters:LogLevel=trace
 ```
 
 
@@ -36,8 +36,6 @@ but then could be set separately. But convention `<prefix>:LogLevel=<level>`. E.
 
 EICRecon has a log service that centralizes default logger configuration and helps spawn named loggers.
 Each unit - a plugin, factory, class, etc. can spawn its own named logger and use it:
-
-[FULL WORKING EXAMPLE](https://github.com/eic/EICrecon/blob/main/src/examples/log_example/log_example.cc)
 
 ```cpp
 #include <services/log/Log_service.h>
@@ -261,5 +259,4 @@ eicrecon application also includes Log_service by default. So it should not appe
 
 - [spdlog](https://github.com/gabime/spdlog)
 - [fmt](https://github.com/fmtlib/fmt)
-- [EICrecon logging examples](https://github.com/eic/EICrecon/blob/main/src/examples/log_example/log_example.cc)
 - [EICrecon factory with log example](https://github.com/eic/EICrecon/blob/main/src/algorithms/tracking/TrackerHitReconstruction_factory.cc)

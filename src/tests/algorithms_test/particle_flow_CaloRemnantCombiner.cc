@@ -148,6 +148,23 @@ TEST_CASE("the CaloRemnantCombiner algorithm runs", "[CaloRemnantCombiner]") {
     REQUIRE(candidates->at(0).getClusters(1) == other);
   }
 
+  SECTION("seed cluster on the beam axis (non-finite eta) still forms a candidate") {
+    auto ecal_cluster = ecal->create();
+    ecal_cluster.setEnergy(1.0F);
+    ecal_cluster.setPosition({0.0F, 0.0F, 2000.0F});
+    auto hcal_cluster = hcal->create();
+    hcal_cluster.setEnergy(1.0F);
+    hcal_cluster.setPosition({0.0F, 0.0F, 3000.0F});
+
+    algo.process({ecal.get(), hcal.get()}, {candidates.get()});
+
+    REQUIRE(candidates->size() == 2);
+    REQUIRE(candidates->at(0).clusters_size() == 1);
+    REQUIRE(candidates->at(0).getClusters(0) == ecal_cluster);
+    REQUIRE(candidates->at(1).clusters_size() == 1);
+    REQUIRE(candidates->at(1).getClusters(0) == hcal_cluster);
+  }
+
   SECTION("every input cluster ends up in exactly one candidate") {
     make_cluster(*ecal, 1.0F, -1.0F, 0.0F);
     make_cluster(*ecal, 2.0F, 0.0F, 1.0F);
