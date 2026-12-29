@@ -5,12 +5,14 @@
 #include <Acts/Definitions/TrackParametrization.hpp>
 #include <Acts/Definitions/Units.hpp>
 #include <Acts/EventData/TrackStatePropMask.hpp>
+#include <Acts/EventData/Types.hpp>
 #include <Acts/EventData/VectorMultiTrajectory.hpp>
 #include <Acts/Geometry/GeometryContext.hpp>
 #include <Acts/TrackFitting/GainMatrixSmoother.hpp>
 #include <Acts/TrackFitting/GainMatrixUpdater.hpp>
 #include <Acts/Utilities/Result.hpp>
 #include <catch2/catch_approx.hpp>
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <edm4eic/Cov6f.h>
 #include <edm4eic/TrackParametersCollection.h>
@@ -21,11 +23,15 @@
 #include <edm4hep/Vector3d.h>
 #include <Eigen/Core>
 #include <Eigen/Eigenvalues>
+#include <Eigen/Householder>
+#include <Eigen/Jacobi>
+#include <any>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <utility>
 
 #include "algorithms/tracking/TrackParamTruthInit.h"
 #include "algorithms/tracking/TrackParamTruthInitConfig.h"
