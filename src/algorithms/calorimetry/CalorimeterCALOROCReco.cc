@@ -25,7 +25,6 @@
 #include <edm4hep/Vector3f.h>
 #include <fmt/ranges.h>
 #include <podio/RelationRange.h>
-#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <algorithm>
 #include <cctype>
@@ -33,7 +32,6 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
-#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -45,6 +43,7 @@
 
 #include "algorithms/calorimetry/CalorimeterCALOROCReadoutConfig.h"
 #include "algorithms/calorimetry/CalorimeterCALOROCRecoConfig.h"
+#include "algorithms/interfaces/LinkTruthUtils.h"
 #include "services/evaluator/EvaluatorSvc.h"
 
 using namespace dd4hep;
@@ -519,15 +518,8 @@ void CalorimeterCALOROCReco::_createTruthLinks(const edm4hep::RawCalorimeterHit&
   }
 
   for (const auto& hit : pulse.getCalorimeterHits()) {
-    const double weight = hit.getEnergy() / total_response;
-    auto link           = links->create();
-    link.setFrom(raw_hit);
-    link.setTo(hit);
-    link.setWeight(weight);
-    auto association = associations->create();
-    association.setRawHit(raw_hit);
-    association.setSimHit(hit);
-    association.setWeight(weight);
+    truth::addWeightedRelation(raw_hit, hit, static_cast<float>(hit.getEnergy() / total_response),
+                               gsl::not_null{links}, gsl::not_null{associations});
   }
 }
 

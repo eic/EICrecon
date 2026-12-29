@@ -6,13 +6,11 @@
 #include <edm4hep/utils/vector_utils.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
-#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <cmath>
 #include <cstddef>
 #include <initializer_list>
 #include <limits>
-#include <memory>
 #include <optional>
 #include <ranges>
 #include <tuple>
@@ -20,6 +18,7 @@
 
 #include "algorithms/calorimetry/EnergyPositionClusterMerger.h"
 #include "algorithms/calorimetry/EnergyPositionClusterMergerConfig.h"
+#include "algorithms/interfaces/LinkTruthUtils.h"
 
 namespace eicrecon {
 
@@ -136,59 +135,24 @@ void EnergyPositionClusterMerger::process(const Input& input, const Output& outp
         // we have two associations
         if (pa->getSim() == ea->getSim()) {
           // both associations agree on the MCParticles entry
-          auto clusterlink = merged_links->create();
-          clusterlink.setWeight(1.0);
-          clusterlink.setFrom(new_clus);
-          clusterlink.setTo(ea->getSim());
-          auto clusterassoc = merged_assoc->create();
-          clusterassoc.setWeight(1.0);
-          clusterassoc.setRec(new_clus);
-          clusterassoc.setSim(ea->getSim());
+          truth::addWeightedRelation(new_clus, ea->getSim(), 1.F, merged_links, merged_assoc);
         } else {
           // both associations disagree on the MCParticles entry
           debug("   --> Two associations added to {} and {}", ea->getSim().getObjectID().index,
                 pa->getSim().getObjectID().index);
-          auto clusterlink1 = merged_links->create();
-          clusterlink1.setWeight(0.5);
-          clusterlink1.setFrom(new_clus);
-          clusterlink1.setTo(ea->getSim());
-          auto clusterlink2 = merged_links->create();
-          clusterlink2.setWeight(0.5);
-          clusterlink2.setFrom(new_clus);
-          clusterlink2.setTo(pa->getSim());
-          auto clusterassoc1 = merged_assoc->create();
-          clusterassoc1.setWeight(0.5);
-          clusterassoc1.setRec(new_clus);
-          clusterassoc1.setSim(ea->getSim());
-          auto clusterassoc2 = merged_assoc->create();
-          clusterassoc2.setWeight(0.5);
-          clusterassoc2.setRec(new_clus);
-          clusterassoc2.setSim(pa->getSim());
+          truth::addWeightedRelation(new_clus, ea->getSim(), 0.5F, merged_links, merged_assoc);
+          truth::addWeightedRelation(new_clus, pa->getSim(), 0.5F, merged_links, merged_assoc);
         }
       } else if (ea.has_value()) {
         // no position association
         debug("   --> Only added energy cluster association to {}",
               ea->getSim().getObjectID().index);
-        auto clusterlink = merged_links->create();
-        clusterlink.setWeight(1.0);
-        clusterlink.setFrom(new_clus);
-        clusterlink.setTo(ea->getSim());
-        auto clusterassoc = merged_assoc->create();
-        clusterassoc.setWeight(1.0);
-        clusterassoc.setRec(new_clus);
-        clusterassoc.setSim(ea->getSim());
+        truth::addWeightedRelation(new_clus, ea->getSim(), 1.F, merged_links, merged_assoc);
       } else if (pa.has_value()) {
         // no energy association
         debug("   --> Only added position cluster association to {}",
               pa->getSim().getObjectID().index);
-        auto clusterlink = merged_links->create();
-        clusterlink.setWeight(1.0);
-        clusterlink.setFrom(new_clus);
-        clusterlink.setTo(pa->getSim());
-        auto clusterassoc = merged_assoc->create();
-        clusterassoc.setWeight(1.0);
-        clusterassoc.setRec(new_clus);
-        clusterassoc.setSim(pa->getSim());
+        truth::addWeightedRelation(new_clus, pa->getSim(), 1.F, merged_links, merged_assoc);
       }
 
       // label our energy cluster as consumed

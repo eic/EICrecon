@@ -19,15 +19,14 @@
 #include <edm4eic/unit_system.h>
 #include <edm4hep/Vector3d.h>
 #include <podio/ObjectID.h>
-#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <algorithm>
 #include <cmath>
 #include <iterator>
-#include <memory>
 #include <tuple>
 
 #include "algorithms/digi/PhotoMultiplierHitDigiConfig.h"
+#include "algorithms/interfaces/LinkTruthUtils.h"
 
 namespace eicrecon {
 
@@ -147,15 +146,9 @@ void PhotoMultiplierHitDigi::process(const PhotoMultiplierHitDigi::Input& input,
       // build `MCRecoTrackerHitAssociation` (for non-noise hits only)
       if (!data.sim_hit_indices.empty()) {
         for (auto i : data.sim_hit_indices) {
-          // create link
-          auto link = links->create();
-          link.setFrom(raw_hit);
-          link.setTo(sim_hits->at(i));
-          link.setWeight(1.0 / data.sim_hit_indices.size());
-          auto hit_assoc = hit_assocs->create();
-          hit_assoc.setWeight(1.0 / data.sim_hit_indices.size()); // not used
-          hit_assoc.setRawHit(raw_hit);
-          hit_assoc.setSimHit(sim_hits->at(i));
+          truth::addWeightedRelation(raw_hit, sim_hits->at(i),
+                                     static_cast<float>(1.0 / data.sim_hit_indices.size()), links,
+                                     hit_assocs);
         }
       }
     }

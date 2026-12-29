@@ -45,8 +45,13 @@ inline void addWeightedRelation(const RecT& rec, const SimT& sim, float weight,
   link.setWeight(weight);
 
   auto assoc = assocs->create();
-  assoc.setRec(rec);
-  assoc.setSim(sim);
+  if constexpr (requires { assoc.setRawHit(rec); }) {
+    assoc.setRawHit(rec);
+    assoc.setSimHit(sim);
+  } else {
+    assoc.setRec(rec);
+    assoc.setSim(sim);
+  }
   assoc.setWeight(weight);
 }
 

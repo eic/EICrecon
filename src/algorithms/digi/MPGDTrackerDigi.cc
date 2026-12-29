@@ -117,19 +117,17 @@
 #include <edm4hep/MCParticleCollection.h>
 #include <edm4hep/Vector3d.h>
 #include <edm4hep/Vector3f.h>
-#include <format>
-#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <format>
 #include <gsl/pointers>
 #include <gsl/util>
 #include <initializer_list>
 #include <iterator>
 #include <map>
-#include <memory>
 #include <random>
 #include <stdexcept>
 #include <tuple>
@@ -137,6 +135,7 @@
 #include <vector>
 
 #include "algorithms/digi/MPGDTrackerDigiConfig.h"
+#include "algorithms/interfaces/LinkTruthUtils.h"
 
 using namespace dd4hep;
 
@@ -415,16 +414,7 @@ void MPGDTrackerDigi::process(const MPGDTrackerDigi::Input& input,
       for (CellID cID : cIDs) {
         for (const auto& sim_hit : *sim_hits) {
           if (sim_hit.getCellID() == cID) {
-            // create link
-            auto link = links->create();
-            link.setFrom(raw_hit);
-            link.setTo(sim_hit);
-            link.setWeight(1.0);
-            // set association
-            auto hitassoc = associations->create();
-            hitassoc.setWeight(1.0);
-            hitassoc.setRawHit(raw_hit);
-            hitassoc.setSimHit(sim_hit);
+            truth::addWeightedRelation(raw_hit, sim_hit, 1.F, links, associations);
           }
         }
       }

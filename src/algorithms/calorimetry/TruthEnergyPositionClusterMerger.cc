@@ -6,16 +6,15 @@
 #include <edm4hep/utils/vector_utils.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
-#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <cmath>
 #include <initializer_list>
-#include <memory>
 #include <tuple>
 #include <utility>
 #include <vector>
 
 #include "algorithms/calorimetry/TruthEnergyPositionClusterMerger.h"
+#include "algorithms/interfaces/LinkTruthUtils.h"
 
 namespace eicrecon {
 
@@ -80,14 +79,7 @@ void TruthEnergyPositionClusterMerger::process(const Input& input, const Output&
             new_clus.getEnergy());
 
       // set association
-      auto clusterlink = merged_links->create();
-      clusterlink.setWeight(1.0);
-      clusterlink.setFrom(new_clus);
-      clusterlink.setTo((*mcparticles)[mcID]);
-      auto clusterassoc = merged_assoc->create();
-      clusterassoc.setWeight(1.0);
-      clusterassoc.setRec(new_clus);
-      clusterassoc.setSim((*mcparticles)[mcID]);
+      truth::addWeightedRelation(new_clus, (*mcparticles)[mcID], 1.F, merged_links, merged_assoc);
 
       // erase the energy cluster from the map, so we can in the end account for all
       // remaining clusters
@@ -99,14 +91,7 @@ void TruthEnergyPositionClusterMerger::process(const Input& input, const Output&
       merged_clus->push_back(new_clus);
 
       // set association
-      auto clusterlink = merged_links->create();
-      clusterlink.setWeight(1.0);
-      clusterlink.setFrom(new_clus);
-      clusterlink.setTo((*mcparticles)[mcID]);
-      auto clusterassoc = merged_assoc->create();
-      clusterassoc.setWeight(1.0);
-      clusterassoc.setRec(new_clus);
-      clusterassoc.setSim((*mcparticles)[mcID]);
+      truth::addWeightedRelation(new_clus, (*mcparticles)[mcID], 1.F, merged_links, merged_assoc);
     }
   }
   // Collect remaining energy clusters. Use mc truth position for these clusters, as
@@ -135,14 +120,7 @@ void TruthEnergyPositionClusterMerger::process(const Input& input, const Output&
           new_clus.getEnergy());
 
     // set association
-    auto clusterlink = merged_links->create();
-    clusterlink.setWeight(1.0);
-    clusterlink.setFrom(new_clus);
-    clusterlink.setTo(mc);
-    auto clusterassoc = merged_assoc->create();
-    clusterassoc.setWeight(1.0);
-    clusterassoc.setRec(new_clus);
-    clusterassoc.setSim(mc);
+    truth::addWeightedRelation(new_clus, mc, 1.F, merged_links, merged_assoc);
   }
 }
 

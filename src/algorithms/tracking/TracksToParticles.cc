@@ -8,14 +8,14 @@
 #include <edm4hep/utils/vector_utils.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
-#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <cmath>
-#include <memory>
+#include <gsl/pointers>
 #include <tuple>
 #include <vector>
 
 #include "TracksToParticles.h"
+#include "algorithms/interfaces/LinkTruthUtils.h"
 
 namespace eicrecon {
 
@@ -55,14 +55,8 @@ void TracksToParticles::process(const TracksToParticles::Input& input,
             trace("Found track association: index={} -> index={}, weight={}",
                   track_assoc.getRec().getObjectID().index,
                   track_assoc.getSim().getObjectID().index, track_assoc.getWeight());
-            auto part_link = part_links->create();
-            part_link.setFrom(rec_part);
-            part_link.setTo(track_assoc.getSim());
-            part_link.setWeight(track_assoc.getWeight());
-            auto part_assoc = part_assocs->create();
-            part_assoc.setRec(rec_part);
-            part_assoc.setSim(track_assoc.getSim());
-            part_assoc.setWeight(track_assoc.getWeight());
+            truth::addWeightedRelation(rec_part, track_assoc.getSim(), track_assoc.getWeight(),
+                                       gsl::not_null{part_links}, gsl::not_null{part_assocs});
           }
         }
       }
