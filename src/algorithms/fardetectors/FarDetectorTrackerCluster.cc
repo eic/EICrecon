@@ -95,8 +95,9 @@ void FarDetectorTrackerCluster::ClusterHits(
   // Loop while there are unclustered hits
   while (ROOT::VecOps::Any(available)) {
 
-    dd4hep::Position localPos = {0, 0, 0};
-    float weightSum           = 0;
+    dd4hep::Position localPos    = {0, 0, 0};
+    dd4hep::Position positionSum = {0, 0, 0}; // unweighted
+    float weightSum              = 0;
 
     float t0 = 0;
     // Seed with the highest-energy hit that is still available (first one on ties). Searching
@@ -147,6 +148,7 @@ void FarDetectorTrackerCluster::ClusterHits(
           e[index]; // TODO - Calculate appropriate weighting based on sensor charge sharing
       weightSum += weight;
       localPos += pos * weight;
+      positionSum += pos;
 
       // Time
       clusterT.push_back(t[index]);
@@ -156,17 +158,23 @@ void FarDetectorTrackerCluster::ClusterHits(
       clusterW.push_back(e[index]);
     }
 
-    // Finalise position
-    localPos /= weightSum;
+    // Finalise position and normalize weights
+    if (weightSum > 0) {
+      localPos /= weightSum;
+      clusterW /= weightSum;
+    } else {
+      // Without a positive energy sum there is no energy weighting: weight all hits equally
+      const auto nHits = clusterW.size();
+      localPos         = positionSum / static_cast<double>(nHits);
+      clusterW         = ROOT::VecOps::RVec<float>(nHits, 1.0F / static_cast<float>(nHits));
+    }
 
     edm4hep::Vector2f xyPos = {static_cast<float>(localPos.x()), static_cast<float>(localPos.y())};
 
     // Finalise time
     t0 = Mean(clusterT);
 
-    // Normalize weights then add to cluster
-    clusterW /= weightSum;
-
+    // Add weights to cluster
     for (auto& w : clusterW) {
       cluster.addToWeights(w);
     }
