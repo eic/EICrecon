@@ -182,7 +182,8 @@ TEST_CASE("the calorimeter CoG algorithm runs", "[CalorimeterClusterRecoCoG]") {
 
   auto simhit2 = simhits_coll.create();
   simhit2.setCellID(hit2.getCellID());
-  simhit2.setEnergy(0.1 * edm4eic::unit::GeV);
+  // attenuated hit: less energy than its contributions, which must not change the weights
+  simhit2.setEnergy(0.04 * edm4eic::unit::GeV);
   simhit2.setPosition(hit2.getPosition());
   simhit2.addToContributions(contrib2);
 
