@@ -19,7 +19,8 @@ struct CalorimeterCALOROCRecoLRMergerConfig {
   std::string localDetElement{""};
   std::vector<std::string> localDetFields{};
 
-  // take z from the (truth) position of the NpeHit instead of the time difference
+  // take z from the (truth) position of the sim hits behind the P side instead of the time
+  // difference
   bool useNpeHitPos{false};
 
   // Geometry constants for the z positions of the positive and negative readout ends.

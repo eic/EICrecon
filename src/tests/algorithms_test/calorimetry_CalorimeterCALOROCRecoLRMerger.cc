@@ -12,22 +12,15 @@
 #include <edm4eic/MCRecoCalorimeterHitAssociationCollection.h>
 #include <edm4eic/MCRecoCalorimeterHitLinkCollection.h>
 #include <edm4eic/unit_system.h>
-#include <edm4hep/CaloHitContributionCollection.h>
-#include <edm4hep/MCParticle.h>
-#include <edm4hep/MCParticleCollection.h>
 #include <edm4hep/RawCalorimeterHitCollection.h>
 #include <edm4hep/SimCalorimeterHitCollection.h>
-#include <edm4hep/Vector3f.h>
 #include <podio/detail/LinkCollectionIterator.h>
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <gsl/pointers>
-#include <initializer_list>
 #include <memory>
-#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -60,34 +53,24 @@ edm4eic::MutableCalorimeterHit make_side_hit(edm4eic::CalorimeterHitCollection& 
   return hit;
 }
 
-edm4hep::MutableSimCalorimeterHit
-make_npe_hit(edm4hep::SimCalorimeterHitCollection& hitColl,
-             edm4hep::CaloHitContributionCollection& contribColl, uint64_t cellID,
-             edm4hep::Vector3f position, std::initializer_list<float> contrib_energies,
-             std::initializer_list<edm4hep::MCParticle> particles = {}) {
-  REQUIRE((particles.size() == 0 || particles.size() == contrib_energies.size()));
-
-  float total = 0.F;
-  for (auto e : contrib_energies) {
-    total += e;
-  }
+// Helper: a sim hit behind a single-sided hit
+edm4hep::MutableSimCalorimeterHit make_sim_hit(edm4hep::SimCalorimeterHitCollection& hitColl,
+                                               uint64_t cellID, float z, float energy) {
   auto hit = hitColl.create();
   hit.setCellID(cellID);
-  hit.setEnergy(total);
-  hit.setPosition(position);
-  std::span<const edm4hep::MCParticle> particle_view{particles.begin(), particles.size()};
-  std::size_t particle_idx = 0;
-  for (auto e : contrib_energies) {
-    auto c = contribColl.create();
-    c.setEnergy(e);
-    c.setTime(0.F);
-    c.setStepPosition({0.F, 0.F, 0.F});
-    if (particle_idx < particle_view.size()) {
-      c.setParticle(particle_view[particle_idx++]);
-    }
-    hit.addToContributions(c);
-  }
+  hit.setEnergy(energy);
+  hit.setPosition({0.F, 0.F, z});
   return hit;
+}
+
+// Helper: link the raw hit of a single-sided hit to a sim hit, as done by CalorimeterCALOROCReco
+void add_link(edm4eic::MCRecoCalorimeterHitLinkCollection& links,
+              const edm4eic::CalorimeterHit& hit, const edm4hep::SimCalorimeterHit& sim,
+              float weight = 1.F) {
+  auto link = links.create();
+  link.setFrom(hit.getRawHit());
+  link.setTo(sim);
+  link.setWeight(weight);
 }
 
 eicrecon::CalorimeterCALOROCRecoLRMergerConfig make_cfg() {
@@ -111,8 +94,8 @@ uint64_t make_cell_id(int system = 4) {
 struct Event {
   edm4eic::CalorimeterHitCollection recP, recN;
   edm4hep::RawCalorimeterHitCollection rawP, rawN;
-  edm4hep::SimCalorimeterHitCollection npeP, npeN;
-  edm4hep::CaloHitContributionCollection contribs;
+  edm4hep::SimCalorimeterHitCollection sim;
+  edm4eic::MCRecoCalorimeterHitLinkCollection linksP, linksN;
 
   std::unique_ptr<edm4eic::CalorimeterHitCollection> recohits =
       std::make_unique<edm4eic::CalorimeterHitCollection>();
@@ -122,7 +105,8 @@ struct Event {
   edm4eic::MCRecoCalorimeterHitAssociationCollection assocs;
 
   void run(eicrecon::CalorimeterCALOROCRecoLRMerger& algo) {
-    algo.process({&recP, &recN, &npeP, &npeN}, {recohits.get(), rawhits.get(), &links, &assocs});
+    algo.process({&recP, &recN, &linksP, &linksN},
+                 {recohits.get(), rawhits.get(), &links, &assocs});
   }
 };
 
@@ -149,8 +133,6 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position from timing difference",
   Event ev;
   make_side_hit(ev.recP, ev.rawP, cellID, 10.F, -12.5F, 100);
   make_side_hit(ev.recN, ev.rawN, cellID, 10.F, 12.5F, 200);
-  make_npe_hit(ev.npeP, ev.contribs, cellID, {0.F, 0.F, 0.F}, {60.F});
-  make_npe_hit(ev.npeN, ev.contribs, cellID, {0.F, 0.F, 0.F}, {40.F});
   ev.run(algo);
 
   REQUIRE(ev.recohits->size() == 1);
@@ -179,8 +161,6 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position is bounded by the readout 
   Event ev;
   make_side_hit(ev.recP, ev.rawP, cellID, 10.F, 0.F, 100);
   make_side_hit(ev.recN, ev.rawN, cellID, 10.F, 50000.F, 200);
-  make_npe_hit(ev.npeP, ev.contribs, cellID, {0.F, 0.F, 0.F}, {60.F});
-  make_npe_hit(ev.npeN, ev.contribs, cellID, {0.F, 0.F, 0.F}, {40.F});
   ev.run(algo);
 
   REQUIRE(ev.recohits->size() == 1);
@@ -200,7 +180,7 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: invalid configuration fails initializ
   REQUIRE_THROWS_AS(algo.init(), std::runtime_error);
 }
 
-TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position read from NpeHit position",
+TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position read from the linked sim hits",
           "[CalorimeterCALOROCRecoLRMerger][ZPosition]") {
 
   auto cfg         = make_cfg();
@@ -212,15 +192,16 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: z-position read from NpeHit position"
   const uint64_t cellID = make_cell_id();
 
   Event ev;
-  make_side_hit(ev.recP, ev.rawP, cellID, 10.F, -12.5F, 100);
+  const auto recP = make_side_hit(ev.recP, ev.rawP, cellID, 10.F, -12.5F, 100);
   make_side_hit(ev.recN, ev.rawN, cellID, 10.F, 12.5F, 200);
-  // NpeHitP has z = 42.0 mm: this is used instead of the timing
-  make_npe_hit(ev.npeP, ev.contribs, cellID, {0.F, 0.F, 42.F}, {60.F});
-  make_npe_hit(ev.npeN, ev.contribs, cellID, {0.F, 0.F, 0.F}, {40.F});
+  // weighted mean z of the P-side sim hits, used instead of the timing
+  add_link(ev.linksP, recP, make_sim_hit(ev.sim, cellID, 42.F, 60.F), 0.75F);
+  add_link(ev.linksP, recP, make_sim_hit(ev.sim, cellID, 10.F, 20.F), 0.25F);
   ev.run(algo);
 
   REQUIRE(ev.recohits->size() == 1);
-  REQUIRE_THAT((*ev.recohits)[0].getPosition().z, Catch::Matchers::WithinAbs(42.0, 1e-4));
+  REQUIRE_THAT((*ev.recohits)[0].getPosition().z,
+               Catch::Matchers::WithinAbs(0.75 * 42.0 + 0.25 * 10.0, 1e-4));
 }
 
 TEST_CASE("CalorimeterCALOROCRecoLRMerger: attenuation correction and geometric mean",
@@ -240,8 +221,6 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: attenuation correction and geometric 
   Event ev;
   make_side_hit(ev.recP, ev.rawP, cellID, 10.F, -12.5F, 100);
   make_side_hit(ev.recN, ev.rawN, cellID, 10.F, 12.5F, 200);
-  make_npe_hit(ev.npeP, ev.contribs, cellID, {0.F, 0.F, 0.F}, {60.F});
-  make_npe_hit(ev.npeN, ev.contribs, cellID, {0.F, 0.F, 0.F}, {40.F});
   ev.run(algo);
 
   REQUIRE(ev.recohits->size() == 1);
@@ -261,8 +240,6 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: time is the average of both sides",
   Event ev;
   make_side_hit(ev.recP, ev.rawP, cellID, 10.F, -10.F, 100);
   make_side_hit(ev.recN, ev.rawN, cellID, 10.F, 30.F, 200);
-  make_npe_hit(ev.npeP, ev.contribs, cellID, {0.F, 0.F, 0.F}, {60.F});
-  make_npe_hit(ev.npeN, ev.contribs, cellID, {0.F, 0.F, 0.F}, {40.F});
   ev.run(algo);
 
   REQUIRE(ev.recohits->size() == 1);
@@ -274,7 +251,7 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: time is the average of both sides",
   REQUIRE((*ev.recohits)[0].getRawHit() == (*ev.rawhits)[0]);
 }
 
-TEST_CASE("CalorimeterCALOROCRecoLRMerger: MC truth link weights are energy-normalized",
+TEST_CASE("CalorimeterCALOROCRecoLRMerger: combined hit is linked to the sim hits of both ends",
           "[CalorimeterCALOROCRecoLRMerger][MCLinks]") {
 
   eicrecon::CalorimeterCALOROCRecoLRMerger algo("CALOROCCombinerLinks");
@@ -284,36 +261,41 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: MC truth link weights are energy-norm
   const uint64_t cellID = make_cell_id();
 
   Event ev;
-  make_side_hit(ev.recP, ev.rawP, cellID, 10.F, 0.F, 100);
-  make_side_hit(ev.recN, ev.rawN, cellID, 10.F, 0.F, 200);
+  const auto recP = make_side_hit(ev.recP, ev.rawP, cellID, 10.F, 0.F, 100);
+  const auto recN = make_side_hit(ev.recN, ev.rawN, cellID, 10.F, 0.F, 200);
 
-  // NpeHitP has 2 contributions: 30 and 70, NpeHitN has 1 contribution: 50
-  // Total edep = 30 + 70 + 50 = 150
-  edm4hep::MCParticleCollection particles;
-  auto particleP1 = particles.create();
-  auto particleP2 = particles.create();
-  auto particleN1 = particles.create();
-  make_npe_hit(ev.npeP, ev.contribs, cellID, {0.F, 0.F, 0.F}, {30.F, 70.F},
-               {particleP1, particleP2});
-  make_npe_hit(ev.npeN, ev.contribs, cellID, {0.F, 0.F, 0.F}, {50.F}, {particleN1});
+  // Two sim hits (e.g. two primaries) behind the P-side hit and two behind the N-side hit
+  // Total energy = 30 + 70 + 50 + 10 = 160
+  const std::vector<float> energies{30.F, 70.F, 50.F, 10.F};
+  for (std::size_t i = 0; i < energies.size(); ++i) {
+    const auto sim = make_sim_hit(ev.sim, cellID, 0.F, energies[i]);
+    add_link(i < 2 ? ev.linksP : ev.linksN, i < 2 ? recP : recN, sim);
+  }
+  // A linked raw hit without a reconstructed hit must not contribute
+  auto other_raw = ev.rawP.create();
+  auto other_sim = make_sim_hit(ev.sim, cellID, 0.F, 1000.F);
+  auto other     = ev.linksP.create();
+  other.setFrom(other_raw);
+  other.setTo(other_sim);
   ev.run(algo);
 
-  std::vector<double> weights;
-  for (const auto& lnk : ev.links) {
-    weights.push_back(lnk.getWeight());
+  REQUIRE(ev.rawhits->size() == 1);
+  REQUIRE(ev.links.size() == energies.size());
+  REQUIRE(ev.assocs.size() == energies.size());
+  for (std::size_t i = 0; i < energies.size(); ++i) {
+    std::size_t n_links = 0;
+    for (std::size_t k = 0; k < ev.links.size(); ++k) {
+      REQUIRE(ev.links[k].getFrom() == (*ev.rawhits)[0]);
+      REQUIRE(ev.assocs[k].getRawHit() == (*ev.rawhits)[0]);
+      REQUIRE(ev.assocs[k].getSimHit() == ev.links[k].getTo());
+      REQUIRE(ev.assocs[k].getWeight() == ev.links[k].getWeight());
+      if (ev.links[k].getTo() == ev.sim[i]) {
+        ++n_links;
+        REQUIRE_THAT(ev.links[k].getWeight(), Catch::Matchers::WithinAbs(energies[i] / 160., 1e-6));
+      }
+    }
+    REQUIRE(n_links == 1);
   }
-  std::ranges::sort(weights);
-  double total_weight = 0.;
-  for (auto w : weights) {
-    total_weight += w;
-  }
-
-  REQUIRE(ev.links.size() == 3);
-  REQUIRE(ev.assocs.size() == 3);
-  REQUIRE_THAT(total_weight, Catch::Matchers::WithinAbs(1.0, 1e-5));
-  REQUIRE_THAT(weights[0], Catch::Matchers::WithinAbs(30.0 / 150.0, 1e-5));
-  REQUIRE_THAT(weights[1], Catch::Matchers::WithinAbs(50.0 / 150.0, 1e-5));
-  REQUIRE_THAT(weights[2], Catch::Matchers::WithinAbs(70.0 / 150.0, 1e-5));
 }
 
 TEST_CASE("CalorimeterCALOROCRecoLRMerger: hit without the opposite side is dropped",
@@ -327,8 +309,6 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: hit without the opposite side is drop
 
   Event ev; // no N-side hit
   make_side_hit(ev.recP, ev.rawP, cellID, 10.F, 0.F, 100);
-  make_npe_hit(ev.npeP, ev.contribs, cellID, {0.F, 0.F, 0.F}, {60.F});
-  make_npe_hit(ev.npeN, ev.contribs, cellID, {0.F, 0.F, 0.F}, {40.F});
   ev.run(algo);
 
   REQUIRE(ev.recohits->empty());
@@ -342,13 +322,11 @@ TEST_CASE("CalorimeterCALOROCRecoLRMerger: unknown cell ID produces no output",
   algo.init();
 
   const uint64_t cellID = make_cell_id(255);
-  edm4hep::MCParticleCollection particles;
-  const auto particle = particles.create();
   Event ev;
-  make_side_hit(ev.recP, ev.rawP, cellID, 10.F, 0.F, 100);
-  make_side_hit(ev.recN, ev.rawN, cellID, 10.F, 0.F, 200);
-  make_npe_hit(ev.npeP, ev.contribs, cellID, {0.F, 0.F, 0.F}, {60.F}, {particle});
-  make_npe_hit(ev.npeN, ev.contribs, cellID, {0.F, 0.F, 0.F}, {40.F}, {particle});
+  const auto recP = make_side_hit(ev.recP, ev.rawP, cellID, 10.F, 0.F, 100);
+  const auto recN = make_side_hit(ev.recN, ev.rawN, cellID, 10.F, 0.F, 200);
+  add_link(ev.linksP, recP, make_sim_hit(ev.sim, cellID, 0.F, 60.F));
+  add_link(ev.linksN, recN, make_sim_hit(ev.sim, cellID, 0.F, 40.F));
   ev.run(algo);
 
   REQUIRE(ev.recohits->empty());

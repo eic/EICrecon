@@ -532,7 +532,8 @@ void CalorimeterCALOROCReco::_createTruthLinks(const edm4hep::RawCalorimeterHit&
 }
 
 void CalorimeterCALOROCReco::_processLUT(const Input& input, const Output& output) const {
-  const auto [npeHits, ADCs, pulses] = input;
+  const auto [npeHits, ADCs, pulses]            = input;
+  auto [recohits, rawhits, links, associations] = output;
 
   // One reconstructed hit per cell. The NPE sim hits are only used to select cells with a
   // simulated signal: a cell can have several NPE hits (one per primary and time bin) but only
@@ -544,7 +545,8 @@ void CalorimeterCALOROCReco::_processLUT(const Input& input, const Output& outpu
     npeCellIDs.insert(npeHit.getCellID());
   }
 
-  for (const auto& adc : *ADCs) {
+  for (std::size_t i = 0; i < ADCs->size(); ++i) {
+    const auto adc    = (*ADCs)[i];
     const auto cellID = adc.getCellID();
     if (npeCellIDs.erase(cellID) == 0) {
       continue;
@@ -567,7 +569,11 @@ void CalorimeterCALOROCReco::_processLUT(const Input& input, const Output& outpu
     if (!geometry) {
       continue;
     }
-    _createHits(cellID, charge, *energy, time, *geometry, output);
+    const auto raw_hit = _createHits(cellID, charge, *energy, time, *geometry, output);
+    // The truth is optional: pulses are missing when reconstructing from digitized hits only
+    if (pulses != nullptr && links != nullptr && associations != nullptr) {
+      _createTruthLinks(raw_hit, (*pulses)[i], output); // pulses are index-aligned with ADCs
+    }
   }
 }
 
