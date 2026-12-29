@@ -6,8 +6,11 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <map>
+#include <utility>
+#include <vector>
 
 // data model
 #include <edm4eic/CherenkovParticleID.h>
@@ -41,10 +44,10 @@ public:
     for (std::size_t hyp_index = 0; hyp_index < in_pid.hypotheses_size(); hyp_index++)
       hyp_indices.push_back(HypIndex{hyp_index, in_pid.getHypotheses(hyp_index).weight});
 
-    // sort it by likelihood, if needed
+    // sort it by likelihood, if needed; stable, so that ties keep the input order
     if (sort_by_likelihood)
-      std::sort(hyp_indices.begin(), hyp_indices.end(),
-                [](HypIndex& a, HypIndex& b) { return a.second > b.second; });
+      std::stable_sort(hyp_indices.begin(), hyp_indices.end(),
+                       [](const HypIndex& a, const HypIndex& b) { return a.second > b.second; });
 
     // create and fill output objects
     for (const auto& [hyp_index, hyp_weight] : hyp_indices) {

@@ -35,7 +35,7 @@
 #include <cstddef>
 #include <map>
 #include <memory>
-#include <numeric>
+#include <set>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -173,11 +173,7 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
     // Compute 3D position from perigee local coordinates via localToGlobal.
     // A default GeometryContext is sufficient here: the perigee surface is
     // defined purely by its center point and carries no alignment data.
-#if Acts_VERSION_MAJOR >= 45
     const auto gctx = Acts::GeometryContext::dangerouslyDefaultConstruct();
-#else
-    const Acts::GeometryContext gctx{};
-#endif
     const Acts::Vector2 localPos{parameter[Acts::eBoundLoc0], parameter[Acts::eBoundLoc1]};
     const Acts::Vector3 direction =
         Acts::makeDirectionFromPhiTheta(parameter[Acts::eBoundPhi], parameter[Acts::eBoundTheta]);
@@ -221,8 +217,12 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
         track.particleHypothesis().absolutePdg());
     track_out.setTrajectory(trajectory); // Trajectory of this track
 
-    // Determine track association with MCParticle, weighted by number of used measurements
+    // Determine track association with MCParticle: the weight is the fraction of the hits on
+    // the track's measurements that come from the particle. Hits without a simulated hit
+    // (e.g. noise) count in the total, so they lower the weights of all particles. A hit
+    // contributed to by several particles is shared equally among them.
     std::map<edm4hep::MCParticle, double, MCParticleCompare> mcparticle_weight_by_hit_count;
+    std::size_t hit_count = 0;
 
     // save measurement2d to good measurements or outliers according to srclink index
     // fix me: ideally, this should be integrated into multitrajectoryhelper
@@ -239,28 +239,16 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
             state.getUncalibratedSourceLink().template get<ActsExamples::IndexSourceLink>().index();
 
         // no hit on this state/surface, skip
-#if Acts_VERSION_MAJOR >= 45
         if (typeFlags.isHole()) {
-#else
-        if (typeFlags.test(Acts::TrackStateFlag::HoleFlag)) {
-#endif
           debug("No hit found on geo id={}", geoID);
 
         } else {
           auto meas2D = (*meas2Ds)[srclink_index];
-#if Acts_VERSION_MAJOR >= 45
           if (typeFlags.isOutlier()) {
-#else
-          if (typeFlags.test(Acts::TrackStateFlag::OutlierFlag)) {
-#endif
             trajectory.addToOutliers_deprecated(meas2D);
             debug("Outlier on geo id={}, index={}, loc={},{}", geoID, srclink_index,
                   meas2D.getLoc().a, meas2D.getLoc().b);
-#if Acts_VERSION_MAJOR >= 45
           } else if (typeFlags.isMeasurement()) {
-#else
-          } else if (typeFlags.test(Acts::TrackStateFlag::MeasurementFlag)) {
-#endif
             track_out.addToMeasurements(meas2D);
             trajectory.addToMeasurements_deprecated(meas2D);
             debug("Measurement on geo id={}, index={}, loc={},{}", geoID, srclink_index,
@@ -270,12 +258,16 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
             if (raw_hit_assocs != nullptr) {
               for (const auto& hit : meas2D.getHits()) {
                 auto raw_hit = hit.getRawHit();
+                std::set<edm4hep::MCParticle, MCParticleCompare> hit_mc_particles;
                 for (const auto raw_hit_assoc : *raw_hit_assocs) {
                   if (raw_hit_assoc.getRawHit() == raw_hit) {
-                    auto sim_hit     = raw_hit_assoc.getSimHit();
-                    auto mc_particle = sim_hit.getParticle();
-                    mcparticle_weight_by_hit_count[mc_particle]++;
+                    hit_mc_particles.insert(raw_hit_assoc.getSimHit().getParticle());
                   }
+                }
+                ++hit_count;
+                for (const auto& mc_particle : hit_mc_particles) {
+                  mcparticle_weight_by_hit_count[mc_particle] +=
+                      1.0 / static_cast<double>(hit_mc_particles.size());
                 }
               }
             }
@@ -287,11 +279,8 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
     // Store track associations if hit associations provided
     // FIXME: not able to check whether optional inputs were provided
     //if (raw_hit_assocs->has_value()) {
-    double total_weight = std::accumulate(
-        mcparticle_weight_by_hit_count.begin(), mcparticle_weight_by_hit_count.end(), 0,
-        [](const double sum, const auto& i) { return sum + i.second; });
     for (const auto& [mcparticle, weight] : mcparticle_weight_by_hit_count) {
-      double normalized_weight = weight / total_weight;
+      double normalized_weight = weight / static_cast<double>(hit_count);
       auto track_link          = tracks_links->create();
       track_link.setFrom(track_out);
       track_link.setTo(mcparticle);

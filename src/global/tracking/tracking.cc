@@ -28,6 +28,7 @@
 #include "factories/tracking/AmbiguitySolver_factory.h"
 #include "factories/tracking/B0TrackSeeding_factory.h"
 #include "factories/tracking/CKFTracking_factory.h"
+#include "factories/tracking/EventT0FromVertex_factory.h"
 #include "factories/tracking/IterativeVertexFinder_factory.h"
 #include "factories/tracking/SecondaryVertexFinder_factory.h"
 #include "factories/tracking/TrackParamTruthInit_factory.h"
@@ -109,8 +110,20 @@ void InitPlugin(JApplication* app) {
           {"CentralTrackingRawHitLinks"}, // Output collection name
           app));
 
+  // Collector for TrackerHits converted from calorimeter hits
+  app->Add(new JOmniFactoryGeneratorT<CollectionCollector_factory<edm4eic::TrackerHit>>(
+      "CentralCalorimeterRecHits", {"EcalBarrelImagingTrackerRecHits"},
+      {"CentralCalorimeterRecHits"}, // Output collection name
+      app));
+
+  // Tracker and calorimeter hits
+  app->Add(new JOmniFactoryGeneratorT<CollectionCollector_factory<edm4eic::TrackerHit>>(
+      "CentralTrackingCalorimeterRecHits", {"CentralTrackingRecHits", "CentralCalorimeterRecHits"},
+      {"CentralTrackingCalorimeterRecHits"}, // Output collection name
+      app));
+
   app->Add(new JOmniFactoryGeneratorT<TrackerMeasurementFromHits_factory>(
-      "CentralWithoutTOFTrackerMeasurements", {"CentralTrackingRecHits"},
+      "CentralWithoutTOFTrackerMeasurements", {"CentralTrackingCalorimeterRecHits"},
       {"CentralWithoutTOFTrackerMeasurements"}, app));
 
   // add trackers that generate Measurement2D directly
@@ -368,6 +381,12 @@ void InitPlugin(JApplication* app) {
                                                                     "CentralTrackVertices",
                                                                 },
                                                                 {}, app));
+
+  // Event time from the z of the pass-1 primary vertex, through the z-t
+  // correlation of the colliding bunches (time prior for time-aware tracking)
+  app->Add(new JOmniFactoryGeneratorT<EventT0FromVertex_factory>(
+      "CentralTrackVerticesEventT0", {"CentralTrackVertices"}, {"CentralTrackVerticesEventT0"}, {},
+      app));
 
   app->Add(new JOmniFactoryGeneratorT<TrackPropagation_factory>(
       "CalorimeterTrackPropagator",

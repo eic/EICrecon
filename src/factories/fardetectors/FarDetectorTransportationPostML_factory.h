@@ -21,6 +21,7 @@ private:
   std::unique_ptr<AlgoT> m_algo;
 
   PodioInput<edm4eic::Tensor> m_prediction_tensor_input{this};
+  PodioInput<edm4eic::Track, true> m_track_input{this};
   PodioInput<edm4eic::MCRecoTrackParticleAssociation, true> m_association_input{this};
   PodioInput<edm4hep::MCParticle, true> m_beamelectrons_input{this};
 
@@ -47,7 +48,8 @@ public:
 
   void Process(int32_t /* run_number */, uint64_t /* event_number */) {
     m_algo->process(
-        {m_prediction_tensor_input(), m_association_input(), m_beamelectrons_input()},
+        {m_prediction_tensor_input(), m_track_input(), m_association_input(),
+         m_beamelectrons_input()},
         {m_particle_output().get(), m_links_output().get(), m_association_output().get()});
   }
 };

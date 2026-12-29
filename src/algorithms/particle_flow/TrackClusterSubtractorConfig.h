@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include <DD4hep/DD4hepUnits.h>
+#include <edm4eic/unit_system.h>
 #include <cstdint>
 
 namespace eicrecon {
@@ -30,10 +30,10 @@ struct TrackClusterSubtractorConfig {
   uint32_t nSigmaMax = 1;
 
   ///! track momentum resolution to use
-  double trackResolution = 1.0 * dd4hep::GeV;
+  double trackResolution = 1.0 * edm4eic::unit::GeV;
 
   ///! calorimeter energy resolution to use
-  double calorimeterResolution = 1.0 * dd4hep::GeV;
+  double calorimeterResolution = 1.0 * edm4eic::unit::GeV;
 
 }; // end TrackClusterSubtractorConfig
 

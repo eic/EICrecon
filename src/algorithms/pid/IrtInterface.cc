@@ -30,9 +30,10 @@
 #include <podio/LinkNavigator.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
-#include <stdint.h>
+#include <cstdint>
 #include <gsl/pointers>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <random>
 #include <set>
@@ -131,6 +132,12 @@ void IrtInterface::process(const IrtInterface::Input& input,
   auto seed = m_uid.getUniqueID(*headers, name());
   std::default_random_engine generator(seed);
   std::uniform_real_distribution<double> uniform(0.0, 1.0);
+#if IRT2_VERSION_MAJOR > 2 || (IRT2_VERSION_MAJOR == 2 && IRT2_VERSION_MINOR > 3) ||               \
+    (IRT2_VERSION_MAJOR == 2 && IRT2_VERSION_MINOR == 3 && IRT2_VERSION_PATCH >= 1)
+  // IRT2 internal generator (single photon timing smearing) is stateful across events;
+  // older versions can not be reseeded and are not reproducible event-by-event;
+  m_ReconstructionFactory->SetRandomSeed(static_cast<UInt_t>(seed ^ (seed >> 32)));
+#endif
 
   // Build fast MC->reco lookup using podio::LinkNavigator;
   const podio::LinkNavigator<edm4eic::MCRecoTrackParticleLinkCollection> link_nav(
@@ -180,7 +187,7 @@ void IrtInterface::process(const IrtInterface::Input& input,
     const auto& segment = seg_it->second;
 
     // Now add a charged particle to the event structure; 'true': primary;
-    auto particle = new ChargedParticle(mcparticle.getPDG(), true);
+    auto* particle = new ChargedParticle(mcparticle.getPDG(), true);
 
     // For now, just record a reference to EICrecon track; the actual loop with assignments
     // will be at the end of processing;
@@ -196,7 +203,7 @@ void IrtInterface::process(const IrtInterface::Input& input,
 
     // Create history records for all known radiators; FIXME: may want to optimize a bit;
     for (auto [name, rad] : m_irt_detector->Radiators()) {
-      auto history = new RadiatorHistory();
+      auto* history = new RadiatorHistory();
       particle->StartRadiatorHistory(std::make_pair(rad, history));
     } //for radiator
 
@@ -208,13 +215,13 @@ void IrtInterface::process(const IrtInterface::Input& input,
       // table, since in principle it is known which projection point corresponds to
       // which radiator; however, this way would not be exactly clean because of
       // spherical boundaries; leave as it is for now and optimize later;
-      auto radiator = m_irt_detector->GuessRadiator(position, momentum.Unit());
-      if (radiator) {
-        auto history = particle->FindRadiatorHistory(radiator);
+      auto* radiator = m_irt_detector->GuessRadiator(position, momentum.Unit());
+      if (radiator != nullptr) {
+        auto* history = particle->FindRadiatorHistory(radiator);
 
         // FIXME: this check is redundant?;
-        if (history) {
-          auto step = new ChargedParticleStep(position, momentum);
+        if (history != nullptr) {
+          auto* step = new ChargedParticleStep(position, momentum);
           history->AddStep(step);
         } //if
       } //if
@@ -228,11 +235,26 @@ void IrtInterface::process(const IrtInterface::Input& input,
 
     // Get photon which created this hit; filter out charged particles;
     auto const& mcparticle = mchit.getParticle();
-    if (mcparticle.getPDG() != -22)
+    if (mcparticle.getPDG() != -22) {
       continue;
+    }
+
+    auto parents = mcparticle.getParents();
+    if (parents.size() != 1) {
+      continue;
+    }
+    unsigned parent_id = mcparticle.parents_begin()->id().index;
+    auto parent_it     = MCParticle_to_ChargedParticle.find(parent_id);
+    if (parent_it == MCParticle_to_ChargedParticle.end()) {
+      continue;
+    }
+    auto* parent = parent_it->second;
 
     // Create an optical photon class instance and populate it; units: [mm], [ns], [eV];
-    auto photon = new IRT2::OpticalPhoton();
+    // (only after the checks above, so that rejected hits do not leak a photon);
+    // owned here until handed over to the event structure, freed at the end of the iteration otherwise;
+    auto photon_owner = std::make_unique<IRT2::OpticalPhoton>();
+    auto* photon      = photon_owner.get();
 
     // Information provided by the hit itself: detection position and time;
     photon->SetDetectionPosition(Tools::PodioVector3_to_TVector3(mchit.getPosition()));
@@ -244,19 +266,11 @@ void IrtInterface::process(const IrtInterface::Input& input,
                               Tools::PodioVector3_to_TVector3(mcparticle.getMomentum()));
     photon->SetVertexTime(mcparticle.getTime());
 
-    auto parents = mcparticle.getParents();
-    if (parents.size() != 1)
-      continue;
-    unsigned parent_id = mcparticle.parents_begin()->id().index;
-    if (MCParticle_to_ChargedParticle.find(parent_id) == MCParticle_to_ChargedParticle.end())
-      continue;
-    auto parent = MCParticle_to_ChargedParticle[parent_id];
-
     TVector3 vtx = Tools::PodioVector3_to_TVector3(mcparticle.getVertex());
     // FIXME: may want to use the very first projection rather than the IP info?;
-    auto radiator = m_irt_detector->GuessRadiator(vtx, parent->GetVertexMomentum().Unit());
+    auto* radiator = m_irt_detector->GuessRadiator(vtx, parent->GetVertexMomentum().Unit());
 
-    if (radiator) {
+    if (radiator != nullptr) {
       {
         double e = photon->GetVertexMomentum().Mag();
         double ri =
@@ -269,13 +283,13 @@ void IrtInterface::process(const IrtInterface::Input& input,
               rad->m_RefractiveIndex->GetInterpolatedValue(e, DataInterpolation::FirstOrder));
       }
 
-      auto history = parent->FindRadiatorHistory(radiator);
+      auto* history = parent->FindRadiatorHistory(radiator);
       // FIXME: this check is redundant?;
-      if (history) {
-        history->AddOpticalPhoton(photon);
+      if (history != nullptr) {
+        history->AddOpticalPhoton(photon_owner.release());
       } //if
     } else {
-      parent->AddOrphanPhoton(photon);
+      parent->AddOrphanPhoton(photon_owner.release());
     } //if
 
     // FIXME: this is kind of a hack (assume a single type of photodetectors); should be fine

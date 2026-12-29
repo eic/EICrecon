@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -115,8 +116,7 @@ void InitPlugin(JApplication* app) {
 
   app->Add(new JOmniFactoryGeneratorT<TrackClusterMergeSplitter_factory>(
       "EcalEndcapNSplitMergeProtoClusters",
-      {"EcalEndcapNTrackClusterMatches", "EcalEndcapNClustersWithoutPID",
-       "CalorimeterTrackProjections"},
+      {"EcalEndcapNTrackClusterMatches", "EcalEndcapNClusters", "CalorimeterTrackProjections"},
       {"EcalEndcapNSplitMergeProtoClusters", "EcalEndcapNTrackSplitMergeProtoClusterLinks"},
       {.minSigCut                    = -2.0,
        .avgEP                        = 1.0,
@@ -182,8 +182,7 @@ void InitPlugin(JApplication* app) {
 
   app->Add(new JOmniFactoryGeneratorT<TrackClusterMergeSplitter_factory>(
       "HcalBarrelSplitMergeProtoClusters",
-      {"HcalBarrelTrackClusterMatches", "HcalBarrelClustersWithoutShapes",
-       "CalorimeterTrackProjections"},
+      {"HcalBarrelTrackClusterMatches", "HcalBarrelClusters", "CalorimeterTrackProjections"},
       {"HcalBarrelSplitMergeProtoClusters", "HcalBarrelTrackSplitMergeProtoClusterLinks"},
       {.minSigCut                    = -2.0,
        .avgEP                        = 0.50,
@@ -330,8 +329,8 @@ void InitPlugin(JApplication* app) {
   };
 
   auto subDivideBySystemID =
-      [systemIDs](const edm4eic::TrackSegment& projection) -> std::vector<int> {
-    std::vector<int> indices;
+      [systemIDs](const edm4eic::TrackSegment& projection) -> std::vector<std::size_t> {
+    std::vector<std::size_t> indices;
     const auto& points = projection.getPoints();
     for (std::size_t iSysID = 0; iSysID < systemIDs.size(); ++iSysID) {
       for (const auto& point : points) {

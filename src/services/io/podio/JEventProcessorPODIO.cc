@@ -10,11 +10,17 @@
 #include <podio/CollectionBase.h>
 #include <podio/Frame.h>
 #include <podio/Writer.h>
+#include <podio/podioVersion.h>
+#if podio_VERSION >= PODIO_VERSION(1, 10, 0)
+#include <Compression.h>
+#include <podio/ROOTWriteOptions.h>
+#endif
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <exception>
 #include <format>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
@@ -64,8 +70,10 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "CentralTrackerTruthSeeds",
       "B0TrackerTruthSeedParameters",
       "B0TrackerTruthSeeds",
+      "CentralCalorimeterRecHits",
       "CentralTrackingRecHits",
       "CentralTrackingRawHitLinks",
+      "CentralTrackingCalorimeterRecHits",
       "CentralTrackingRawHitAssociations",
       "CentralTrackSeeds",
       "CentralTrackSeedParameters",
@@ -246,10 +254,8 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "MCNonScatteredElectronAssociations",       // Remove if/when used internally
       "ReconstructedBreitFrameParticles",
 
-  // Truthiness (reconstructed <-> truth comparisons)
-#if __has_include(<edm4eic/Truthiness.h>)
+      // Truthiness (reconstructed <-> truth comparisons)
       "Truthiness",
-#endif
 
       "ReconstructedNeutralParticles",
       "ReconstructedNeutralParticleLinks",
@@ -259,6 +265,7 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       // Central tracking
       "CentralTrackSegments",
       "CentralTrackVertices",
+      "CentralTrackVerticesEventT0",
       "CentralCKFTruthSeededTrajectories",
       "CentralCKFTruthSeededTracks",
       "CentralCKFTruthSeededTrackLinks",
@@ -388,6 +395,8 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "EcalBarrelImagingRawHitLinks",
       "EcalBarrelImagingRawHitAssociations",
       "EcalBarrelImagingRecHits",
+      "EcalBarrelImaging1stLayerRecHits",
+      "EcalBarrelImagingTrackerRecHits",
       "EcalBarrelImagingClusters",
       "EcalBarrelImagingClusterLinks",
       "EcalBarrelImagingClusterAssociations",
@@ -479,6 +488,8 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "ReconstructedLFHCALNeutrals",
       "ReconstructedLambdaCandidates",
       "ReconstructedLambdaCandidateDecayProductsCM",
+      "ReconstructedChargedLambdas",
+      "ReconstructedTruthSeededChargedLambdas",
 
       // DIRC
       "DIRCRawHits",
@@ -574,6 +585,12 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
   japp->SetDefaultParameter(
       "podio:output_backend", m_output_backend,
       "Output backend: 'root' for TTree (default) or 'rntuple' for RNTuple format");
+  japp->SetDefaultParameter(
+      "podio:output_compression", m_output_compression,
+      "ROOT compression setting (100 * algorithm + level) for 'root' and 'rntuple' output "
+      "backends, e.g. 101 (zlib), 207 (LZMA), 404 (LZ4), 505 (ZSTD), 0 (uncompressed). "
+      "Negative (default) uses 505 for 'root' (requires podio >= 1.10) and the podio writer "
+      "default for 'rntuple'.");
 
   output_collections.insert(output_collections.end(), output_include_collections.begin(),
                             output_include_collections.end());
@@ -595,13 +612,39 @@ void JEventProcessorPODIO::Init() {
 
   m_log->info("Using '{}' backend for output file: {}", backend_lower, m_output_file);
 
-  // Create writer using podio::makeWriter
   try {
-    m_writer = std::make_unique<podio::Writer>(podio::makeWriter(m_output_file, backend_lower));
+    m_writer = std::make_unique<podio::Writer>(MakeWriter(m_output_file, backend_lower));
   } catch (const std::exception& e) {
     throw std::runtime_error(
         std::format("Failed to create writer with backend '{}': {}", backend_lower, e.what()));
   }
+}
+
+podio::Writer JEventProcessorPODIO::MakeWriter(const std::string& output_file,
+                                               const std::string& backend_lower) const {
+  int compression = m_output_compression;
+#if podio_VERSION >= PODIO_VERSION(1, 10, 0)
+  // TTree output otherwise gets ROOT's compiled default (zlib level 1), use the same default as
+  // RNTuple output instead
+  if (compression < 0 && backend_lower == "root") {
+    compression = ROOT::RCompressionSetting::EDefaults::kUseGeneralPurpose;
+  }
+#endif
+
+  if (compression < 0) {
+    return podio::makeWriter(output_file, backend_lower);
+  }
+
+  m_log->info("Using ROOT compression setting {}", compression);
+
+#if podio_VERSION >= PODIO_VERSION(1, 10, 0)
+  return podio::WriterFor{output_file}
+      .withType(backend_lower)
+      .withOptions(podio::ROOTWriteOptions{.compressionSettings = compression})
+      .create();
+#else
+  throw std::runtime_error("Setting podio:output_compression requires podio >= 1.10");
+#endif
 }
 
 void JEventProcessorPODIO::FindCollectionsToWrite(const std::shared_ptr<const JEvent>& event) {

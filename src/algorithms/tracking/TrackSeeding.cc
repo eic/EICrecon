@@ -9,9 +9,9 @@
 #include <Acts/Surfaces/PerigeeSurface.hpp>
 #include <Acts/Surfaces/Surface.hpp>
 #include <Acts/Utilities/Result.hpp>
+#include <DD4hep/VolumeManager.h>
 #include <edm4eic/Cov6f.h>
 #include <edm4eic/CovDiag3f.h>
-#include <edm4eic/EDM4eicVersion.h>
 #include <edm4eic/unit_system.h>
 #include <edm4hep/Vector2f.h>
 #include <edm4hep/Vector3f.h>
@@ -19,36 +19,43 @@
 #include <spdlog/logger.h>
 #include <spdlog/spdlog.h>
 #include <Eigen/Geometry>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <limits>
 #include <numbers>
 #include <span>
 #include <stdexcept>
 #include <tuple>
+#include <unordered_map>
+#include <utility>
 
 #include "extensions/spdlog/SpdlogToActs.h"
 
 // Acts version-specific includes
+#if TRACKSEEDING_HAS_PIXEL_SP_VARIANCE
+#include <Acts/SpacePointFormation/PixelSpacePointBuilder.hpp>
+#endif
 #if TRACKSEEDING_HAS_SEEDING
 // Modern Seeding API includes
 #include <Acts/Definitions/Direction.hpp>
 #include <Acts/EventData/SeedContainer.hpp>
 #include <Acts/EventData/SeedProxy.hpp>
-#include <Acts/EventData/SpacePointColumns.hpp>
 #include <Acts/EventData/SpacePointColumnProxy.hpp>
+#include <Acts/EventData/SpacePointColumns.hpp>
 #include <Acts/EventData/SpacePointContainer.hpp>
 #include <Acts/EventData/SpacePointProxy.hpp>
 #include <Acts/EventData/Types.hpp>
 #include <Acts/Geometry/Extent.hpp>
-#include <Acts/Seeding/detail/CandidatesForMiddleSp.hpp>
 #include <Acts/Seeding/BroadTripletSeedFilter.hpp>
 #include <Acts/Seeding/CylindricalSpacePointKDTree.hpp>
 #include <Acts/Seeding/DoubletSeedFinder.hpp>
 #include <Acts/Seeding/TripletSeedFinder.hpp>
 #include <Acts/Seeding/TripletSeeder.hpp>
+#include <Acts/Seeding/detail/CandidatesForMiddleSp.hpp>
 #include <Acts/Utilities/AxisDefinitions.hpp>
 #include <Acts/Utilities/Logger.hpp>
 
@@ -68,18 +75,18 @@ using TripletCandidate2                          = Acts::TripletCandidate;
 #include <Acts/Definitions/Direction.hpp>
 #include <Acts/EventData/SeedContainer2.hpp>
 #include <Acts/EventData/SeedProxy2.hpp>
-#include <Acts/EventData/SpacePointColumns.hpp>
 #include <Acts/EventData/SpacePointColumnProxy2.hpp>
+#include <Acts/EventData/SpacePointColumns.hpp>
 #include <Acts/EventData/SpacePointContainer2.hpp>
 #include <Acts/EventData/SpacePointProxy2.hpp>
 #include <Acts/EventData/Types.hpp>
 #include <Acts/Geometry/Extent.hpp>
-#include <Acts/Seeding2/detail/CandidatesForMiddleSp2.hpp>
 #include <Acts/Seeding2/BroadTripletSeedFilter.hpp>
 #include <Acts/Seeding2/CylindricalSpacePointKDTree.hpp>
 #include <Acts/Seeding2/DoubletSeedFinder.hpp>
 #include <Acts/Seeding2/TripletSeedFinder.hpp>
 #include <Acts/Seeding2/TripletSeeder.hpp>
+#include <Acts/Seeding2/detail/CandidatesForMiddleSp2.hpp>
 #include <Acts/Utilities/AxisDefinitions.hpp>
 #include <Acts/Utilities/Logger.hpp>
 #endif
@@ -98,7 +105,6 @@ using TripletCandidate2                          = Acts::TripletCandidate;
 
 namespace eicrecon {
 
-#if TRACKSEEDING_HAS_SEEDING2 || TRACKSEEDING_HAS_SEEDING
 namespace {
 
   /// Triplet-level cut on the r-z alignment of the two seed segments.
@@ -142,31 +148,16 @@ namespace {
   };
 
 } // namespace
-#endif
 
 void TrackSeeding::init() {
   // Step 1: Resolve Auto to specific method based on Acts version
   m_resolvedMethod = m_cfg.seedingMethod;
   if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Auto) {
-#if TRACKSEEDING_HAS_SEEDING2 || TRACKSEEDING_HAS_SEEDING
     // Prefer Seeding2 (modern API) when available
     m_resolvedMethod = TrackSeedingConfig::SeedingMethod::Seeding2;
-#elif TRACKSEEDING_HAS_ORTHOGONAL
-    m_resolvedMethod = TrackSeedingConfig::SeedingMethod::Orthogonal;
-#else
-#error "No seeding method available - check Acts version compatibility"
-#endif
   }
 
   // Step 2: Validate method availability
-#if !(TRACKSEEDING_HAS_SEEDING2 || TRACKSEEDING_HAS_SEEDING)
-  if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Seeding2) {
-    throw std::runtime_error("TrackSeeding: Seeding2 method not available in Acts " +
-                             std::to_string(Acts_VERSION_MAJOR) + "." +
-                             std::to_string(Acts_VERSION_MINOR) +
-                             ". Use seedingMethod='auto' or 'orthogonal'.");
-  }
-#endif
 #if !TRACKSEEDING_HAS_ORTHOGONAL
   if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Orthogonal) {
     throw std::runtime_error("TrackSeeding: Orthogonal method not available in Acts " +
@@ -177,7 +168,6 @@ void TrackSeeding::init() {
 #endif
 
   // Step 3: Initialize based on resolved method
-#if TRACKSEEDING_HAS_SEEDING2 || TRACKSEEDING_HAS_SEEDING
   if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Seeding2) {
     // Initialize Seeding2
 #if TRACKSEEDING_HAS_SEEDING2 && TRACKSEEDING_HAS_ORTHOGONAL
@@ -273,7 +263,6 @@ void TrackSeeding::init() {
     data.tripletFinder                    = Acts::TripletSeedFinder::create(
         Acts::TripletSeedFinder::DerivedConfig(tripletFinderConfig, m_cfg.bFieldInZ));
   }
-#endif
 
 #if TRACKSEEDING_HAS_ORTHOGONAL
   if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Orthogonal) {
@@ -359,11 +348,50 @@ void TrackSeeding::init() {
 #endif
 }
 
+#if TRACKSEEDING_HAS_PIXEL_SP_VARIANCE
+std::pair<float, float> TrackSeeding::spacePointVarianceZR(const edm4eic::TrackerHit& hit) const {
+  // The hit position error holds the variances along the two local axes of the sensor
+  // (loc0, loc1), as used in TrackerMeasurementFromHits, not along global x, y, z.
+  constexpr double mm2_conv    = Acts::UnitConstants::mm2 / (edm4eic::unit::mm * edm4eic::unit::mm);
+  const auto& err              = hit.getPositionError();
+  const Acts::Surface* surface = nullptr;
+  try {
+    const auto* volCtx = m_converter->findContext(hit.getCellID());
+    const auto is      = m_geoSvc->surfaceMap().find(volCtx->identifier);
+    if (is != m_geoSvc->surfaceMap().end()) {
+      surface = is->second;
+    }
+  } catch (const std::exception& e) {
+    // no DD4hep volume for this cell ID
+    trace("No DD4hep volume for cellID {:#x}: {}", hit.getCellID(), e.what());
+  }
+  if (surface == nullptr) {
+    trace("No surface for cellID {:#x}, using larger local variance", hit.getCellID());
+    // Without a surface the orientation is unknown: take the larger variance in both directions
+    const auto var = static_cast<float>(std::max(err.xx, err.yy) * mm2_conv);
+    return {var, var};
+  }
+  const auto& pos = hit.getPosition();
+  const Acts::Vector3 globalPos{pos.x / edm4eic::unit::mm * Acts::UnitConstants::mm,
+                                pos.y / edm4eic::unit::mm * Acts::UnitConstants::mm,
+                                pos.z / edm4eic::unit::mm * Acts::UnitConstants::mm};
+  // Tracker sensors are plane or cylinder surfaces, whose reference frame ignores the
+  // direction, so no track direction is needed (unlike for line or point surfaces)
+  const Acts::RotationMatrix3 frame =
+      surface->referenceFrame(m_geoSvc->getActsGeometryContext(), globalPos, Acts::Vector3::Zero());
+  Acts::SquareMatrix2 localCov = Acts::SquareMatrix2::Zero();
+  localCov(0, 0)               = err.xx * mm2_conv;
+  localCov(1, 1)               = err.yy * mm2_conv;
+  const Acts::Vector2 varZR =
+      Acts::PixelSpacePointBuilder::computeVarianceZR(frame, globalPos, localCov);
+  return {static_cast<float>(varZR[0]), static_cast<float>(varZR[1])};
+}
+#endif
+
 void TrackSeeding::process(const Input& input, const Output& output) const {
   const auto [trk_hits]        = input;
   auto [trk_seeds, trk_params] = output;
 
-#if TRACKSEEDING_HAS_SEEDING2 || TRACKSEEDING_HAS_SEEDING
   if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Seeding2) {
     // Get Seeding2 data from variant or direct member
 #if TRACKSEEDING_HAS_SEEDING2 && TRACKSEEDING_HAS_ORTHOGONAL
@@ -405,10 +433,14 @@ void TrackSeeding::process(const Input& input, const Output& output) const {
         continue;
       }
 
+#if TRACKSEEDING_HAS_PIXEL_SP_VARIANCE
+      const auto [varZ, varR] = spacePointVarianceZR(hit);
+#else
       const float varR =
           (hx * hx * hit.getPositionError().xx + hy * hy * hit.getPositionError().yy) /
           (hx * hx + hy * hy + std::numeric_limits<float>::epsilon());
       const float varZ = hit.getPositionError().zz;
+#endif
 
       Acts::SpacePointIndex2 spIdx = spacePoints.size();
       auto sp                      = spacePoints.createSpacePoint();
@@ -571,9 +603,7 @@ void TrackSeeding::process(const Input& input, const Output& output) const {
       // Add seed to collection
       auto trk_seed = trk_seeds->create();
       trk_seed.setPerigee({0.F, 0.F, 0.F});
-#if EDM4EIC_VERSION_MAJOR > 8 || (EDM4EIC_VERSION_MAJOR == 8 && EDM4EIC_VERSION_MINOR > 5)
       trk_seed.setQuality(actsSeed.quality());
-#endif
       trk_seed.setParams(trackParams.value());
       for (std::size_t k = 0; k < 3; ++k) {
 #if TRACKSEEDING_HAS_SEEDING
@@ -585,7 +615,6 @@ void TrackSeeding::process(const Input& input, const Output& output) const {
       }
     }
   }
-#endif
 
 #if TRACKSEEDING_HAS_ORTHOGONAL
   if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Orthogonal) {
@@ -633,9 +662,7 @@ void TrackSeeding::process(const Input& input, const Output& output) const {
       // Add seed to collection
       auto trk_seed = trk_seeds->create();
       trk_seed.setPerigee({0.F, 0.F, 0.F});
-#if EDM4EIC_VERSION_MAJOR > 8 || (EDM4EIC_VERSION_MAJOR == 8 && EDM4EIC_VERSION_MINOR > 5)
       trk_seed.setQuality(seedToAdd.seedQuality());
-#endif
       trk_seed.setParams(trackParams.value());
       trk_seed.addToHits(*sps[0]->externalSpacePoint());
       trk_seed.addToHits(*sps[1]->externalSpacePoint());
@@ -726,7 +753,6 @@ std::optional<edm4eic::MutableTrackParameters> TrackSeeding::computeTrackParamet
   return trackparam;
 }
 
-#if TRACKSEEDING_HAS_SEEDING2 || TRACKSEEDING_HAS_SEEDING
 std::optional<edm4eic::MutableTrackParameters> TrackSeeding::estimateTrackParamsFromSeed(
     const std::array<std::array<float, 3>, 3>& spPositions, float vertexZ,
     float beamPosX [[maybe_unused]], float beamPosY [[maybe_unused]], float bFieldInZ,
@@ -744,7 +770,6 @@ std::optional<edm4eic::MutableTrackParameters> TrackSeeding::estimateTrackParams
 
   return computeTrackParametersFromFit(xyPositions, rzPositions, vertexZ, bFieldInZ, geoSvc, cfg);
 }
-#endif
 
 #if TRACKSEEDING_HAS_ORTHOGONAL
 std::vector<const eicrecon::SpacePoint*>

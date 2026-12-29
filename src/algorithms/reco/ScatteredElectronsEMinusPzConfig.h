@@ -15,6 +15,9 @@ struct ScatteredElectronsEMinusPzConfig {
   // on the generator settings
   float minEMinusPz = 0.0;       // GeV
   float maxEMinusPz = 1000000.0; // GeV
+  // Minimum fraction of the energy in the isolation cone carried by the leading electron cluster
+  float minIsolationEnergyFraction = 0.9;
+  float isolationR                 = 0.4; // eta-phi cone radius
 };
 
 } // namespace eicrecon
