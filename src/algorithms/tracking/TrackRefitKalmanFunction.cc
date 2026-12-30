@@ -10,9 +10,9 @@
 #include <Acts/Propagator/EigenStepper.hpp>
 #include <Acts/Propagator/Navigator.hpp>
 #include <Acts/Propagator/Propagator.hpp>
-#include <Acts/TrackFitting/GainMatrixSmoother.hpp>
 #include <Acts/TrackFitting/GainMatrixUpdater.hpp>
 #include <Acts/TrackFitting/KalmanFitter.hpp>
+#include <Acts/TrackFitting/MbfSmoother.hpp>
 #include <Acts/Utilities/Helpers.hpp>
 #include <Acts/Utilities/Logger.hpp>
 #include <Acts/Utilities/MathHelpers.hpp>
@@ -38,15 +38,17 @@ namespace {
   using Propagator = Acts::Propagator<Stepper, Navigator>;
   using Fitter     = Acts::KalmanFitter<Propagator, Acts::VectorMultiTrajectory>;
 
-  /// Kalman filter with the gain-matrix updater and smoother. Navigation is the same as in
-  /// CKFTracking (standard navigator over sensitive and material surfaces), with the
-  /// measurement surfaces of the track added as external surfaces, so the refit sees the same
-  /// material as the track finding.
+  /// Kalman filter with the gain-matrix updater and the modified Bryson-Frazier (mBF) smoother,
+  /// which is the CKFTracking default. The mBF smoother does not invert the full predicted
+  /// covariance, which is ill-conditioned with an uninformative starting time (initialTimeError).
+  /// Navigation is the same as in CKFTracking (standard navigator over sensitive and material
+  /// surfaces), with the measurement surfaces of the track added as external surfaces, so the
+  /// refit sees the same material as the track finding.
   struct KalmanFitterFunctionImpl final : public TrackRefit::TrackFitterFunction {
     Fitter fitter;
     std::shared_ptr<const Acts::TrackingGeometry> trackingGeometry;
     Acts::GainMatrixUpdater updater;
-    Acts::GainMatrixSmoother smoother;
+    Acts::MbfSmoother smoother;
 
     KalmanFitterFunctionImpl(Fitter&& f, std::shared_ptr<const Acts::TrackingGeometry> tg)
         : fitter(std::move(f)), trackingGeometry(std::move(tg)) {}
@@ -62,8 +64,8 @@ namespace {
       extensions.calibrator.connect<&EDM4eicMeasurementCalibrator::calibrate>(&calibrator);
       extensions.updater.connect<&Acts::GainMatrixUpdater::operator()<Acts::VectorMultiTrajectory>>(
           &updater);
-      extensions.smoother
-          .connect<&Acts::GainMatrixSmoother::operator()<Acts::VectorMultiTrajectory>>(&smoother);
+      extensions.smoother.connect<&Acts::MbfSmoother::operator()<Acts::VectorMultiTrajectory>>(
+          &smoother);
       extensions.surfaceAccessor.connect<&ActsExamples::IndexSourceLinkSurfaceAccessor::operator()>(
           &surfaceAccessor);
 

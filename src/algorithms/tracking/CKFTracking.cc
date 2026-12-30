@@ -83,6 +83,7 @@
 
 #include "ActsGeometryProvider.h"
 #include "EDM4eicMeasurementCalibrator.h"
+#include "ParticleHypothesisFromPdg.h"
 #include "extensions/edm4eic/EDM4eicToActs.h"
 #include "extensions/spdlog/SpdlogFormatters.h" // IWYU pragma: keep
 #include "extensions/spdlog/SpdlogToActs.h"

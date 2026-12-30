@@ -4,7 +4,6 @@
 #pragma once
 
 #include <Acts/Definitions/TrackParametrization.hpp>
-#include <Acts/EventData/ParticleHypothesis.hpp>
 #include <Acts/EventData/SourceLink.hpp>
 #if Acts_VERSION_MAJOR >= 46
 #include <Acts/EventData/BoundTrackParameters.hpp>
@@ -136,10 +135,6 @@ public:
   /// PDG code of the hypothesis: the first nonzero of truth, reconstructed, default and input
   /// PDG, as an absolute value (the charge sign is in q/p). 0 if all are 0.
   static int resolveHypothesisPdg(int truthPdg, int recoPdg, int defaultPdg, int inputPdg);
-
-  /// Acts particle hypothesis for a PDG code (sign ignored), or nullopt for codes that Acts does
-  /// not know and for neutral particles, which cannot be fitted
-  static std::optional<Acts::ParticleHypothesis> particleHypothesisFromPdg(int pdg);
 
   /// Starting covariance: input covariance with the [loc0, loc1, phi, theta, q/p] block scaled
   /// by factor, keeping the correlation coefficients (cov -> D cov D with D diagonal). With a

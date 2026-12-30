@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Wouter Deconinck
 
-#include <Acts/Definitions/PdgParticle.hpp>
 #include <Acts/Definitions/TrackParametrization.hpp>
 #include <Acts/Definitions/Units.hpp>
-#include <Acts/EventData/ParticleHypothesis.hpp>
 #include <Acts/EventData/SourceLink.hpp>
 #include <Acts/EventData/TrackStatePropMask.hpp>
 #include <Acts/EventData/VectorMultiTrajectory.hpp>
@@ -46,35 +44,6 @@ TEST_CASE("TrackRefit hypothesis PDG: truth, reconstructed, default, input", "[T
   // The sign is dropped: the charge sign is in q/p
   CHECK(TrackRefit::resolveHypothesisPdg(-321, 0, 0, 211) == 321);
   CHECK(TrackRefit::resolveHypothesisPdg(0, -11, 0, 211) == 11);
-}
-
-TEST_CASE("TrackRefit particle hypothesis from PDG", "[TrackRefit]") {
-  using Acts::UnitConstants::GeV;
-
-  const auto pion = TrackRefit::particleHypothesisFromPdg(-211);
-  REQUIRE(pion.has_value());
-  CHECK(pion->absolutePdg() == Acts::PdgParticle::ePionPlus);
-  CHECK(pion->mass() / GeV == Catch::Approx(0.13957).epsilon(1e-3));
-  CHECK(pion->absoluteCharge() == Catch::Approx(1.));
-
-  const auto kaon = TrackRefit::particleHypothesisFromPdg(321);
-  REQUIRE(kaon.has_value());
-  CHECK(kaon->mass() / GeV == Catch::Approx(0.493677).epsilon(1e-3));
-
-  const auto proton = TrackRefit::particleHypothesisFromPdg(-2212);
-  REQUIRE(proton.has_value());
-  CHECK(proton->absolutePdg() == Acts::PdgParticle::eProton);
-  CHECK(proton->mass() / GeV == Catch::Approx(0.938272).epsilon(1e-3));
-
-  const auto electron = TrackRefit::particleHypothesisFromPdg(11);
-  REQUIRE(electron.has_value());
-  CHECK(electron->absolutePdg() == Acts::PdgParticle::eElectron);
-
-  // Not fittable: no PDG, neutral particles, unknown codes
-  CHECK_FALSE(TrackRefit::particleHypothesisFromPdg(0).has_value());
-  CHECK_FALSE(TrackRefit::particleHypothesisFromPdg(22).has_value());
-  CHECK_FALSE(TrackRefit::particleHypothesisFromPdg(2112).has_value());
-  CHECK_FALSE(TrackRefit::particleHypothesisFromPdg(999999).has_value());
 }
 
 TEST_CASE("TrackRefit start covariance", "[TrackRefit]") {

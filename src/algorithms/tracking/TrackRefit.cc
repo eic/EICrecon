@@ -3,7 +3,6 @@
 
 #include "TrackRefit.h"
 
-#include <Acts/Definitions/ParticleData.hpp>
 #include <Acts/Definitions/PdgParticle.hpp>
 #include <Acts/Definitions/TrackParametrization.hpp>
 #include <Acts/Definitions/Units.hpp>
@@ -67,6 +66,7 @@
 
 #include "ActsGeometryProvider.h"
 #include "EDM4eicMeasurementCalibrator.h"
+#include "ParticleHypothesisFromPdg.h"
 #include "extensions/spdlog/SpdlogToActs.h"
 
 namespace eicrecon {
@@ -78,19 +78,6 @@ int TrackRefit::resolveHypothesisPdg(int truthPdg, int recoPdg, int defaultPdg, 
     }
   }
   return 0;
-}
-
-std::optional<Acts::ParticleHypothesis> TrackRefit::particleHypothesisFromPdg(int pdg) {
-  if (pdg == 0) {
-    return std::nullopt;
-  }
-  const auto abs_pdg = Acts::makeAbsolutePdgParticle(static_cast<Acts::PdgParticle>(pdg));
-  const auto mass    = Acts::findMass(abs_pdg);
-  const auto charge  = Acts::findCharge(abs_pdg);
-  if (!mass.has_value() || !charge.has_value() || *charge == 0) {
-    return std::nullopt;
-  }
-  return Acts::ParticleHypothesis(abs_pdg);
 }
 
 Acts::BoundMatrix TrackRefit::startCovariance(const Acts::BoundMatrix& cov, double factor,
@@ -122,7 +109,7 @@ void TrackRefit::init() {
 
   if (m_cfg.defaultPdg != 0 && !particleHypothesisFromPdg(m_cfg.defaultPdg).has_value()) {
     throw std::runtime_error(std::format(
-        "TrackRefit default PDG {} is not a charged particle known to Acts", m_cfg.defaultPdg));
+        "TrackRefit default PDG {} is not supported (e, mu, pi, K or p)", m_cfg.defaultPdg));
   }
   if (!(m_cfg.initialTimeError > 0.)) {
     throw std::runtime_error(
@@ -322,8 +309,7 @@ void TrackRefit::process(const Input& input, const Output& output) const {
                                            m_cfg.defaultPdg, input_pdg);
     auto hypothesis = particleHypothesisFromPdg(pdg);
     if (!hypothesis.has_value()) {
-      debug("Track {}: PDG {} is not a charged particle known to Acts, keeping PDG {}", itrack, pdg,
-            input_pdg);
+      debug("Track {}: PDG {} is not supported, keeping PDG {}", itrack, pdg, input_pdg);
       hypothesis = input_hypothesis;
     }
     const bool changed = hypothesis->absolutePdg() != input_hypothesis.absolutePdg();
