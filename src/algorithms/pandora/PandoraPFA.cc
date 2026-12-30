@@ -115,18 +115,37 @@ void PandoraPFA::init() {
   const double bz = m_geo.detector()->field().magneticField({0, 0, 0}).Z() / dd4hep::tesla;
   m_coordinates.emplace(bz);
 
-  // Pandora takes ownership of the plugins. LCContent::RegisterBasicPlugins is not used, because its
-  // pseudo-layer plugin requires a detector which is symmetric in z.
-  require(PandoraApi::SetPseudoLayerPlugin(*m_pandora, new PandoraPseudoLayerPlugin(*m_layers)),
-          "set the pseudo-layer plugin");
-  require(PandoraApi::SetBFieldPlugin(*m_pandora, new PandoraBFieldPlugin(bz)),
-          "set the magnetic field plugin");
-  require(PandoraApi::SetShowerProfilePlugin(*m_pandora, new lc_content::LCShowerProfilePlugin),
-          "set the shower profile plugin");
-  require(PandoraApi::RegisterParticleIdPlugin(*m_pandora, "EmShowerId", new PandoraEmShowerId),
-          "register the electromagnetic shower ID");
-  require(PandoraApi::RegisterParticleIdPlugin(*m_pandora, "ElectronId", new PandoraElectronId),
-          "register the electron ID");
+  // Pandora takes ownership of a plugin, but only if it accepts it
+  const auto give = [](auto plugin, const auto& accept, const std::string& what) {
+    require(accept(plugin.get()), what);
+    std::ignore = plugin.release();
+  };
+  // LCContent::RegisterBasicPlugins is not used, because its pseudo-layer plugin requires a detector
+  // which is symmetric in z.
+  give(
+      std::make_unique<PandoraPseudoLayerPlugin>(*m_layers),
+      [this](auto* plugin) { return PandoraApi::SetPseudoLayerPlugin(*m_pandora, plugin); },
+      "set the pseudo-layer plugin");
+  give(
+      std::make_unique<PandoraBFieldPlugin>(bz),
+      [this](auto* plugin) { return PandoraApi::SetBFieldPlugin(*m_pandora, plugin); },
+      "set the magnetic field plugin");
+  give(
+      std::make_unique<lc_content::LCShowerProfilePlugin>(),
+      [this](auto* plugin) { return PandoraApi::SetShowerProfilePlugin(*m_pandora, plugin); },
+      "set the shower profile plugin");
+  give(
+      std::make_unique<PandoraEmShowerId>(),
+      [this](auto* plugin) {
+        return PandoraApi::RegisterParticleIdPlugin(*m_pandora, "EmShowerId", plugin);
+      },
+      "register the electromagnetic shower ID");
+  give(
+      std::make_unique<PandoraElectronId>(),
+      [this](auto* plugin) {
+        return PandoraApi::RegisterParticleIdPlugin(*m_pandora, "ElectronId", plugin);
+      },
+      "register the electron ID");
 
   // The hits of the ScFi layers have the type DRC_SCINT, for which Pandora has no default
   require(PandoraApi::SetHitTypeGranularity(*m_pandora, pandora::ECAL, pandora::VERY_FINE),
