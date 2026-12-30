@@ -87,6 +87,7 @@ void FarDetectorTransportationPostML::process(
   // tensor in track order). A track has zero or more associations, so they are matched to the
   // track by getRec(), not by position in the association collection.
   const auto n_predictions = static_cast<std::size_t>(prediction_tensor.getShape(0));
+  const bool do_assoc      = tracks != nullptr && track_associations != nullptr;
   if (tracks != nullptr && tracks->size() != n_predictions) {
     error("Expected one prediction per track, got {} predictions for {} tracks", n_predictions,
           tracks->size());
@@ -123,16 +124,14 @@ void FarDetectorTransportationPostML::process(
     particle.setMass(m_mass);
     particle.setPDG(m_cfg.pdg_value);
 
-    if (tracks == nullptr) {
-      continue;
+    // Relate the particle to the track this prediction was made from
+    if (tracks != nullptr) {
+      particle.addToTracks((*tracks)[i]);
     }
 
-    // Relate the particle to the track this prediction was made from
-    const auto track = (*tracks)[i];
-    particle.addToTracks(track);
-
-    // Copy the MCParticle associations of that track
-    if (track_associations != nullptr) {
+    // Copy the MCParticle associations of the track this prediction was made from
+    if (do_assoc) {
+      const auto track = (*tracks)[i];
       for (const auto& association : *track_associations) {
         if (association.getRec() != track) {
           continue;
