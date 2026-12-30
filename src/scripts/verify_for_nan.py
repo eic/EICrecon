@@ -21,10 +21,13 @@ KNOWN_ISSUES = {
     "CentralCKFTimeTracksUnfiltered.timeError",
     "CentralCKFTruthSeededTimeTracks.timeError",
     "CentralCKFTruthSeededTimeTracksUnfiltered.timeError",
-    # TransformBreitFrame: undefined transformation when x and Q2 are zero or negative
+    # TransformBreitFrame: beta >= 1 when x and Q2 are zero or negative, for which
+    # ROOT::Math::Boost leaves its matrix uninitialized
+    "GeneratedBreitFrameParticles.energy",
     "GeneratedBreitFrameParticles.momentum.x",
     "GeneratedBreitFrameParticles.momentum.y",
     "GeneratedBreitFrameParticles.momentum.z",
+    "ReconstructedBreitFrameParticles.energy",
     "ReconstructedBreitFrameParticles.momentum.x",
     "ReconstructedBreitFrameParticles.momentum.y",
     "ReconstructedBreitFrameParticles.momentum.z",
