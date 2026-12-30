@@ -5,6 +5,7 @@
 #pragma once
 
 #include <Evaluator/DD4hepUnits.h>
+#include <edm4eic/EDM4eicVersion.h>
 #include <edm4eic/unit_system.h>
 #include <cmath>
 
@@ -29,10 +30,15 @@ struct TrackParamTruthInitConfig {
   //////////////////////////////////////////////////////////////////////////
   /// SEED PARAMETER COVARIANCE (standard deviations, as in TrackSeedingConfig)
 
-  double locaError   = 1. * edm4eic::unit::mm;
-  double locbError   = 1. * edm4eic::unit::mm;
-  double phiError    = std::sqrt(0.05) * edm4eic::unit::rad;
-  double thetaError  = 0.1 * edm4eic::unit::rad;
+  double locaError = 1. * edm4eic::unit::mm;
+  double locbError = 1. * edm4eic::unit::mm;
+#if EDM4EIC_BUILD_VERSION > EDM4EIC_VERSION(8, 11, 0)
+  double phiError   = std::sqrt(0.05) * edm4eic::unit::rad;
+  double thetaError = 0.1 * edm4eic::unit::rad;
+#else // edm4eic::unit::rad is not available
+  double phiError   = std::sqrt(0.05); // rad
+  double thetaError = 0.1;             // rad
+#endif
   double qOverPError = std::sqrt(0.1) / edm4eic::unit::GeV;
   /** Large compared to the time resolution of the detectors, but not
    *  arbitrarily large: the Kalman smoother inverts the predicted covariance,

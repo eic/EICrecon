@@ -15,6 +15,7 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <edm4eic/Cov6f.h>
+#include <edm4eic/EDM4eicVersion.h>
 #include <edm4eic/TrackParametersCollection.h>
 #include <edm4eic/TrackSeedCollection.h>
 #include <edm4eic/unit_system.h>
@@ -146,10 +147,15 @@ double smallestEigenvalue(const Acts::BoundMatrix& cov) {
 TEST_CASE("TrackParamTruthInit sets the seed covariance from the configuration",
           "[TrackParamTruthInit]") {
   TrackParamTruthInitConfig cfg;
-  cfg.locaError   = 2. * edm4eic::unit::mm;
-  cfg.locbError   = 3. * edm4eic::unit::mm;
-  cfg.phiError    = 0.04 * edm4eic::unit::rad;
-  cfg.thetaError  = 0.05 * edm4eic::unit::rad;
+  cfg.locaError = 2. * edm4eic::unit::mm;
+  cfg.locbError = 3. * edm4eic::unit::mm;
+#if EDM4EIC_BUILD_VERSION > EDM4EIC_VERSION(8, 11, 0)
+  cfg.phiError   = 0.04 * edm4eic::unit::rad;
+  cfg.thetaError = 0.05 * edm4eic::unit::rad;
+#else // edm4eic::unit::rad is not available
+  cfg.phiError   = 0.04; // rad
+  cfg.thetaError = 0.05; // rad
+#endif
   cfg.qOverPError = 0.06 / edm4eic::unit::GeV;
   cfg.timeError   = 70. * edm4eic::unit::ns;
 
