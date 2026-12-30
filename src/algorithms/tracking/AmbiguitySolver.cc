@@ -31,7 +31,12 @@ namespace eicrecon {
 Acts::GreedyAmbiguityResolution::Config
 transformConfig(const eicrecon::AmbiguitySolverConfig& cfg) {
   Acts::GreedyAmbiguityResolution::Config result;
+#if Acts_VERSION_MAJOR > 48 || (Acts_VERSION_MAJOR == 48 && Acts_VERSION_MINOR >= 3)
   result.maximumSharedHits = cfg.maximum_shared_hits;
+#else
+  // Before Acts v48.3.0 (acts-project/acts#6349) maximumSharedHits was exclusive
+  result.maximumSharedHits = cfg.maximum_shared_hits + 1;
+#endif
   result.maximumIterations = cfg.maximum_iterations;
   result.nMeasurementsMin  = cfg.n_measurements_min;
   return result;
