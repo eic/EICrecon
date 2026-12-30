@@ -88,7 +88,7 @@ void FarDetectorTransportationPostML::process(
   // track by getRec(), not by position in the association collection.
   const auto n_predictions = static_cast<std::size_t>(prediction_tensor.getShape(0));
   const bool do_assoc      = tracks != nullptr && track_associations != nullptr;
-  if (do_assoc && tracks->size() != n_predictions) {
+  if (tracks != nullptr && tracks->size() != n_predictions) {
     error("Expected one prediction per track, got {} predictions for {} tracks", n_predictions,
           tracks->size());
     throw std::runtime_error(
@@ -123,6 +123,11 @@ void FarDetectorTransportationPostML::process(
     particle.setCharge(m_charge);
     particle.setMass(m_mass);
     particle.setPDG(m_cfg.pdg_value);
+
+    // Relate the particle to the track this prediction was made from
+    if (tracks != nullptr) {
+      particle.addToTracks((*tracks)[i]);
+    }
 
     // Copy the MCParticle associations of the track this prediction was made from
     if (do_assoc) {

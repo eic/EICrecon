@@ -14,6 +14,7 @@ add_executable(
   calorimetry_HEXPLIT.cc
   calorimetry_CalorimeterTruthClustering.cc
   digi_EICROCDigitization.cc
+  fardetectors_FarDetectorTransportationPostML.cc
   digi_PulseGeneration.cc
   meta_SubDivide.cc
   digi_CALOROCDigitization.cc
