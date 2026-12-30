@@ -286,8 +286,9 @@ find_package(onnxruntime ${onnxruntime_MIN_VERSION} CONFIG)
 
 # PandoraSDK and LCContent (optional — enable Pandora-based particle flow)
 find_package(PandoraSDK CONFIG)
-# Version 3.3.0 has the algorithms which are used in the default settings
-find_package(LCContent 3.3 CONFIG)
+# The LCContent of EIC (eiccontent) is required, from version 3.3.0. The upstream LCContent, with
+# versions from 5, fails for events in which several tracks are associated with the same cluster.
+find_package(LCContent 3.3...<4 CONFIG)
 if(PandoraSDK_FOUND AND NOT TARGET PandoraPFA::PandoraSDK)
   # LCContent also links to the target with this name
   message(
