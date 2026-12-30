@@ -147,7 +147,8 @@ void CalorimeterHitsMerger::process(const CalorimeterHitsMerger::Input& input,
       time += hit.getTime();
       timeError2 += hit.getTimeError() * hit.getTimeError();
     }
-    float energyError = sqrt(energyError2) / ixs.size();
+    time /= ixs.size();
+    float energyError = sqrt(energyError2);
     float timeError   = sqrt(timeError2) / ixs.size();
 
     const auto href = (*in_hits)[ixs.front()];
