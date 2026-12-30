@@ -181,6 +181,10 @@ PODIO relations are stored as `(collectionID, index)`. If an output collection r
 
 CI runs `src/scripts/verify_for_dangling_references.py` on `eicrecon-gun` and `eicrecon-dis` outputs. Currently-known offenders are listed in its `KNOWN_ISSUES` set; remove entries as they are fixed.
 
+## Avoiding NaN in Output
+
+CI runs `src/scripts/verify_for_nan.py` on `eicrecon-gun`, `eicrecon-dis` and `eicrecon-timeframe` outputs, and fails if any floating-point field contains NaN. Guard calculations that can be undefined (e.g. `sqrt` of a negative value, division by zero, `acos` outside [-1, 1]). Currently-known offenders are listed in its `KNOWN_ISSUES` set; remove entries as they are fixed.
+
 ## Unit System Policy
 
 EICrecon mixes three unit systems. They are **not interchangeable**:
