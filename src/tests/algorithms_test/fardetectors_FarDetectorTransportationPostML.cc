@@ -13,6 +13,8 @@
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
 #include <cstddef>
+#include <deque>
+#include <initializer_list>
 #include <stdexcept>
 
 #include "algorithms/fardetectors/FarDetectorTransportationPostML.h"
