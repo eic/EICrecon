@@ -96,7 +96,7 @@ void InclusiveKinematicsESigma::process(const InclusiveKinematicsESigma::Input& 
   const auto Q2_esig = Q2_e;
   const auto x_esig  = x_sig;
   const auto y_esig  = Q2_esig / (4. * ei.energy() * pi.energy() *
-                                 x_esig); //equivalent to (2*ei.energy() / sigma_tot)*y_sig
+                                  x_esig); //equivalent to (2*ei.energy() / sigma_tot)*y_sig
   if (y_esig >= 1) {
     // y > 0 is guaranteed by Q2_e > 0 and x_sig > 0, but y < 1 is not:
     // y_esig >= 1 when sigma_tot / (2 E_e) <= y_sig (large E - pz deficit)
