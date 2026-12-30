@@ -286,10 +286,10 @@ find_package(onnxruntime ${onnxruntime_MIN_VERSION} CONFIG)
 
 # PandoraSDK and LCContent (optional — enable Pandora-based particle flow)
 find_package(PandoraSDK CONFIG)
-# The LCContent of EIC (eiccontent) is required, from version 3.3.0. The
-# upstream LCContent, with versions from 5, fails for events in which several
-# tracks are associated with the same cluster.
-find_package(LCContent 3.3...<4 CONFIG)
+# The upstream LCContent is required. The LCContent of EIC (eiccontent), with
+# versions up to 3.3.0, does not have the ForceSplitTrackAssociations algorithm
+# which the settings use.
+find_package(LCContent 5.1.1 CONFIG)
 if(PandoraSDK_FOUND AND NOT TARGET PandoraPFA::PandoraSDK)
   # LCContent also links to the target with this name
   message(

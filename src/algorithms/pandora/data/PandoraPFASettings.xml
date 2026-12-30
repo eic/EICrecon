@@ -77,6 +77,11 @@
     <LowEnergyCut>0.2</LowEnergyCut>
   </algorithm>
 
+  <!-- Split a cluster with several tracks into one cluster for each track: each hit goes to the
+       track which passes closest to it. PfoCreation fails for the whole event if two tracks share
+       a cluster. -->
+  <algorithm type="ForceSplitTrackAssociations"/>
+
   <!-- Merge clusters without a track into the shower of a nearby track, if they are likely to be
        fragments of it. They would otherwise be counted in addition to the track. -->
   <algorithm type="MainFragmentRemoval"/>
