@@ -24,10 +24,12 @@ struct PulseNoiseConfig {
   // Noise offset
   double pedestal = 0;
 
-  // Number of noise samples drawn and discarded at the start of each event, so that the
-  // filter state comes from this event's random generator and is stationary. The filter
-  // is otherwise primed from a fixed default-seeded engine; for alpha = 1.8 the mean is
-  // biased by ~3.6 sigma at the first sample and needs ~300 samples to settle.
+  // Number of noise samples drawn and discarded at the start of each event. The filter has
+  // memory, and its constructor primes it from a fixed default-seeded engine, i.e. with the
+  // same state in every event. The burn-in replaces that state with one from this event's
+  // random generator. Without it, for alpha = 1.8 and 5 poles, the mean of the first sample
+  // is -3.6 times the standard deviation of the input white noise (about -0.8 times the
+  // stationary RMS of the filter output), and needs ~300 samples to settle.
   std::size_t burnInSamples = 1000;
 };
 
