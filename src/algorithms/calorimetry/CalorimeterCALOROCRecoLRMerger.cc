@@ -148,7 +148,8 @@ void CalorimeterCALOROCRecoLRMerger::process(
 
     // x and y come from the single-sided hit, z from the estimate above
     const auto& posP = recHitP.getPosition();
-    dd4hep::Position gpos(posP.x * dd4hep::mm, posP.y * dd4hep::mm, zpos * dd4hep::mm);
+    dd4hep::Position gpos(posP.x / edm4eic::unit::mm * dd4hep::mm,
+                          posP.y / edm4eic::unit::mm * dd4hep::mm, zpos * dd4hep::mm);
 
     dd4hep::DetElement local = m_local;
     if (m_cfg.localDetElement.empty()) {

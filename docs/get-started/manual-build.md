@@ -1,6 +1,12 @@
 # EICrecon manual compiling
 These are instructions for building `EICrecon` and all of its dependencies manually.
-These are a last resort. Please see [instructions for `eic-shell`](Use_with_eic_shell.md).
+These are a last resort. Please see [instructions for `eic-shell`](eic-shell.md).
+
+> [!WARNING]
+> The dependency versions pinned below are outdated and are not kept in sync with the build.
+> The current minimum versions are checked in the top-level `CMakeLists.txt` (e.g.
+> `Acts_VERSION_MIN`), and EICrecon requires C++20, so all dependencies must be built with
+> `-DCMAKE_CXX_STANDARD=20` (or later).
 
 ### Let's go!
 
@@ -39,24 +45,25 @@ mkdir -p ${EICTOPDIR}/BOOST
 cd ${EICTOPDIR}/BOOST
 export Boost_ROOT=${EICTOPDIR}/BOOST/${BOOST_VERSION}/installed
 git clone --recursive https://github.com/boostorg/boost.git -b ${BOOST_VERSION} ${BOOST_VERSION}
-cmake -S ${BOOST_VERSION} -B build  -DCMAKE_INSTALL_PREFIX=${Boost_ROOT} -DCMAKE_CXX_STANDARD=17
+cmake -S ${BOOST_VERSION} -B build  -DCMAKE_INSTALL_PREFIX=${Boost_ROOT} -DCMAKE_CXX_STANDARD=20
 cmake --build build --target install -- -j8
 ~~~
 
 ### ROOT
-We need a modern root version built using the C++17 standard. You may obtain
+We need a modern root version built using the C++20 standard. You may obtain
 this in a number of ways for your system, but here is how it may be built
 from source. Be aware that this is the longest step in the whole produce
 since it may take several minutes (maybe much more). Adjust the number of
 threads in the _make_ command to match what is available on your system to
-speed it up.
+speed it up. The version below is only an example and predates C++20 support in ROOT;
+use a current ROOT release.
 ~~~
 mkdir ${EICTOPDIR}/root
 cd ${EICTOPDIR}/root
 wget https://root.cern/download/root_v6.26.04.source.tar.gz
 tar xzf root_v6.26.04.source.tar.gz
 mv root-6.26.04 root-6.26.04.src
-cmake -S root-6.26.04.src -B root-6.26.04.build -DCMAKE_CXX_STANDARD=17 -DCMAKE_INSTALL_PREFIX=root-6.26.04 -Dbuiltin_glew=ON
+cmake -S root-6.26.04.src -B root-6.26.04.build -DCMAKE_CXX_STANDARD=20 -DCMAKE_INSTALL_PREFIX=root-6.26.04 -Dbuiltin_glew=ON
 cmake --build root-6.26.04.build --target install -- -j8
 
 source ${EICTOPDIR}/root/root-6.26.04/bin/thisroot.sh
@@ -68,7 +75,7 @@ export JANA_VERSION=v2.0.7
 export JANA_HOME=${EICTOPDIR}/JANA/${JANA_VERSION}
 git clone https://github.com/JeffersonLab/JANA2 -b ${JANA_VERSION} ${JANA_HOME}
 cd ${JANA_HOME}
-cmake -S . -B build -DCMAKE_CXX_STANDARD=17 -DCMAKE_INSTALL_PREFIX=${JANA_HOME} -DUSE_ROOT=1 # -DUSE_ZEROMQ=1 -DUSE_PYTHON=1
+cmake -S . -B build -DCMAKE_CXX_STANDARD=20 -DCMAKE_INSTALL_PREFIX=${JANA_HOME} -DUSE_ROOT=1 # -DUSE_ZEROMQ=1 -DUSE_PYTHON=1
 cmake --build build --target install -- -j8
 source ${JANA_HOME}/bin/jana-this.sh                # Set environment to use this
 ~~~
@@ -81,7 +88,7 @@ cd ${EICTOPDIR}/detectors/fmt
 export fmt_ROOT=${EICTOPDIR}/detectors/fmt/${FMT_VERSION}/install
 export LD_LIBRARY_PATH=${EICTOPDIR}/detectors/fmt/${FMT_VERSION}/install/lib64:${EICTOPDIR}/detectors/fmt/${FMT_VERSION}/install/lib:${LD_LIBRARY_PATH}
 git clone https://github.com/fmtlib/fmt -b ${FMT_VERSION} ${FMT_VERSION}
-cmake -S ${FMT_VERSION} -B build  -DCMAKE_INSTALL_PREFIX=${fmt_ROOT} -DCMAKE_CXX_STANDARD=17 -DBUILD_SHARED_LIBS=ON
+cmake -S ${FMT_VERSION} -B build  -DCMAKE_INSTALL_PREFIX=${fmt_ROOT} -DCMAKE_CXX_STANDARD=20 -DBUILD_SHARED_LIBS=ON
 cmake --build build --target install -- -j8
 ~~~
 
@@ -92,7 +99,7 @@ export SPDLOG_HOME=${EICTOPDIR}/spdlog/${SPDLOG_VERSION}
 export spdlog_ROOT=${SPDLOG_HOME}/install
 git clone https://github.com/gabime/spdlog -b ${SPDLOG_VERSION} ${SPDLOG_HOME}
 cd ${SPDLOG_HOME}
-cmake -S . -B build -DCMAKE_POLICY_DEFAULT_CMP0074=NEW -DCMAKE_CXX_STANDARD=17 -DCMAKE_INSTALL_PREFIX=${spdlog_ROOT} -DSPDLOG_BUILD_SHARED=ON -DSPDLOG_FMT_EXTERNAL_HO=ON
+cmake -S . -B build -DCMAKE_POLICY_DEFAULT_CMP0074=NEW -DCMAKE_CXX_STANDARD=20 -DCMAKE_INSTALL_PREFIX=${spdlog_ROOT} -DSPDLOG_BUILD_SHARED=ON -DSPDLOG_FMT_EXTERNAL_HO=ON
 cmake --build build --target install -- -j8
 ~~~
 
@@ -104,7 +111,7 @@ export PODIO=${PODIO_HOME}/install
 export podio_ROOT=${PODIO}
 git clone https://github.com/AIDASoft/podio -b ${PODIO_VERSION} ${PODIO_HOME}
 cd ${PODIO_HOME}
-cmake -S . -B build -DCMAKE_INSTALL_PREFIX=${PODIO} -DCMAKE_CXX_STANDARD=17 -DUSE_EXTERNAL_CATCH2=OFF
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=${PODIO} -DCMAKE_CXX_STANDARD=20 -DUSE_EXTERNAL_CATCH2=OFF
 cmake --build build --target install -- -j8
 source ${PODIO_HOME}/env.sh
 ~~~
@@ -117,7 +124,7 @@ export EDM4HEP=${EDM4HEP_HOME}/install
 export EDM4HEP_ROOT=${EDM4HEP}
 git clone https://github.com/key4hep/EDM4hep -b ${EDM4HEP_VERSION} ${EDM4HEP_HOME}
 cd ${EDM4HEP_HOME}
-cmake -S . -B build -DCMAKE_INSTALL_PREFIX=${EDM4HEP} -DCMAKE_CXX_STANDARD=17 -DUSE_EXTERNAL_CATCH2=OFF
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=${EDM4HEP} -DCMAKE_CXX_STANDARD=20 -DUSE_EXTERNAL_CATCH2=OFF
 cmake --build build --target install -- -j8
 ~~~
 
@@ -128,7 +135,7 @@ export EDM4EIC_HOME=${EICTOPDIR}/edm4eic/${EDM4EIC_VERSION}
 export EDM4EIC_ROOT=${EDM4EIC_HOME}/install
 git clone https://github.com/eic/edm4eic -b ${EDM4EIC_VERSION} ${EDM4EIC_HOME}
 cd ${EDM4EIC_HOME}
-cmake -S . -B build -DCMAKE_INSTALL_PREFIX=${EDM4EIC_ROOT} -DCMAKE_CXX_STANDARD=17
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=${EDM4EIC_ROOT} -DCMAKE_CXX_STANDARD=20
 cmake --build build --target install -- -j8
 ~~~
 
@@ -138,7 +145,7 @@ export LCIO_VERSION=v02-17-01
 export LCIO_HOME=${EICTOPDIR}/LCIO/${LCIO_VERSION}
 export LCIO_ROOT=${LCIO_HOME}/install
 git clone https://github.com/iLCSoft/LCIO -b ${LCIO_VERSION} ${LCIO_HOME}
-cmake -S ${LCIO_HOME} -B ${LCIO_HOME}/build -DCMAKE_INSTALL_PREFIX=${LCIO_ROOT} -DCMAKE_CXX_STANDARD=17
+cmake -S ${LCIO_HOME} -B ${LCIO_HOME}/build -DCMAKE_INSTALL_PREFIX=${LCIO_ROOT} -DCMAKE_CXX_STANDARD=20
 cmake --build ${LCIO_HOME}/build --target install -- -j8
 ~~~
 
@@ -151,7 +158,7 @@ export DD4HEP_VERSION=v01-23
 export DD4HEP_HOME=${EICTOPDIR}/DD4hep/${DD4HEP_VERSION}
 git clone https://github.com/AIDASoft/DD4hep -b ${DD4HEP_VERSION} ${DD4HEP_HOME}
 cd ${DD4HEP_HOME}
-cmake -S . -B build -DCMAKE_INSTALL_PREFIX=${DD4HEP_HOME}/install -DCMAKE_CXX_STANDARD=17 -DBUILD_DOCS=OFF -DBoost_NO_BOOST_CMAKE=ON -DROOT_DIR=$ROOTSYS -DDD4HEP_USE_LCIO=ON -DDD4HEP_USE_EDM4HEP=ON
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=${DD4HEP_HOME}/install -DCMAKE_CXX_STANDARD=20 -DBUILD_DOCS=OFF -DBoost_NO_BOOST_CMAKE=ON -DROOT_DIR=$ROOTSYS -DDD4HEP_USE_LCIO=ON -DDD4HEP_USE_EDM4HEP=ON
 cmake --build build --target install -- -j8
 source ${DD4HEP_HOME}/install/bin/thisdd4hep.sh
 ~~~
@@ -162,7 +169,7 @@ export EIGEN_VERSION=3.4.0
 export EIGEN_HOME=${EICTOPDIR}/EIGEN/${EIGEN_VERSION}
 git clone https://gitlab.com/libeigen/eigen.git -b ${EIGEN_VERSION} ${EIGEN_HOME}
 cd ${EIGEN_HOME}
-cmake -S . -B build -DCMAKE_INSTALL_PREFIX=${EIGEN_HOME} -DCMAKE_CXX_STANDARD=17
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=${EIGEN_HOME} -DCMAKE_CXX_STANDARD=20
 cmake --build build --target install -- -j8
 export Eigen3_ROOT=${EIGEN_HOME}
 
@@ -170,7 +177,7 @@ export ACTS_VERSION=v19.9.0
 export ACTS_HOME=${EICTOPDIR}/ACTS/${ACTS_VERSION}
 git clone https://github.com/acts-project/acts -b ${ACTS_VERSION} ${ACTS_HOME}
 cd ${ACTS_HOME}
-cmake -S . -B build -DCMAKE_INSTALL_PREFIX=${ACTS_HOME}/install -DCMAKE_CXX_STANDARD=17 -DACTS_BUILD_PLUGIN_DD4HEP=on -DACTS_BUILD_PLUGIN_TGEO=on  -DACTS_BUILD_PLUGIN_JSON=ON -DACTS_BUILD_PLUGIN_DIGITIZATION=ON
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=${ACTS_HOME}/install -DCMAKE_CXX_STANDARD=20 -DACTS_BUILD_PLUGIN_DD4HEP=on -DACTS_BUILD_PLUGIN_TGEO=on  -DACTS_BUILD_PLUGIN_JSON=ON -DACTS_BUILD_PLUGIN_DIGITIZATION=ON
 cmake --build build --target install -- -j8
 source ${ACTS_HOME}/install/bin/this_acts.sh
 ~~~
@@ -200,7 +207,7 @@ cd ${EICTOPDIR}/detectors
 
 export DETECTOR_PATH=${EICTOPDIR}/detectors/epic
 git clone https://github.com/eic/epic.git ${DETECTOR_PATH}
-cmake -S ${DETECTOR_PATH} -B ${DETECTOR_PATH}/build -DCMAKE_INSTALL_PREFIX=${DETECTOR_PATH} -DCMAKE_CXX_STANDARD=17 -DUSE_DDG4=OFF
+cmake -S ${DETECTOR_PATH} -B ${DETECTOR_PATH}/build -DCMAKE_INSTALL_PREFIX=${DETECTOR_PATH} -DCMAKE_CXX_STANDARD=20 -DUSE_DDG4=OFF
 cmake --build ${DETECTOR_PATH}/build --target install -- -j8
 ~~~
 
@@ -218,7 +225,7 @@ official build system is established.
 git clone https://github.com/eic/EICrecon ${EICTOPDIR}/EICrecon
 
 cd ${EICTOPDIR}/EICrecon
-cmake -S . -B build -DCMAKE_CXX_STANDARD=17 -DCMAKE_BUILD_TYPE=Debug
+cmake -S . -B build -DCMAKE_CXX_STANDARD=20 -DCMAKE_BUILD_TYPE=Debug
 cmake --build build --target install -- -j8
 ~~~
 

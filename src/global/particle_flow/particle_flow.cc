@@ -329,8 +329,8 @@ void InitPlugin(JApplication* app) {
   };
 
   auto subDivideBySystemID =
-      [systemIDs](const edm4eic::TrackSegment& projection) -> std::vector<int> {
-    std::vector<int> indices;
+      [systemIDs](const edm4eic::TrackSegment& projection) -> std::vector<std::size_t> {
+    std::vector<std::size_t> indices;
     const auto& points = projection.getPoints();
     for (std::size_t iSysID = 0; iSysID < systemIDs.size(); ++iSysID) {
       for (const auto& point : points) {

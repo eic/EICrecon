@@ -10,6 +10,7 @@
 #include <Evaluator/DD4hepUnits.h>
 #include <algorithms/logger.h>
 #include <edm4eic/Cov6f.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector2f.h>
 #include <edm4hep/Vector3d.h>
 #include <edm4hep/Vector3f.h>
@@ -51,9 +52,9 @@ void TrackParamTruthInit::process(const Input& input, const Output& output) cons
 
     // require close to interaction vertex
     auto v = mcparticle.getVertex();
-    if (std::abs(v.x) * dd4hep::mm > m_cfg.maxVertexX ||
-        std::abs(v.y) * dd4hep::mm > m_cfg.maxVertexY ||
-        std::abs(v.z) * dd4hep::mm > m_cfg.maxVertexZ) {
+    if (std::abs(v.x) / edm4eic::unit::mm * dd4hep::mm > m_cfg.maxVertexX ||
+        std::abs(v.y) / edm4eic::unit::mm * dd4hep::mm > m_cfg.maxVertexY ||
+        std::abs(v.z) / edm4eic::unit::mm * dd4hep::mm > m_cfg.maxVertexZ) {
       trace("ignoring particle with vs = {} [mm]", v);
       continue;
     }
@@ -61,7 +62,7 @@ void TrackParamTruthInit::process(const Input& input, const Output& output) cons
     // require minimum momentum
     const auto& p   = mcparticle.getMomentum();
     const auto pmag = std::hypot(p.x, p.y, p.z);
-    if (pmag * dd4hep::GeV < m_cfg.minMomentum) {
+    if (pmag / edm4eic::unit::GeV * dd4hep::GeV < m_cfg.minMomentum) {
       trace("ignoring particle with p = {} GeV ", pmag);
       continue;
     }
@@ -163,7 +164,8 @@ void TrackParamTruthInit::process(const Input& input, const Output& output) cons
     // Debug output
     if (level() <= algorithms::LogLevel::kDebug) {
       debug("Invoke track finding seeded by truth particle with:");
-      debug("   p     = {} GeV (smeared to {} GeV)", pmag / dd4hep::GeV, pinit / dd4hep::GeV);
+      debug("   p     = {} GeV (smeared to {} GeV)", pmag / edm4eic::unit::GeV,
+            pinit / edm4eic::unit::GeV);
       debug("   q     = {}", charge);
       debug("   q/p   = {} e/GeV (smeared to {} e/GeV)", charge / (pmag / dd4hep::GeV),
             charge / (pinit / dd4hep::GeV));

@@ -258,12 +258,7 @@ TrackPropagation::propagate(const edm4eic::Track& /* track */,
   auto trackState = trackContainer.trackStateContainer().getTrackState(tipIndex);
   std::optional<Acts::BoundTrackParameters> initBoundParamsOpt;
   for (const auto& state : acts_track.trackStatesReversed()) {
-#if Acts_VERSION_MAJOR >= 45
     const bool isMeasurement = state.typeFlags().isMeasurement();
-#else
-    const bool isMeasurement = state.typeFlags().test(Acts::TrackStateFlag::MeasurementFlag) &&
-                               !state.typeFlags().test(Acts::TrackStateFlag::OutlierFlag);
-#endif
     if (!isMeasurement || !state.hasFiltered()) {
       continue;
     }

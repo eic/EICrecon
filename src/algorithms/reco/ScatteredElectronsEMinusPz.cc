@@ -10,9 +10,10 @@
 #include <edm4hep/utils/vector_utils.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
+#include <algorithm>
 #include <cmath>
 #include <functional>
-#include <map>
+#include <iterator>
 #include <optional>
 #include <tuple>
 #include <utility>
@@ -111,10 +112,10 @@ void ScatteredElectronsEMinusPz::process(const ScatteredElectronsEMinusPz::Input
   static const auto m_electron = m_particleSvc.particle(11).mass;
   static const auto m_pion     = m_particleSvc.particle(211).mass;
 
-  // this map will store intermediate results
-  // so that we can sort them before filling output
-  // collection
-  std::map<double, edm4eic::ReconstructedParticle, std::greater<>> scatteredElectronsMap;
+  // intermediate results (E-Pz, candidate), sorted before filling the output
+  // collection; a vector (not a map keyed by E-Pz) so that candidates with
+  // equal E-Pz are not silently dropped
+  std::vector<std::pair<double, edm4eic::ReconstructedParticle>> scatteredElectrons;
 
   out_electrons->setSubsetCollection();
 
@@ -172,14 +173,22 @@ void ScatteredElectronsEMinusPz::process(const ScatteredElectronsEMinusPz::Input
           e.getMomentum().z);
 
     // Store the result of this calculation
-    scatteredElectronsMap[EPz] = e;
+    if (!std::isfinite(EPz)) {
+      debug("Skipping electron candidate (index {}) with non-finite E-Pz = {}",
+            e.getObjectID().index, EPz);
+      continue;
+    }
+    scatteredElectrons.emplace_back(EPz, e);
   } // electron loop
+
+  // descending in E-Pz; stable so that ties keep the input order
+  std::ranges::stable_sort(scatteredElectrons, std::greater<>{},
+                           [](const auto& kv) { return kv.first; });
 
   trace("Selecting candidates with {} < E-Pz < {}", m_cfg.minEMinusPz, m_cfg.maxEMinusPz);
 
   bool first = true;
-  // map defined with std::greater<> will be iterated in descending order by the key
-  for (auto kv : scatteredElectronsMap) {
+  for (const auto& kv : scatteredElectrons) {
 
     double EMinusPz = kv.first;
     // Do not save electron candidates that
@@ -198,7 +207,7 @@ void ScatteredElectronsEMinusPz::process(const ScatteredElectronsEMinusPz::Input
       first = false;
     }
     out_electrons->push_back(kv.second);
-  } // reverse loop on scatteredElectronsMap
+  } // loop over candidates in descending E-Pz
 }
 
 } // namespace eicrecon
