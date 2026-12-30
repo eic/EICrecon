@@ -96,7 +96,13 @@ void InclusiveKinematicsESigma::process(const InclusiveKinematicsESigma::Input& 
   const auto Q2_esig = Q2_e;
   const auto x_esig  = x_sig;
   const auto y_esig  = Q2_esig / (4. * ei.energy() * pi.energy() *
-                                  x_esig); //equivalent to (2*ei.energy() / sigma_tot)*y_sig
+                                 x_esig); //equivalent to (2*ei.energy() / sigma_tot)*y_sig
+  if (y_esig >= 1) {
+    // y > 0 is guaranteed by Q2_e > 0 and x_sig > 0, but y < 1 is not:
+    // y_esig >= 1 when sigma_tot / (2 E_e) <= y_sig (large E - pz deficit)
+    debug("Event with y = {} >= 1 skipped", y_esig);
+    return;
+  }
   const auto nu_esig = Q2_esig / (2. * pi.M() * x_esig);
   const auto W_esig  = sqrt(pi.M2() + 2 * pi.M() * nu_esig - Q2_esig);
   auto kin           = out_kinematics->create(x_esig, Q2_esig, W_esig, y_esig, nu_esig);
