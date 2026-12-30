@@ -43,6 +43,8 @@ add_executable(
   podio_CollectionMatching.cc
   reco_ChargedLambdaReconstruction.cc
   reco_ClustersToParticles.cc
+  reco_InclusiveKinematicsESigma.cc
+  reco_InclusiveKinematicsElectron.cc
   reco_InclusiveKinematicsTruth.cc
   reco_ScatteredElectronsTruth.cc
   calorimetry_CalorimeterCALOROCRecoLRMerger.cc)
