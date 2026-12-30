@@ -20,6 +20,7 @@
 #include <TGeoBBox.h>
 #include <TGeoMatrix.h>
 #include <algorithms/geo.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector3d.h>
 #include <cmath>
 #include <gsl/pointers>
@@ -69,10 +70,10 @@ void SiliconChargeSharing::process(const SiliconChargeSharing::Input& input,
 
     auto edep         = hit.getEDep();
     auto globalHitPos = hit.getPosition();
-    auto hitPos =
-        global2Local(dd4hep::Position(globalHitPos.x * dd4hep::mm, globalHitPos.y * dd4hep::mm,
-                                      globalHitPos.z * dd4hep::mm),
-                     transformIt->second);
+    auto hitPos = global2Local(dd4hep::Position(globalHitPos.x / edm4eic::unit::mm * dd4hep::mm,
+                                                globalHitPos.y / edm4eic::unit::mm * dd4hep::mm,
+                                                globalHitPos.z / edm4eic::unit::mm * dd4hep::mm),
+                               transformIt->second);
 
     // therefore, we search neighbors within the segmentation of the same volume
     // to find the cell ID that correspond to globalHitPos.
