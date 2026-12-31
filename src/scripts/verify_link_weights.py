@@ -46,7 +46,7 @@ KNOWN_NORMALIZATION_ISSUES = {
     "EcalBarrelScFiClusterLinks",
     "EcalBarrelScFiTopoClusterLinks",
     # ActsToTracks: normalized to all hits, including those without associations
-    # (EcalBarrelImagingTrackerRecHits have no raw hit)
+    # (noise hits, and EcalBarrelImagingTrackerRecHits, which have no raw hit)
     "CentralCKFTimeTrackLinks",
     "CentralCKFTimeTrackUnfilteredLinks",
     "CentralCKFTrackLinks",
