@@ -488,9 +488,10 @@ CalorimeterCALOROCReco::_getHitGeometry(std::uint64_t cellID) const {
 
 edm4hep::MutableRawCalorimeterHit
 CalorimeterCALOROCReco::_createHits(std::uint64_t cellID, double charge, double energy, double time,
-                                    const HitGeometry& geometry, const Output& output) const {
-  auto [recohits, rawhits, links, associations] = output;
-  auto rawhit                                   = rawhits->create();
+                                    const HitGeometry& geometry,
+                                    edm4eic::CalorimeterHitCollection& recohits,
+                                    edm4hep::RawCalorimeterHitCollection& rawhits) const {
+  auto rawhit = rawhits.create();
   rawhit.setCellID(cellID);
   rawhit.setAmplitude(std::llround(charge));
   if (m_cfg.energyCalibration == CalorimeterCALOROCRecoConfig::EnergyCalibration::ADC) {
@@ -498,17 +499,17 @@ CalorimeterCALOROCReco::_createHits(std::uint64_t cellID, double charge, double 
   } else {
     rawhit.setTimeStamp(std::llround(time / edm4eic::unit::ns));
   }
-  auto recohit = recohits->create(cellID, energy, 0, time, 0, geometry.position, geometry.dimension,
-                                  geometry.sector, geometry.layer, geometry.local);
+  auto recohit = recohits.create(cellID, energy, 0, time, 0, geometry.position, geometry.dimension,
+                                 geometry.sector, geometry.layer, geometry.local);
   recohit.setRawHit(rawhit);
   return rawhit;
 }
 
-void CalorimeterCALOROCReco::_createTruthLinks(const edm4hep::RawCalorimeterHit& raw_hit,
-                                               const edm4eic::SimPulse& pulse,
-                                               const Output& output) {
-  auto [recohits, rawhits, links, associations] = output;
-  double total_response                         = 0;
+void CalorimeterCALOROCReco::_createTruthLinks(
+    const edm4hep::RawCalorimeterHit& raw_hit, const edm4eic::SimPulse& pulse,
+    edm4eic::MCRecoCalorimeterHitLinkCollection& links,
+    edm4eic::MCRecoCalorimeterHitAssociationCollection& associations) {
+  double total_response = 0;
 
   // Sim hits can be missing when reconstructing from a file that holds only the pulses
   for (const auto& hit : pulse.getCalorimeterHits()) {
@@ -525,7 +526,7 @@ void CalorimeterCALOROCReco::_createTruthLinks(const edm4hep::RawCalorimeterHit&
       continue;
     }
     truth::addWeightedRelation(raw_hit, hit, static_cast<float>(hit.getEnergy() / total_response),
-                               gsl::not_null{links}, gsl::not_null{associations});
+                               gsl::not_null{&links}, gsl::not_null{&associations});
   }
 }
 
@@ -567,16 +568,18 @@ void CalorimeterCALOROCReco::_processLUT(const Input& input, const Output& outpu
     if (!geometry) {
       continue;
     }
-    const auto raw_hit = _createHits(cellID, charge, *energy, time, *geometry, output);
-    // The truth is optional: pulses are missing when reconstructing from digitized hits only
+    const auto raw_hit = _createHits(cellID, charge, *energy, time, *geometry, *recohits, *rawhits);
+    // The truth is optional: pulses are missing when reconstructing from digitized hits only.
+    // If present, they are index-aligned with the ADCs.
     if (pulses != nullptr && links != nullptr && associations != nullptr) {
-      _createTruthLinks(raw_hit, (*pulses)[i], output); // pulses are index-aligned with ADCs
+      _createTruthLinks(raw_hit, (*pulses)[i], *links, *associations);
     }
   }
 }
 
 void CalorimeterCALOROCReco::_processADC(const Input& input, const Output& output) const {
-  const auto [npe_hits, caloroc_hits, pulses] = input;
+  const auto [npe_hits, caloroc_hits, pulses]   = input;
+  auto [recohits, rawhits, links, associations] = output;
 
   // Convert CALOROC hits into reconstructed hits.
   for (std::size_t i = 0; i < caloroc_hits->size(); ++i) {
@@ -593,8 +596,9 @@ void CalorimeterCALOROCReco::_processADC(const Input& input, const Output& outpu
     if (!geometry) {
       continue;
     }
-    const auto raw_hit = _createHits(cellID, samples.adc_sum, *energy, time, *geometry, output);
-    _createTruthLinks(raw_hit, pulse, output);
+    const auto raw_hit =
+        _createHits(cellID, samples.adc_sum, *energy, time, *geometry, *recohits, *rawhits);
+    _createTruthLinks(raw_hit, pulse, *links, *associations);
   }
 }
 

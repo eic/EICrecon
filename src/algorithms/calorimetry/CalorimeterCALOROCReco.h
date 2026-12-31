@@ -94,11 +94,14 @@ private:
 
   std::optional<HitGeometry> _getHitGeometry(std::uint64_t cellID) const;
 
-  edm4hep::MutableRawCalorimeterHit _createHits(std::uint64_t cellID, double charge, double energy,
-                                                double time, const HitGeometry& geometry,
-                                                const Output& output) const;
+  edm4hep::MutableRawCalorimeterHit
+  _createHits(std::uint64_t cellID, double charge, double energy, double time,
+              const HitGeometry& geometry, edm4eic::CalorimeterHitCollection& recohits,
+              edm4hep::RawCalorimeterHitCollection& rawhits) const;
   static void _createTruthLinks(const edm4hep::RawCalorimeterHit& raw_hit,
-                                const edm4eic::SimPulse& pulse, const Output& output);
+                                const edm4eic::SimPulse& pulse,
+                                edm4eic::MCRecoCalorimeterHitLinkCollection& links,
+                                edm4eic::MCRecoCalorimeterHitAssociationCollection& associations);
 
   std::function<double(std::uint64_t)> sampFrac;
   dd4hep::IDDescriptor id_spec;
