@@ -1531,11 +1531,7 @@ jobs:
         include-hidden-files: true
 
   # Sampling profile of EICrecon with perf, with source-annotated output.
-  # perf is not in the eic_xl image, so linux-perf and its missing shared
-  # libraries are fetched from the image's own Debian sources and unpacked
-  # into the workspace (no root needed inside the container). perf is run
-  # through the dynamic loader with --library-path so that the unpacked
-  # libraries are not inherited by eicrecon.
+  # Requires an eic_xl release that includes perf (eic/containers#529).
   eicrecon-perf:
     runs-on: ubuntu-24.04
     needs:
@@ -1573,28 +1569,6 @@ jobs:
         # larger per-CPU ring buffer for dwarf stack dumps (unprivileged limit is 516 kB)
         sudo sysctl -w kernel.perf_event_mlock_kb=65536
     - uses: cvmfs-contrib/github-action-cvmfs@d705955b32075b4b0178f3a0160b6fe527483cf8  # v5.7
-    - name: Fetch perf into workspace
-      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
-      with:
-        organization: "${{ env.organization }}"
-        platform-release: "${{ env.platform }}:${{ env.release }}"
-        run: |
-          set -euo pipefail
-          mkdir -p perf-deb/lists/partial perf-deb/cache/archives/partial
-          cd perf-deb
-          APT=(-o Dir::State::Lists=$PWD/lists -o Dir::Cache=$PWD/cache -o Debug::NoLocking=1 -o APT::Sandbox::User=$(id -un))
-          apt-get "${APT[@]}" update
-          apt-get "${APT[@]}" download linux-perf libopencsd1 libunwind8 libslang2 libtraceevent1 libnuma1
-          for deb in *.deb ; do dpkg-deb -x "${deb}" ../perf-root ; done
-          cd ..
-          cat > perf-root/perf <<'EOF'
-          #!/bin/bash
-          root=$(dirname "$(readlink -f "$0")")
-          exec /lib64/ld-linux-x86-64.so.2 --library-path "${root}/usr/lib/x86_64-linux-gnu" "${root}/usr/bin/perf" "$@"
-          EOF
-          chmod +x perf-root/perf
-          perf-root/perf version
-          perf-root/perf stat -e cpu-clock -- true
     - name: Record perf profile of EICrecon
       uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       with:
@@ -1606,6 +1580,7 @@ jobs:
           export LD_LIBRARY_PATH=$PWD/install/lib:$LD_LIBRARY_PATH
           export JANA_PLUGIN_PATH=$PWD/install/lib/EICrecon/plugins:/usr/local/plugins
           set -euo pipefail
+          perf version
           # Recording starts disabled (--delay=-1) and is enabled through the
           # control fifo when JANA reports the start of event processing, so
           # that plugin loading, geometry and Acts initialization are excluded.
@@ -1617,7 +1592,7 @@ jobs:
           # fp unwinding reached a factory Process() frame for only ~16% of samples.
           # Each sample copies 32 kB of user stack (deep nested factory calls), so the
           # rate is lowered to keep perf.data at a few hundred MB.
-          perf-root/perf record -e cpu-clock -F 199 --call-graph=dwarf,32768 -m 16M -o perf.data \
+          perf record -e cpu-clock -F 199 --call-graph=dwarf,32768 -m 16M -o perf.data \
             --delay=-1 --control=fifo:perf.ctl,perf.ack -- \
             stdbuf -oL -eL $PWD/install/bin/eicrecon ${{ env.JANA_OPTIONS }} \
               -Ppodio:output_file=${{ env.prefix }}.edm4eic.root \
@@ -1646,12 +1621,11 @@ jobs:
         platform-release: "${{ env.platform }}:${{ env.release }}"
         run: |
           set -euo pipefail
-          P=perf-root/perf
-          $P report -i perf.data --stdio --no-children --sort dso --percent-limit 0.1 -g none > ${{ env.prefix }}.dso.txt
-          $P report -i perf.data --stdio --no-children --sort dso,sym --percent-limit 0.1 -g none > ${{ env.prefix }}.self.txt
-          $P report -i perf.data --stdio --children --sort dso,sym --percent-limit 1 -g none > ${{ env.prefix }}.children.txt
+          perf report -i perf.data --stdio --no-children --sort dso --percent-limit 0.1 -g none > ${{ env.prefix }}.dso.txt
+          perf report -i perf.data --stdio --no-children --sort dso,sym --percent-limit 0.1 -g none > ${{ env.prefix }}.self.txt
+          perf report -i perf.data --stdio --children --sort dso,sym --percent-limit 1 -g none > ${{ env.prefix }}.children.txt
           # samples with stacks, loadable in https://profiler.firefox.com or https://www.speedscope.app
-          $P script -i perf.data | gzip > ${{ env.prefix }}.perf-script.txt.gz
+          perf script -i perf.data | gzip > ${{ env.prefix }}.perf-script.txt.gz
           # self and inclusive time per JANA factory
           python3 .github/perf-factory-report.py ${{ env.prefix }}.perf-script.txt.gz > ${{ env.prefix }}.factory.txt
     - name: Report hot source lines
@@ -1663,7 +1637,7 @@ jobs:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
         run: |
-          perf-root/perf report -i perf.data --stdio --no-children --sort srcline --percent-limit 0.1 -g none > ${{ env.prefix }}.srcline.txt
+          perf report -i perf.data --stdio --no-children --sort srcline --percent-limit 0.1 -g none > ${{ env.prefix }}.srcline.txt
     - name: Annotate hot symbols
       # perf annotate has segfaulted partway through (with --source); keep it last
       # and non-fatal so that it cannot prevent the other reports
@@ -1675,7 +1649,7 @@ jobs:
         platform-release: "${{ env.platform }}:${{ env.release }}"
         run: |
           # disassembly with per-instruction sample percentages, for every symbol above 0.5% self time
-          perf-root/perf annotate -i perf.data --stdio --percent-limit 0.5 > ${{ env.prefix }}.annotate.txt
+          perf annotate -i perf.data --stdio --percent-limit 0.5 > ${{ env.prefix }}.annotate.txt
     - name: Post profile summary
       if: always()
       run: |
