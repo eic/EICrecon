@@ -43,7 +43,7 @@ struct TrackRefitConfig {
   /// Fitter for electron hypotheses (|PDG| 11): "kf" (Kalman filter) or "gsf" (Gaussian-sum
   /// filter, which models bremsstrahlung as a Bethe-Heitler mixture). All other hypotheses use
   /// the Kalman filter. The default is the Kalman filter: for 2 GeV electrons in the central
-  /// tracker the GSF reduces the low-momentum tail but doubles the width of the core.
+  /// tracker the GSF nearly doubles the width of the core and does not reduce the low-momentum tail.
   std::string electronFitter = "kf";
 
   /// Maximum number of components of the GSF mixture
