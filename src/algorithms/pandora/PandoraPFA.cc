@@ -115,11 +115,14 @@ void PandoraPFA::init() {
   const double bz = m_geo.detector()->field().magneticField({0, 0, 0}).Z() / dd4hep::tesla;
   m_coordinates.emplace(bz);
 
-  // Pandora takes ownership of a plugin, but only if it accepts it
+  // Pandora takes ownership of a plugin, but only if it accepts it. The analyzer does not see that
+  // Pandora then deletes it, and reports a leak at the end of the lambda.
+  // NOLINTBEGIN(clang-analyzer-cplusplus.NewDeleteLeaks)
   const auto give = [](auto plugin, const auto& accept, const std::string& what) {
     require(accept(plugin.get()), what);
     std::ignore = plugin.release();
   };
+  // NOLINTEND(clang-analyzer-cplusplus.NewDeleteLeaks)
   // LCContent::RegisterBasicPlugins is not used, because its pseudo-layer plugin requires a detector
   // which is symmetric in z.
   give(
