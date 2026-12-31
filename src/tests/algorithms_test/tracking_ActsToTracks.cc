@@ -35,6 +35,7 @@
 #include <podio/detail/Link.h>
 #include <cstddef>
 #include <deque>
+#include <gsl/pointers>
 #include <memory>
 #include <utility>
 #include <vector>

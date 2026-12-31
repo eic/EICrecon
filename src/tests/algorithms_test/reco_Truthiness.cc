@@ -6,6 +6,7 @@
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4eic/TruthinessCollection.h>
 #include <edm4hep/MCParticleCollection.h>
+#include <podio/RelationRange.h>
 
 #include "algorithms/reco/Truthiness.h"
 
