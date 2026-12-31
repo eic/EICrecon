@@ -69,12 +69,13 @@ void PIDLookup::process(const Input& input, const Output& output) const {
   for (const auto& recopart_without_pid : *recoparts_in) {
     auto recopart = recopart_without_pid.clone();
 
-    // Find MCParticle from links and propagate the relevant ones further
+    // Find MCParticle from links and propagate all links further. Links without a particle (the
+    // fraction of hits without truth) are not considered for the best particle.
     edm4hep::MCParticle best_sim;
     float best_weight = std::numeric_limits<float>::lowest();
     bool has_best     = false;
     for (const auto& [sim_particle, weight] : link_nav.linked(recopart_without_pid)) {
-      if (!has_best || best_weight < weight) {
+      if (sim_particle.isAvailable() && (!has_best || best_weight < weight)) {
         best_sim    = sim_particle;
         best_weight = weight;
         has_best    = true;

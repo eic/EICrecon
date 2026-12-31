@@ -4,8 +4,11 @@
 #pragma once
 
 #include <edm4eic/EDM4eicVersion.h>
+#include <edm4hep/SimCalorimeterHitCollection.h>
 #include <cassert>
+#include <gsl/pointers>
 #include <memory>
+#include <vector>
 
 #include "algorithms/tracking/ActsToTracks.h"
 #include "extensions/jana/JOmniFactory.h"
@@ -24,6 +27,7 @@ private:
   Input<Acts::ConstVectorMultiTrajectory> m_acts_track_states_input{this};
   Input<Acts::ConstVectorTrackContainer> m_acts_tracks_input{this};
   PodioInput<edm4eic::MCRecoTrackerHitAssociation, true> m_raw_hit_assocs_input{this};
+  VariadicPodioInput<edm4hep::SimCalorimeterHit, true> m_sim_calo_hits_input{this};
   PodioOutput<edm4eic::Trajectory> m_trajectories_output{this};
   PodioOutput<edm4eic::TrackParameters> m_parameters_output{this};
   PodioOutput<edm4eic::Track> m_tracks_output{this};
@@ -46,6 +50,13 @@ public:
            "ConstVectorMultiTrajectory pointer should not be null");
     assert(!tracks_vec.empty() && "ConstVectorTrackContainer vector should not be empty");
     assert(tracks_vec.front() != nullptr && "ConstVectorTrackContainer pointer should not be null");
+    // Missing optional inputs are returned as nullptr
+    std::vector<gsl::not_null<const edm4hep::SimCalorimeterHitCollection*>> sim_calo_hits;
+    for (const auto* collection : m_sim_calo_hits_input()) {
+      if (collection != nullptr) {
+        sim_calo_hits.emplace_back(collection);
+      }
+    }
     m_algo->process(
         {
             m_measurements_input(),
@@ -53,6 +64,7 @@ public:
             track_states_vec.front(),
             tracks_vec.front(),
             m_raw_hit_assocs_input(),
+            sim_calo_hits,
         },
         {
             m_trajectories_output().get(),

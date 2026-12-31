@@ -23,6 +23,7 @@ add_executable(
   tracking_MPGDHitReconstruction.cc
   tracking_TrackerHitReconstruction.cc
   tracking_ActsGeometryProvider.cc
+  tracking_ActsToTracks.cc
   digi_MPGDTrackerDigi.cc
   digi_SiliconTrackerDigi.cc
   digi_SiliconChargeSharing.cc
@@ -48,7 +49,9 @@ add_executable(
   reco_InclusiveKinematicsESigma.cc
   reco_InclusiveKinematicsElectron.cc
   reco_InclusiveKinematicsTruth.cc
+  reco_MatchClusters.cc
   reco_ScatteredElectronsTruth.cc
+  reco_Truthiness.cc
   calorimetry_CalorimeterCALOROCRecoLRMerger.cc)
 
 # Add Acts version definitions to test executable

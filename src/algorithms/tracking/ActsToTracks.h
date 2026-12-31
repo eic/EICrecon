@@ -14,9 +14,11 @@
 #include <edm4eic/TrackParametersCollection.h>
 #include <edm4eic/TrackSeedCollection.h>
 #include <edm4eic/TrajectoryCollection.h>
+#include <edm4hep/SimCalorimeterHitCollection.h>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "algorithms/interfaces/WithPodConfig.h"
 
@@ -25,7 +27,8 @@ namespace eicrecon {
 using ActsToTracksAlgorithm = algorithms::Algorithm<
     algorithms::Input<edm4eic::Measurement2DCollection, edm4eic::TrackSeedCollection,
                       Acts::ConstVectorMultiTrajectory, Acts::ConstVectorTrackContainer,
-                      std::optional<edm4eic::MCRecoTrackerHitAssociationCollection>>,
+                      std::optional<edm4eic::MCRecoTrackerHitAssociationCollection>,
+                      std::vector<const edm4hep::SimCalorimeterHitCollection>>,
     algorithms::Output<edm4eic::TrajectoryCollection, edm4eic::TrackParametersCollection,
                        edm4eic::TrackCollection,
                        std::optional<edm4eic::MCRecoTrackParticleLinkCollection>,
@@ -41,6 +44,7 @@ public:
                                   "inputActsTrackStates",
                                   "inputActsTracks",
                                   "inputRawTrackerHitAssociations",
+                                  "inputSimCalorimeterHits",
                               },
                               {
                                   "outputTrajectories",

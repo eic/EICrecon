@@ -60,13 +60,14 @@ void MatchClusters::process(const MatchClusters::Input& input,
     auto outpart = inpart.clone();
     outparts->push_back(outpart);
 
-    // find the best associated MC particle (largest weight) for cluster matching
+    // find the best associated MC particle (largest weight) for cluster matching, skipping
+    // associations without a particle (the fraction of hits without truth)
     int bestMcID      = -1;
     double bestWeight = -1.;
 
     if (inpartsassoc != nullptr) {
       for (const auto& assoc : *inpartsassoc) {
-        if (assoc.getRec().getObjectID() == inpart.getObjectID()) {
+        if (assoc.getRec().getObjectID() == inpart.getObjectID() && assoc.getSim().isAvailable()) {
           const double w = assoc.getWeight();
           if (w > bestWeight) {
             bestWeight = w;

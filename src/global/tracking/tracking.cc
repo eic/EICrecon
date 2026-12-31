@@ -150,6 +150,7 @@ void InitPlugin(JApplication* app) {
           "CentralCKFTruthSeededActsTrackStatesUnfiltered",
           "CentralCKFTruthSeededActsTracksUnfiltered",
           "CentralTrackingRawHitAssociations",
+          "EcalBarrelImagingHits",
       },
       {
           "CentralCKFTruthSeededTrajectoriesUnfiltered",
@@ -181,6 +182,7 @@ void InitPlugin(JApplication* app) {
           "CentralCKFTruthSeededTimeActsTrackStatesUnfiltered",
           "CentralCKFTruthSeededTimeActsTracksUnfiltered",
           "CentralTrackingRawHitAssociations",
+          "EcalBarrelImagingHits",
       },
       {
           "CentralCKFTruthSeededTimeTrajectoriesUnfiltered",
@@ -209,6 +211,7 @@ void InitPlugin(JApplication* app) {
           "CentralCKFTruthSeededTimeActsTrackStates",
           "CentralCKFTruthSeededTimeActsTracks",
           "CentralTrackingRawHitAssociations",
+          "EcalBarrelImagingHits",
       },
       {
           "CentralCKFTruthSeededTimeTrajectories",
@@ -237,6 +240,7 @@ void InitPlugin(JApplication* app) {
                                                            "CentralCKFTruthSeededActsTrackStates",
                                                            "CentralCKFTruthSeededActsTracks",
                                                            "CentralTrackingRawHitAssociations",
+                                                           "EcalBarrelImagingHits",
                                                        },
                                                        {
                                                            "CentralCKFTruthSeededTrajectories",
@@ -267,6 +271,7 @@ void InitPlugin(JApplication* app) {
                                                            "CentralCKFActsTrackStatesUnfiltered",
                                                            "CentralCKFActsTracksUnfiltered",
                                                            "CentralTrackingRawHitAssociations",
+                                                           "EcalBarrelImagingHits",
                                                        },
                                                        {
                                                            "CentralCKFTrajectoriesUnfiltered",
@@ -297,6 +302,7 @@ void InitPlugin(JApplication* app) {
           "CentralCKFTimeActsTrackStatesUnfiltered",
           "CentralCKFTimeActsTracksUnfiltered",
           "CentralTrackingRawHitAssociations",
+          "EcalBarrelImagingHits",
       },
       {
           "CentralCKFTimeTrajectoriesUnfiltered",
@@ -323,6 +329,7 @@ void InitPlugin(JApplication* app) {
                                                                 "CentralCKFTimeActsTrackStates",
                                                                 "CentralCKFTimeActsTracks",
                                                                 "CentralTrackingRawHitAssociations",
+                                                                "EcalBarrelImagingHits",
                                                             },
                                                             {
                                                                 "CentralCKFTimeTrajectories",
@@ -349,6 +356,7 @@ void InitPlugin(JApplication* app) {
                                                                 "CentralCKFActsTrackStates",
                                                                 "CentralCKFActsTracks",
                                                                 "CentralTrackingRawHitAssociations",
+                                                                "EcalBarrelImagingHits",
                                                             },
                                                             {
                                                                 "CentralCKFTrajectories",

@@ -40,8 +40,12 @@ void Truthiness::process(const Truthiness::Input& input,
   std::vector<edm4eic::TruthinessContribution> assoc_truthiness_vec;
   assoc_truthiness_vec.reserve(associations->size());
 
-  // Process all associations
+  // Process all associations with an MC particle. Associations without one (the fraction of hits
+  // without truth) can not be compared, and do not make a reconstructed particle associated.
   for (const auto& assoc : *associations) {
+    if (!assoc.getSim().isAvailable()) {
+      continue;
+    }
     const auto& mc_part = assoc.getSim();
     const auto& rc_part = assoc.getRec();
 
@@ -170,7 +174,7 @@ void Truthiness::process(const Truthiness::Input& input,
 
   // Report final truthiness
   debug("Event truthiness: {:.6f} (from {} associations, {} unassociated MC, {} unassociated RC)",
-        truthiness, associations->size(), unassociated_mc_count, unassociated_rc_count);
+        truthiness, assoc_truthiness_vec.size(), unassociated_mc_count, unassociated_rc_count);
   trace("  Total PID contribution: {:.6f}", total_pid_contribution);
   trace("  Total energy contribution: {:.6f}", total_energy_contribution);
   trace("  Total momentum contribution: {:.6f}", total_momentum_contribution);
@@ -190,7 +194,9 @@ void Truthiness::process(const Truthiness::Input& input,
 
   // Add associations and their contributions
   for (const auto& assoc : *associations) {
-    truthiness_obj.addToAssociations(assoc);
+    if (assoc.getSim().isAvailable()) {
+      truthiness_obj.addToAssociations(assoc);
+    }
   }
   for (const auto& val : assoc_truthiness_vec) {
     truthiness_obj.addToAssociationContributions(val);
