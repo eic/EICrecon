@@ -240,6 +240,9 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       "ReconstructedParticles",
       "ReconstructedParticleLinks",
       "ReconstructedParticleAssociations",
+#ifdef EICRECON_HAS_PANDORA
+      "PandoraPFAParticles",
+#endif
       "ReconstructedTruthSeededChargedParticles",
       "ReconstructedTruthSeededChargedParticleLinks",
       "ReconstructedTruthSeededChargedParticleAssociations",
