@@ -47,9 +47,20 @@ TEST_CASE("ActsToTracks relates tracks to the particles of their hits", "[ActsTo
   };
   std::vector<Hit> hits_on_track;
   std::vector<double> expected_weights; // for each associated particle
-  SECTION("hits without truth lower the weights") {
-    hits_on_track    = {{{0}}, {{0}}, {{1}}, {{}}};
-    expected_weights = {0.5, 0.25};
+  double expected_weight_without_truth = 0.;
+  bool event_has_truth                 = true;
+  SECTION("hits without truth are the weight of an entry without a particle") {
+    hits_on_track                 = {{{0}}, {{0}}, {{1}}, {{}}};
+    expected_weights              = {0.5, 0.25};
+    expected_weight_without_truth = 0.25;
+  }
+  SECTION("a track with only hits without truth has only an entry without a particle") {
+    hits_on_track                 = {{{}}, {{}}};
+    expected_weight_without_truth = 1.;
+  }
+  SECTION("an event without any truth has no entries") {
+    hits_on_track   = {{{}}, {{}}};
+    event_has_truth = false;
   }
   SECTION("several simulated hits of one particle count once") {
     hits_on_track    = {{{0, 0, 0}}, {{1}}};
@@ -119,6 +130,13 @@ TEST_CASE("ActsToTracks relates tracks to the particles of their hits", "[ActsTo
         Acts::GeometryIdentifier{}, static_cast<ActsExamples::Index>(i))});
   }
 
+  // Truth of a hit that is not on the track
+  if (event_has_truth) {
+    auto assoc = raw_hit_assocs.create();
+    assoc.setRawHit(raw_hits.create());
+    assoc.setSimHit(sim_hits.create());
+  }
+
   const Acts::ConstVectorMultiTrajectory const_states(std::move(*state_container));
   const Acts::ConstVectorTrackContainer const_tracks(std::move(*track_container));
 
@@ -138,12 +156,20 @@ TEST_CASE("ActsToTracks relates tracks to the particles of their hits", "[ActsTo
 
   REQUIRE(tracks.size() == 1);
   REQUIRE(tracks[0].getMeasurements().size() == hits_on_track.size());
-  REQUIRE(assocs.size() == expected_weights.size());
-  REQUIRE(links.size() == expected_weights.size());
+  const bool has_hits_without_truth = expected_weight_without_truth > 0.;
+  REQUIRE(assocs.size() == expected_weights.size() + (has_hits_without_truth ? 1 : 0));
+  REQUIRE(links.size() == assocs.size());
   for (std::size_t i = 0; i < expected_weights.size(); ++i) {
-    CHECK(assocs[i].getRec() == tracks[0]);
     CHECK(assocs[i].getSim() == particles[i]);
     CHECK_THAT(assocs[i].getWeight(), Catch::Matchers::WithinAbs(expected_weights[i], 1e-6));
+  }
+  if (has_hits_without_truth) {
+    const auto last = assocs[assocs.size() - 1];
+    CHECK_FALSE(last.getSim().isAvailable());
+    CHECK_THAT(last.getWeight(), Catch::Matchers::WithinAbs(expected_weight_without_truth, 1e-6));
+  }
+  for (std::size_t i = 0; i < assocs.size(); ++i) {
+    CHECK(assocs[i].getRec() == tracks[0]);
     CHECK(links[i].getFrom() == assocs[i].getRec());
     CHECK(links[i].getTo() == assocs[i].getSim());
     CHECK(links[i].getWeight() == assocs[i].getWeight());

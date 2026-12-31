@@ -115,6 +115,12 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
     }
   }
 
+  // Without any truth in the event (e.g. data) there are no links and associations. The raw hit
+  // associations can be an empty collection in that case, since they are collected from several
+  // optional collections.
+  const bool has_truth =
+      (raw_hit_assocs != nullptr && !raw_hit_assocs->empty()) || !sim_calo_hits_by_cell.empty();
+
   // Create accessor for seed number dynamic column
   Acts::ConstProxyAccessor<unsigned int> seedNumber("seed");
 
@@ -236,11 +242,12 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
     track_out.setTrajectory(trajectory); // Trajectory of this track
 
     // Determine track association with MCParticle: the weight is the fraction of the hits on
-    // the track's measurements that come from the particle. Hits without a simulated hit
-    // (e.g. noise) count in the total, so they lower the weights of all particles. A hit
-    // contributed to by several particles is shared equally among them.
+    // the track's measurements that come from the particle. A hit contributed to by several
+    // particles is shared equally among them. The fraction of hits without truth (e.g. noise)
+    // is the weight of one additional entry without a particle, so the weights sum to 1.
     std::map<edm4hep::MCParticle, double, MCParticleCompare> mcparticle_weight_by_hit_count;
-    std::size_t hit_count = 0;
+    std::size_t hit_count               = 0;
+    std::size_t hit_count_without_truth = 0;
 
     // save measurement2d to good measurements or outliers according to srclink index
     // fix me: ideally, this should be integrated into multitrajectoryhelper
@@ -273,7 +280,7 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
                   meas2D.getLoc().a, meas2D.getLoc().b);
 
             // Determine track associations if hit associations provided
-            if (raw_hit_assocs != nullptr || !sim_calo_hits_by_cell.empty()) {
+            if (has_truth) {
               for (const auto& hit : meas2D.getHits()) {
                 auto raw_hit = hit.getRawHit();
                 std::set<edm4hep::MCParticle, MCParticleCompare> hit_mc_particles;
@@ -297,6 +304,9 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
                   }
                 }
                 ++hit_count;
+                if (hit_mc_particles.empty()) {
+                  ++hit_count_without_truth;
+                }
                 for (const auto& mc_particle : hit_mc_particles) {
                   mcparticle_weight_by_hit_count[mc_particle] +=
                       1.0 / static_cast<double>(hit_mc_particles.size());
@@ -323,6 +333,18 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
       track_assoc.setWeight(normalized_weight);
       debug("track {}: mcparticle {} weight {}", track_out.id().index, mcparticle.id().index,
             normalized_weight);
+    }
+    if (hit_count_without_truth > 0) {
+      // The relation to the particle is left unset, and is stored with a negative index
+      const double weight =
+          static_cast<double>(hit_count_without_truth) / static_cast<double>(hit_count);
+      auto track_link = tracks_links->create();
+      track_link.setFrom(track_out);
+      track_link.setWeight(weight);
+      auto track_assoc = tracks_assoc->create();
+      track_assoc.setRec(track_out);
+      track_assoc.setWeight(weight);
+      debug("track {}: no mcparticle, weight {}", track_out.id().index, weight);
     }
     //}
   }
