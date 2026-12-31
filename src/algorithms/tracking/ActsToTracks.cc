@@ -16,13 +16,11 @@
 #include <Acts/Utilities/UnitVectors.hpp>
 #include <ActsExamples/EventData/IndexSourceLink.hpp>
 #include <ActsExamples/EventData/Track.hpp>
-#include <Eigen/Core>
 #include <edm4eic/Cov6f.h>
 #include <edm4eic/RawTrackerHit.h>
 #include <edm4eic/TrackerHit.h>
 #include <edm4hep/CaloHitContribution.h>
 #include <edm4hep/MCParticleCollection.h>
-#include <edm4hep/SimCalorimeterHit.h>
 #include <edm4hep/SimTrackerHit.h>
 #include <edm4hep/Vector2f.h>
 #include <edm4hep/Vector3f.h>
@@ -31,11 +29,13 @@
 #include <podio/RelationRange.h>
 #include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
+#include <Eigen/Core>
 #include <any>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <gsl/pointers>
 #include <map>
 #include <memory>
 #include <set>

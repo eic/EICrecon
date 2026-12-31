@@ -8,7 +8,10 @@
 #include <edm4eic/MCRecoParticleLinkCollection.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4hep/MCParticleCollection.h>
+#include <podio/RelationRange.h>
+#include <podio/detail/Link.h>
 #include <cstddef>
+#include <deque>
 
 #include "algorithms/reco/MatchClusters.h"
 
