@@ -217,10 +217,11 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
         track.particleHypothesis().absolutePdg());
     track_out.setTrajectory(trajectory); // Trajectory of this track
 
-    // Determine track association with MCParticle: the weight is the fraction of the hits on
-    // the track's measurements that come from the particle. Hits without a simulated hit
-    // (e.g. noise) count in the total, so they lower the weights of all particles. A hit
-    // contributed to by several particles is shared equally among them.
+    // Determine track association with MCParticle: the weight is the fraction of the hits
+    // with truth on the track's measurements that come from the particle, so the weights of a
+    // track sum to 1. Hits without a simulated hit (e.g. noise) are not counted, and a track
+    // with only such hits is not associated. A hit contributed to by several particles is
+    // shared equally among them.
     std::map<edm4hep::MCParticle, double, MCParticleCompare> mcparticle_weight_by_hit_count;
     std::size_t hit_count = 0;
 
@@ -264,7 +265,9 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
                     hit_mc_particles.insert(raw_hit_assoc.getSimHit().getParticle());
                   }
                 }
-                ++hit_count;
+                if (!hit_mc_particles.empty()) {
+                  ++hit_count;
+                }
                 for (const auto& mc_particle : hit_mc_particles) {
                   mcparticle_weight_by_hit_count[mc_particle] +=
                       1.0 / static_cast<double>(hit_mc_particles.size());
