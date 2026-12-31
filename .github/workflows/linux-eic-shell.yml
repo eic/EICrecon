@@ -303,6 +303,15 @@ jobs:
         platform-release: "${{ env.platform }}:${{ env.release }}"
         run: |
           CXX=${{ env.clang-tidy-iwyu-CXX }} cmake -B build -S . -DCMAKE_BUILD_TYPE=${{ env.clang-tidy-iwyu-CMAKE_BUILD_TYPE }}
+    - name: Build and test clang-tidy plugin
+      uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
+      with:
+        organization: "${{ env.organization }}"
+        platform-release: "${{ env.platform }}:${{ env.release }}"
+        run: |
+          cmake -B build-tidy -S src/tools/clang-tidy -DCMAKE_BUILD_TYPE=Release -DClang_DIR=$(llvm-config --cmakedir)/../clang
+          cmake --build build-tidy
+          ctest --test-dir build-tidy --output-on-failure
     - name: Run clang-tidy on changed files
       uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
       if: ${{ github.event_name == 'pull_request' }}
@@ -310,15 +319,21 @@ jobs:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
         run: |
-          git diff ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} | clang-tidy-diff -j $(getconf _NPROCESSORS_ONLN) -p 1 -path build -quiet -export-fixes clang_tidy_fixes.yaml -extra-arg='-std=c++20' -clang-tidy-binary run-clang-tidy
+          git diff ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} | clang-tidy-diff -j $(getconf _NPROCESSORS_ONLN) -p 1 -path build -quiet -export-fixes clang_tidy_fixes.yaml -extra-arg='-std=c++20' -load $PWD/build-tidy/libEICreconTidy.so -clang-tidy-binary run-clang-tidy
     - name: Run clang-tidy on all files
       uses: eic/run-cvmfs-osg-eic-shell@e3977323ebfa7e0725f6b910fd2877db05c3bbb6  # v1.6.0
-      if: ${{ github.event_name == 'push' || github.event_name == 'schedule' }}
+      # also on pull requests that change the clang-tidy plugin or configuration (see below)
+      if: ${{ github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'pull_request' }}
       with:
         organization: "${{ env.organization }}"
         platform-release: "${{ env.platform }}:${{ env.release }}"
         run: |
-          run-clang-tidy -j $(getconf _NPROCESSORS_ONLN) -p build -export-fixes clang_tidy_fixes.yaml -extra-arg='-std=c++20'
+          # On pull requests only when the plugin or the configuration changes: the fixes for all
+          # files then replace those for the changed files in clang_tidy_fixes.yaml (comments
+          # are still only posted on changed lines; the artifact has all of them).
+          if [ "${{ github.event_name }}" != "pull_request" ] || ! git diff --quiet ${{ github.event.pull_request.base.sha || 'HEAD' }} ${{ github.event.pull_request.head.sha || 'HEAD' }} -- src/tools/clang-tidy .clang-tidy ; then
+            run-clang-tidy -j $(getconf _NPROCESSORS_ONLN) -p build -export-fixes clang_tidy_fixes.yaml -extra-arg='-std=c++20' -load $PWD/build-tidy/libEICreconTidy.so
+          fi
     - name: Upload clang-tidy fixes as artifact
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
