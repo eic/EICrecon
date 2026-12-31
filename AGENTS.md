@@ -185,9 +185,9 @@ CI runs `src/scripts/verify_for_dangling_references.py` on `eicrecon-gun` and `e
 
 CI runs `src/scripts/verify_for_nan.py` on `eicrecon-gun`, `eicrecon-dis` and `eicrecon-timeframe` outputs, and fails if any floating-point field contains NaN. Guard calculations that can be undefined (e.g. `sqrt` of a negative value, division by zero, `acos` outside [-1, 1]). Currently-known offenders are listed in its `KNOWN_ISSUES` set; remove entries as they are fixed.
 
-## Association and Link Weights
+## Link Weights
 
-CI runs `src/scripts/verify_association_weights.py` on `eicrecon-gun`, `eicrecon-dis` and `eicrecon-timeframe` outputs, and fails if either of these conventions is broken:
+CI runs `src/scripts/verify_link_weights.py` on `eicrecon-gun`, `eicrecon-dis` and `eicrecon-timeframe` outputs, and fails if either of these conventions is broken:
 
 - **Normalization:** the weights of all relations of a reconstructed object to simulated objects are non-negative and sum to 1. Objects without any relation (e.g. noise hits) are allowed.
 - **Identity:** `<X>Links` contains the same (from, to, weight) entries as `<X>Associations` (or `<X>Matches`), in any order.
