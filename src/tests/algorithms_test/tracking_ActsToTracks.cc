@@ -56,28 +56,31 @@ TEST_CASE("ActsToTracks relates tracks to the particles of their hits", "[ActsTo
   double expected_weight_without_truth = 0.;
   bool event_has_truth                 = true;
   SECTION("hits without truth are the weight of an entry without a particle") {
-    hits_on_track                 = {{{0}}, {{0}}, {{1}}, {{}}};
+    hits_on_track = {{.particles = {0}}, {.particles = {0}}, {.particles = {1}}, {.particles = {}}};
     expected_weights              = {0.5, 0.25};
     expected_weight_without_truth = 0.25;
   }
   SECTION("a track with only hits without truth has only an entry without a particle") {
-    hits_on_track                 = {{{}}, {{}}};
+    hits_on_track                 = {{.particles = {}}, {.particles = {}}};
     expected_weight_without_truth = 1.;
   }
   SECTION("an event without any truth has no entries") {
-    hits_on_track   = {{{}}, {{}}};
+    hits_on_track   = {{.particles = {}}, {.particles = {}}};
     event_has_truth = false;
   }
   SECTION("several simulated hits of one particle count once") {
-    hits_on_track    = {{{0, 0, 0}}, {{1}}};
+    hits_on_track    = {{.particles = {0, 0, 0}}, {.particles = {1}}};
     expected_weights = {0.5, 0.5};
   }
   SECTION("a hit of several particles is shared equally") {
-    hits_on_track    = {{{0}}, {{0, 0, 1}}};
+    hits_on_track    = {{.particles = {0}}, {.particles = {0, 0, 1}}};
     expected_weights = {0.75, 0.25};
   }
   SECTION("calorimeter hits count for the particles of the simulated hits in the cell") {
-    hits_on_track    = {{{0}}, {{0}}, {{0, 0, 1}, true}, {{1}, true}};
+    hits_on_track    = {{.particles = {0}},
+                        {.particles = {0}},
+                        {.particles = {0, 0, 1}, .calorimeter = true},
+                        {.particles = {1}, .calorimeter = true}};
     expected_weights = {0.625, 0.375};
   }
 
