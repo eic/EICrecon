@@ -9,13 +9,14 @@
 #include <edm4hep/MCParticleCollection.h>
 #include <edm4hep/Vector3f.h>
 #include <podio/ObjectID.h>
+#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <deque>
 #include <memory>
 
 #include "algorithms/calorimetry/EnergyPositionClusterMerger.h"
 
-TEST_CASE("EnergyPositionClusterMerger handles optional associations",
+TEST_CASE("EnergyPositionClusterMerger handles optional MC links",
           "[EnergyPositionClusterMerger]") {
   eicrecon::EnergyPositionClusterMerger algo("EnergyPositionClusterMerger");
   algo.level(algorithms::LogLevel::kDebug);
@@ -37,24 +38,24 @@ TEST_CASE("EnergyPositionClusterMerger handles optional associations",
   pc.setEnergy(9.5);
   pc.setPosition({100.0, 0.0, 1000.0});
 
-  edm4eic::MCRecoClusterParticleAssociationCollection energy_assocs;
-  auto ea = energy_assocs.create();
-  ea.setRec(ec);
-  ea.setSim(mc_energy);
+  edm4eic::MCRecoClusterParticleLinkCollection energy_links;
+  auto ea = energy_links.create();
+  ea.setFrom(ec);
+  ea.setTo(mc_energy);
   ea.setWeight(1.0);
 
-  edm4eic::MCRecoClusterParticleAssociationCollection position_assocs;
-  auto pa = position_assocs.create();
-  pa.setRec(pc);
-  pa.setSim(mc_position);
+  edm4eic::MCRecoClusterParticleLinkCollection position_links;
+  auto pa = position_links.create();
+  pa.setFrom(pc);
+  pa.setTo(mc_position);
   pa.setWeight(1.0);
 
   auto merged_clusters = std::make_unique<edm4eic::ClusterCollection>();
   auto merged_links    = std::make_unique<edm4eic::MCRecoClusterParticleLinkCollection>();
   auto merged_assocs   = std::make_unique<edm4eic::MCRecoClusterParticleAssociationCollection>();
 
-  SECTION("both association collections available") {
-    algo.process({&energy_clusters, &energy_assocs, &position_clusters, &position_assocs},
+  SECTION("both MC link collections available") {
+    algo.process({&energy_clusters, &energy_links, &position_clusters, &position_links},
                  {merged_clusters.get(), merged_links.get(), merged_assocs.get()});
     REQUIRE(merged_clusters->size() == 1);
     REQUIRE(merged_assocs->size() == 2);
@@ -63,8 +64,8 @@ TEST_CASE("EnergyPositionClusterMerger handles optional associations",
     REQUIRE((*merged_assocs)[1].getWeight() == 0.5);
   }
 
-  SECTION("only energy association collection available") {
-    algo.process({&energy_clusters, &energy_assocs, &position_clusters, nullptr},
+  SECTION("only energy MC link collection available") {
+    algo.process({&energy_clusters, &energy_links, &position_clusters, nullptr},
                  {merged_clusters.get(), merged_links.get(), merged_assocs.get()});
     REQUIRE(merged_clusters->size() == 1);
     REQUIRE(merged_assocs->size() == 1);
@@ -73,8 +74,8 @@ TEST_CASE("EnergyPositionClusterMerger handles optional associations",
     REQUIRE((*merged_assocs)[0].getWeight() == 1.0);
   }
 
-  SECTION("only position association collection available") {
-    algo.process({&energy_clusters, nullptr, &position_clusters, &position_assocs},
+  SECTION("only position MC link collection available") {
+    algo.process({&energy_clusters, nullptr, &position_clusters, &position_links},
                  {merged_clusters.get(), merged_links.get(), merged_assocs.get()});
     REQUIRE(merged_clusters->size() == 1);
     REQUIRE(merged_assocs->size() == 1);
@@ -82,11 +83,35 @@ TEST_CASE("EnergyPositionClusterMerger handles optional associations",
     REQUIRE((*merged_assocs)[0].getSim().getObjectID() == mc_position.getObjectID());
   }
 
-  SECTION("no association collections available") {
+  SECTION("no MC link collections available") {
     algo.process({&energy_clusters, nullptr, &position_clusters, nullptr},
                  {merged_clusters.get(), merged_links.get(), merged_assocs.get()});
     REQUIRE(merged_clusters->size() == 1);
     REQUIRE(merged_assocs->empty());
     REQUIRE(merged_links->empty());
+  }
+
+  SECTION("empty MC link collections") {
+    energy_links.clear();
+    position_links.clear();
+    algo.process({&energy_clusters, &energy_links, &position_clusters, &position_links},
+                 {merged_clusters.get(), merged_links.get(), merged_assocs.get()});
+    REQUIRE(merged_clusters->size() == 1);
+    REQUIRE(merged_assocs->empty());
+    REQUIRE(merged_links->empty());
+  }
+
+  SECTION("both links point to the same MC particle") {
+    pa.setTo(mc_energy);
+    algo.process({&energy_clusters, &energy_links, &position_clusters, &position_links},
+                 {merged_clusters.get(), merged_links.get(), merged_assocs.get()});
+    REQUIRE(merged_clusters->size() == 1);
+    REQUIRE(merged_assocs->size() == 1);
+    REQUIRE(merged_links->size() == 1);
+    REQUIRE((*merged_assocs)[0].getSim() == mc_energy);
+    REQUIRE((*merged_assocs)[0].getWeight() == 1.0);
+    REQUIRE((*merged_links)[0].getFrom() == (*merged_clusters)[0]);
+    REQUIRE((*merged_links)[0].getTo() == mc_energy);
+    REQUIRE((*merged_links)[0].getWeight() == 1.0);
   }
 }
