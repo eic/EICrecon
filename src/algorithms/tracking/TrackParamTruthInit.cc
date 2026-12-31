@@ -145,12 +145,12 @@ void TrackParamTruthInit::process(const Input& input, const Output& output) cons
     track_parameter.setQOverP(charge / (pinit / dd4hep::GeV)); // Q/p [e/GeV]
     track_parameter.setTime(mcparticle.getTime());             // time [ns]
     edm4eic::Cov6f cov;
-    cov(0, 0) = 1.0;  // loc0
-    cov(1, 1) = 1.0;  // loc1
-    cov(2, 2) = 0.05; // phi
-    cov(3, 3) = 0.01; // theta
-    cov(4, 4) = 0.1;  // qOverP
-    cov(5, 5) = 10e9; // time
+    cov(0, 0) = std::pow(m_cfg.locaError, 2);   // loc0 variance in mm^2
+    cov(1, 1) = std::pow(m_cfg.locbError, 2);   // loc1 variance in mm^2
+    cov(2, 2) = std::pow(m_cfg.phiError, 2);    // phi variance in rad^2
+    cov(3, 3) = std::pow(m_cfg.thetaError, 2);  // theta variance in rad^2
+    cov(4, 4) = std::pow(m_cfg.qOverPError, 2); // q/p variance in (e/GeV)^2
+    cov(5, 5) = std::pow(m_cfg.timeError, 2);   // time variance in ns^2
     track_parameter.setCovariance(cov);
 
     // Insert into edm4eic::TrackSeeds
