@@ -14,6 +14,7 @@ add_executable(
   calorimetry_HEXPLIT.cc
   calorimetry_CalorimeterTruthClustering.cc
   digi_EICROCDigitization.cc
+  fardetectors_FarDetectorTransportationPostML.cc
   digi_PulseGeneration.cc
   meta_SubDivide.cc
   digi_CALOROCDigitization.cc
@@ -27,6 +28,7 @@ add_executable(
   digi_SiliconChargeSharing.cc
   interfaces_UniqueIDGenSvc.cc
   tracking_B0TrackSeeding.cc
+  tracking_TrackParamTruthInit.cc
   tracking_TrackSeeding.cc
   tracking_EventT0FromVertex.cc
   tracking_ParticleHypothesisFromPdg.cc
@@ -43,6 +45,8 @@ add_executable(
   podio_CollectionMatching.cc
   reco_ChargedLambdaReconstruction.cc
   reco_ClustersToParticles.cc
+  reco_InclusiveKinematicsESigma.cc
+  reco_InclusiveKinematicsElectron.cc
   reco_InclusiveKinematicsTruth.cc
   reco_ScatteredElectronsTruth.cc
   calorimetry_CalorimeterCALOROCRecoLRMerger.cc)

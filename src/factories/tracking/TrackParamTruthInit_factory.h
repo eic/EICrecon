@@ -51,6 +51,18 @@ private:
   ParameterRef<bool> m_useVertexAsPerigee{
       this, "UseVertexAsPerigee", config().useVertexAsPerigee,
       "Anchor the seed perigee at the MCParticle vertex (for displaced tracks)"};
+  ParameterRef<double> m_locaError{this, "loc_a_Error", config().locaError,
+                                   "error on loc a for truth seed parameters"};
+  ParameterRef<double> m_locbError{this, "loc_b_Error", config().locbError,
+                                   "error on loc b for truth seed parameters"};
+  ParameterRef<double> m_phiError{this, "phi_Error", config().phiError,
+                                  "error on phi for truth seed parameters"};
+  ParameterRef<double> m_thetaError{this, "theta_Error", config().thetaError,
+                                    "error on theta for truth seed parameters"};
+  ParameterRef<double> m_qOverPError{this, "qOverP_Error", config().qOverPError,
+                                     "error on q/p for truth seed parameters"};
+  ParameterRef<double> m_timeError{this, "time_Error", config().timeError,
+                                   "error on time for truth seed parameters"};
 
   Service<ACTSGeo_service> m_ACTSGeoSvc{this};
   Service<AlgorithmsInit_service> m_algorithmsInit{this};

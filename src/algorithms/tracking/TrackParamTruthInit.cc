@@ -10,6 +10,7 @@
 #include <Evaluator/DD4hepUnits.h>
 #include <algorithms/logger.h>
 #include <edm4eic/Cov6f.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector2f.h>
 #include <edm4hep/Vector3d.h>
 #include <edm4hep/Vector3f.h>
@@ -51,9 +52,9 @@ void TrackParamTruthInit::process(const Input& input, const Output& output) cons
 
     // require close to interaction vertex
     auto v = mcparticle.getVertex();
-    if (std::abs(v.x) * dd4hep::mm > m_cfg.maxVertexX ||
-        std::abs(v.y) * dd4hep::mm > m_cfg.maxVertexY ||
-        std::abs(v.z) * dd4hep::mm > m_cfg.maxVertexZ) {
+    if (std::abs(v.x) / edm4eic::unit::mm * dd4hep::mm > m_cfg.maxVertexX ||
+        std::abs(v.y) / edm4eic::unit::mm * dd4hep::mm > m_cfg.maxVertexY ||
+        std::abs(v.z) / edm4eic::unit::mm * dd4hep::mm > m_cfg.maxVertexZ) {
       trace("ignoring particle with vs = {} [mm]", v);
       continue;
     }
@@ -61,7 +62,7 @@ void TrackParamTruthInit::process(const Input& input, const Output& output) cons
     // require minimum momentum
     const auto& p   = mcparticle.getMomentum();
     const auto pmag = std::hypot(p.x, p.y, p.z);
-    if (pmag * dd4hep::GeV < m_cfg.minMomentum) {
+    if (pmag / edm4eic::unit::GeV * dd4hep::GeV < m_cfg.minMomentum) {
       trace("ignoring particle with p = {} GeV ", pmag);
       continue;
     }
@@ -144,12 +145,12 @@ void TrackParamTruthInit::process(const Input& input, const Output& output) cons
     track_parameter.setQOverP(charge / (pinit / dd4hep::GeV)); // Q/p [e/GeV]
     track_parameter.setTime(mcparticle.getTime());             // time [ns]
     edm4eic::Cov6f cov;
-    cov(0, 0) = 1.0;  // loc0
-    cov(1, 1) = 1.0;  // loc1
-    cov(2, 2) = 0.05; // phi
-    cov(3, 3) = 0.01; // theta
-    cov(4, 4) = 0.1;  // qOverP
-    cov(5, 5) = 10e9; // time
+    cov(0, 0) = std::pow(m_cfg.locaError, 2);   // loc0 variance in mm^2
+    cov(1, 1) = std::pow(m_cfg.locbError, 2);   // loc1 variance in mm^2
+    cov(2, 2) = std::pow(m_cfg.phiError, 2);    // phi variance in rad^2
+    cov(3, 3) = std::pow(m_cfg.thetaError, 2);  // theta variance in rad^2
+    cov(4, 4) = std::pow(m_cfg.qOverPError, 2); // q/p variance in (e/GeV)^2
+    cov(5, 5) = std::pow(m_cfg.timeError, 2);   // time variance in ns^2
     track_parameter.setCovariance(cov);
 
     // Insert into edm4eic::TrackSeeds
@@ -163,7 +164,8 @@ void TrackParamTruthInit::process(const Input& input, const Output& output) cons
     // Debug output
     if (level() <= algorithms::LogLevel::kDebug) {
       debug("Invoke track finding seeded by truth particle with:");
-      debug("   p     = {} GeV (smeared to {} GeV)", pmag / dd4hep::GeV, pinit / dd4hep::GeV);
+      debug("   p     = {} GeV (smeared to {} GeV)", pmag / edm4eic::unit::GeV,
+            pinit / edm4eic::unit::GeV);
       debug("   q     = {}", charge);
       debug("   q/p   = {} e/GeV (smeared to {} e/GeV)", charge / (pmag / dd4hep::GeV),
             charge / (pinit / dd4hep::GeV));

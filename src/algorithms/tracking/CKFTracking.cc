@@ -10,6 +10,7 @@
 #include <Acts/Definitions/Units.hpp>
 #include <Acts/Utilities/MathHelpers.hpp>
 #include <algorithms/logger.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector3f.h>
 #if Acts_VERSION_MAJOR >= 46
 #else
@@ -42,7 +43,9 @@
 #include <Acts/Surfaces/Surface.hpp>
 #include <Acts/TrackFinding/CombinatorialKalmanFilterExtensions.hpp>
 #include <Acts/TrackFinding/TrackStateCreator.hpp>
+#include <Acts/TrackFitting/GainMatrixSmoother.hpp>
 #include <Acts/TrackFitting/GainMatrixUpdater.hpp>
+#include <Acts/TrackFitting/MbfSmoother.hpp>
 #include <Acts/Utilities/CalibrationContext.hpp>
 #include <Acts/Utilities/Logger.hpp>
 #include <Acts/Utilities/TrackHelpers.hpp>
@@ -57,7 +60,6 @@
 #include <edm4eic/Measurement2DCollection.h>
 #include <edm4eic/TrackParametersCollection.h>
 #include <edm4eic/TrackSeedCollection.h>
-#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector2f.h>
 #include <fmt/ranges.h>
 #include <spdlog/common.h>
@@ -402,13 +404,15 @@ void CKFTracking::process(const Input& input, const Output& output) const {
 
     Acts::BoundVector params;
     params(Acts::eBoundLoc0) =
-        track_parameter.getLoc().a * Acts::UnitConstants::mm; // cylinder radius
+        track_parameter.getLoc().a / edm4eic::unit::mm * Acts::UnitConstants::mm; // cylinder radius
     params(Acts::eBoundLoc1) =
-        track_parameter.getLoc().b * Acts::UnitConstants::mm; // cylinder length
-    params(Acts::eBoundPhi)    = track_parameter.getPhi();
-    params(Acts::eBoundTheta)  = track_parameter.getTheta();
-    params(Acts::eBoundQOverP) = track_parameter.getQOverP() / Acts::UnitConstants::GeV;
-    params(Acts::eBoundTime)   = track_parameter.getTime() * Acts::UnitConstants::ns;
+        track_parameter.getLoc().b / edm4eic::unit::mm * Acts::UnitConstants::mm; // cylinder length
+    params(Acts::eBoundPhi)   = track_parameter.getPhi();
+    params(Acts::eBoundTheta) = track_parameter.getTheta();
+    params(Acts::eBoundQOverP) =
+        track_parameter.getQOverP() * edm4eic::unit::GeV / Acts::UnitConstants::GeV;
+    params(Acts::eBoundTime) =
+        track_parameter.getTime() / edm4eic::unit::ns * Acts::UnitConstants::ns;
 
     Acts::BoundMatrix cov = Acts::BoundMatrix::Zero();
     for (std::size_t i = 0; const auto& [a, x] : edm4eic_indexed_units) {
@@ -555,7 +559,10 @@ void CKFTracking::process(const Input& input, const Output& output) const {
         continue;
       }
 
-      auto smoothingResult = Acts::smoothTrack(gctx, track, acts_logger());
+      auto smoothingResult =
+          m_cfg.smoother == CKFTrackingConfig::Smoother::Mbf
+              ? Acts::smoothTrack(gctx, track, acts_logger(), Acts::MbfSmoother{})
+              : Acts::smoothTrack(gctx, track, acts_logger(), Acts::GainMatrixSmoother{});
       if (!smoothingResult.ok()) {
         debug("Smoothing for seed {} and track {} failed with error {}", iseed, track.index(),
               smoothingResult.error().message());
