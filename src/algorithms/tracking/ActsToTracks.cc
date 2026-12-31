@@ -20,7 +20,9 @@
 #include <edm4eic/Cov6f.h>
 #include <edm4eic/RawTrackerHit.h>
 #include <edm4eic/TrackerHit.h>
+#include <edm4hep/CaloHitContribution.h>
 #include <edm4hep/MCParticleCollection.h>
+#include <edm4hep/SimCalorimeterHit.h>
 #include <edm4hep/SimTrackerHit.h>
 #include <edm4hep/Vector2f.h>
 #include <edm4hep/Vector3f.h>
@@ -33,10 +35,12 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <set>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -94,8 +98,22 @@ namespace {
 void ActsToTracks::init() {}
 
 void ActsToTracks::process(const Input& input, const Output& output) const {
-  const auto [meas2Ds, track_seeds, acts_track_states, acts_tracks, raw_hit_assocs] = input;
-  auto [trajectories, track_parameters, tracks, tracks_links, tracks_assoc]         = output;
+  const auto [meas2Ds, track_seeds, acts_track_states, acts_tracks, raw_hit_assocs, sim_calo_hits] =
+      input;
+  auto [trajectories, track_parameters, tracks, tracks_links, tracks_assoc] = output;
+
+  // Tracker hits made from calorimeter hits have no raw tracker hit; find their simulated hits
+  // by cell. This is unambiguous as long as the digitization makes one raw hit per cell (no
+  // integrationWindow), as for the imaging layers of the barrel ECal. The simulated hits are used
+  // instead of the calorimeter raw hit links, since those lead to hits for which the particle of
+  // the contributions was replaced by its primary ancestor (SimCalorimeterHitProcessor), which
+  // is not the particle that a SimTrackerHit refers to.
+  std::unordered_multimap<std::uint64_t, edm4hep::SimCalorimeterHit> sim_calo_hits_by_cell;
+  for (const auto& collection : sim_calo_hits) {
+    for (const auto& sim_calo_hit : *collection) {
+      sim_calo_hits_by_cell.emplace(sim_calo_hit.getCellID(), sim_calo_hit);
+    }
+  }
 
   // Create accessor for seed number dynamic column
   Acts::ConstProxyAccessor<unsigned int> seedNumber("seed");
@@ -255,13 +273,27 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
                   meas2D.getLoc().a, meas2D.getLoc().b);
 
             // Determine track associations if hit associations provided
-            if (raw_hit_assocs != nullptr) {
+            if (raw_hit_assocs != nullptr || !sim_calo_hits_by_cell.empty()) {
               for (const auto& hit : meas2D.getHits()) {
                 auto raw_hit = hit.getRawHit();
                 std::set<edm4hep::MCParticle, MCParticleCompare> hit_mc_particles;
-                for (const auto raw_hit_assoc : *raw_hit_assocs) {
-                  if (raw_hit_assoc.getRawHit() == raw_hit) {
-                    hit_mc_particles.insert(raw_hit_assoc.getSimHit().getParticle());
+                const auto add_particle = [&hit_mc_particles](const edm4hep::MCParticle& particle) {
+                  if (particle.isAvailable()) {
+                    hit_mc_particles.insert(particle);
+                  }
+                };
+                if (!raw_hit.isAvailable()) {
+                  const auto [first, last] = sim_calo_hits_by_cell.equal_range(hit.getCellID());
+                  for (auto it = first; it != last; ++it) {
+                    for (const auto& contribution : it->second.getContributions()) {
+                      add_particle(contribution.getParticle());
+                    }
+                  }
+                } else if (raw_hit_assocs != nullptr) {
+                  for (const auto raw_hit_assoc : *raw_hit_assocs) {
+                    if (raw_hit_assoc.getRawHit() == raw_hit) {
+                      add_particle(raw_hit_assoc.getSimHit().getParticle());
+                    }
                   }
                 }
                 ++hit_count;
