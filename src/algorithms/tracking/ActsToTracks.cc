@@ -16,7 +16,6 @@
 #include <Acts/Utilities/UnitVectors.hpp>
 #include <ActsExamples/EventData/IndexSourceLink.hpp>
 #include <ActsExamples/EventData/Track.hpp>
-#include <Eigen/Core>
 #include <edm4eic/Cov6f.h>
 #include <edm4eic/RawTrackerHit.h>
 #include <edm4eic/TrackerHit.h>
@@ -27,12 +26,13 @@
 #include <edm4hep/utils/vector_utils.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
-#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
+#include <Eigen/Core>
 #include <any>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <gsl/pointers>
 #include <map>
 #include <memory>
 #include <set>
@@ -41,6 +41,7 @@
 #include <vector>
 
 #include "ActsToTracks.h"
+#include "algorithms/interfaces/LinkTruthUtils.h"
 #include "extensions/edm4eic/EDM4eicToActs.h"
 
 namespace eicrecon {
@@ -281,14 +282,8 @@ void ActsToTracks::process(const Input& input, const Output& output) const {
     //if (raw_hit_assocs->has_value()) {
     for (const auto& [mcparticle, weight] : mcparticle_weight_by_hit_count) {
       double normalized_weight = weight / static_cast<double>(hit_count);
-      auto track_link          = tracks_links->create();
-      track_link.setFrom(track_out);
-      track_link.setTo(mcparticle);
-      track_link.setWeight(normalized_weight);
-      auto track_assoc = tracks_assoc->create();
-      track_assoc.setRec(track_out);
-      track_assoc.setSim(mcparticle);
-      track_assoc.setWeight(normalized_weight);
+      truth::addWeightedRelation(track_out, mcparticle, static_cast<float>(normalized_weight),
+                                 gsl::not_null{tracks_links}, gsl::not_null{tracks_assoc});
       debug("track {}: mcparticle {} weight {}", track_out.id().index, mcparticle.id().index,
             normalized_weight);
     }

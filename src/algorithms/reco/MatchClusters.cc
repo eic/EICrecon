@@ -14,16 +14,15 @@
 #include <edm4hep/Vector3f.h>
 #include <edm4hep/utils/vector_utils.h>
 #include <podio/ObjectID.h>
-#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <cmath>
 #include <iterator>
 #include <map>
-#include <memory>
 #include <tuple>
 #include <utility>
 
 #include "MatchClusters.h"
+#include "algorithms/interfaces/LinkTruthUtils.h"
 
 namespace eicrecon {
 
@@ -92,14 +91,8 @@ void MatchClusters::process(const MatchClusters::Input& input,
     if (inpartsassoc != nullptr) {
       for (const auto& assoc : *inpartsassoc) {
         if (assoc.getRec().getObjectID() == inpart.getObjectID()) {
-          auto link = outlinks->create();
-          link.setWeight(assoc.getWeight());
-          link.setFrom(outpart);
-          link.setTo(assoc.getSim());
-          auto outassoc = outpartsassoc->create();
-          outassoc.setWeight(assoc.getWeight());
-          outassoc.setRec(outpart);
-          outassoc.setSim(assoc.getSim());
+          truth::addWeightedRelation(outpart, assoc.getSim(), assoc.getWeight(), outlinks,
+                                     outpartsassoc);
         }
       }
     }
@@ -132,14 +125,7 @@ void MatchClusters::process(const MatchClusters::Input& input,
     outparts->push_back(outpart);
 
     // Create truth associations
-    auto link = outlinks->create();
-    link.setWeight(1.0);
-    link.setFrom(outpart);
-    link.setTo((*mcparticles)[mcID]);
-    auto assoc = outpartsassoc->create();
-    assoc.setWeight(1.0);
-    assoc.setRec(outpart);
-    assoc.setSim((*mcparticles)[mcID]);
+    truth::addWeightedRelation(outpart, (*mcparticles)[mcID], 1.F, outlinks, outpartsassoc);
   }
 }
 

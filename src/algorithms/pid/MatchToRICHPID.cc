@@ -11,13 +11,11 @@
 #include <podio/LinkNavigator.h>
 #include <podio/ObjectID.h>
 #include <podio/RelationRange.h>
-#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
-#include <memory>
 #include <numbers>
 #include <tuple>
 #include <utility>
@@ -48,14 +46,7 @@ void MatchToRICHPID::process(const MatchToRICHPID::Input& input,
     }
 
     for (const auto& [sim_particle, weight] : link_nav.linked(part_in)) {
-      auto link_out = links_out->create();
-      link_out.setFrom(part_out);
-      link_out.setTo(sim_particle);
-      link_out.setWeight(weight);
-      auto assoc_out = assocs_out->create();
-      assoc_out.setRec(part_out);
-      assoc_out.setSim(sim_particle);
-      assoc_out.setWeight(weight);
+      truth::addWeightedRelation(part_out, sim_particle, weight, links_out, assocs_out);
     }
 
     parts_out->push_back(part_out);

@@ -8,12 +8,10 @@
 #include <edm4hep/Vector3f.h>
 #include <edm4hep/utils/vector_utils.h>
 #include <podio/LinkNavigator.h>
-#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <cmath>
 #include <exception>
 #include <limits>
-#include <memory>
 #include <random>
 #include <stdexcept>
 #include <tuple>
@@ -79,14 +77,7 @@ void PIDLookup::process(const Input& input, const Output& output) const {
         best_weight = weight;
         has_best    = true;
       }
-      auto link_out = partlinks_out->create();
-      link_out.setFrom(recopart);
-      link_out.setTo(sim_particle);
-      link_out.setWeight(weight);
-      auto assoc_out = partassocs_out->create();
-      assoc_out.setRec(recopart);
-      assoc_out.setSim(sim_particle);
-      assoc_out.setWeight(weight);
+      truth::addWeightedRelation(recopart, sim_particle, weight, partlinks_out, partassocs_out);
     }
     if (!has_best) {
       recoparts_out->push_back(recopart);
