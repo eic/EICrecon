@@ -681,7 +681,7 @@ TEST_CASE("MPGDTrackerDigi: weights are normalized with maximal position smearin
     edm4hep::MCParticleCollection mc_particles;
     createSimHit(sim_hits, mc_particles, makeCellID(id_desc, 3, 0, 0, 0, 1, 0, 0), 4.0, 4.0, -0.5,
                  0.0, 0.0, 1.0, 1.0e-6, 10.0, 0.05);
-    createSimHit(sim_hits, mc_particles, makeCellID(id_desc, 3, 0, 0, 0, 1, 1, 1), 6.0, 6.0, -0.5,
+    createSimHit(sim_hits, mc_particles, makeCellID(id_desc, 3, 0, 0, 0, 1, 0, 0), 4.5, 4.5, -0.5,
                  0.0, 0.0, 1.0, 3.0e-6, 10.0, 0.05);
     digitizeAndCheckWeights(cfg, event, sim_hits);
   }
