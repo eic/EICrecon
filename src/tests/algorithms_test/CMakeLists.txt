@@ -23,7 +23,6 @@ add_executable(
   tracking_MPGDHitReconstruction.cc
   tracking_TrackerHitReconstruction.cc
   tracking_ActsGeometryProvider.cc
-  tracking_ActsToTracks.cc
   digi_MPGDTrackerDigi.cc
   digi_SiliconTrackerDigi.cc
   digi_SiliconChargeSharing.cc
