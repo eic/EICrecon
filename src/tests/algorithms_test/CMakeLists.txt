@@ -26,6 +26,7 @@ add_executable(
   digi_MPGDTrackerDigi.cc
   digi_SiliconTrackerDigi.cc
   digi_SiliconChargeSharing.cc
+  interfaces_BestAssociation.cc
   interfaces_UniqueIDGenSvc.cc
   tracking_B0TrackSeeding.cc
   tracking_TrackParamTruthInit.cc

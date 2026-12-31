@@ -60,22 +60,11 @@ void MatchClusters::process(const MatchClusters::Input& input,
     outparts->push_back(outpart);
 
     // find the best associated MC particle (largest weight) for cluster matching
-    int bestMcID      = -1;
-    double bestWeight = -1.;
+    const auto best    = truth::bestAssociation(inpartsassoc, inpart);
+    const int bestMcID = best ? best->getSim().getObjectID().index : -1;
 
-    if (inpartsassoc != nullptr) {
-      for (const auto& assoc : *inpartsassoc) {
-        if (assoc.getRec().getObjectID() == inpart.getObjectID()) {
-          const double w = assoc.getWeight();
-          if (w > bestWeight) {
-            bestWeight = w;
-            bestMcID   = assoc.getSim().getObjectID().index;
-          }
-        }
-      }
-    }
-
-    trace("    --> Found particle with best mcID {} weight {}", bestMcID, bestWeight);
+    trace("    --> Found particle with best mcID {} weight {}", bestMcID,
+          best ? best->getWeight() : -1.F);
 
     if (bestMcID < 0) {
       debug("    --> cannot match track without associated mcID");
@@ -142,20 +131,10 @@ std::map<int, edm4eic::Cluster> MatchClusters::indexedClusters(
   // loop over clusters and pick their best MC association by weight
   for (const auto cluster : *clusters) {
 
-    int bestMcID     = -1;
-    float bestWeight = -1.F;
-
     // find best associated MC particle for this cluster (largest association weight)
-    for (const auto assoc : *associations) {
-      if (assoc.getRec() == cluster) {
-        const int candMcID = assoc.getSim().getObjectID().index;
-        const float w      = assoc.getWeight();
-        if (w > bestWeight) {
-          bestWeight = w;
-          bestMcID   = candMcID;
-        }
-      }
-    }
+    const auto best        = truth::bestAssociation(associations, cluster);
+    const int bestMcID     = best ? best->getSim().getObjectID().index : -1;
+    const float bestWeight = best ? best->getWeight() : -1.F;
 
     trace(" --> Found cluster with best mcID {} weight {} and energy {}", bestMcID, bestWeight,
           cluster.getEnergy());
