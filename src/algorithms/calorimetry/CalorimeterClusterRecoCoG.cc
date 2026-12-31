@@ -237,7 +237,7 @@ void CalorimeterClusterRecoCoG::associate(
   // --------------------------------------------------------------------------
   for (auto [part, contribution] : mapMCParToContrib) {
     // calculate weight
-    const double weight = contribution / eContribSum;
+    const double weight = eContribSum > 0 ? contribution / eContribSum : 0.;
 
     truth::addWeightedRelation(
         cl, part, static_cast<float>(weight),
