@@ -8,6 +8,7 @@
 #include <edm4eic/MCRecoClusterParticleLinkCollection.h>
 #include <edm4hep/MCParticleCollection.h>
 #include <edm4hep/Vector3f.h>
+#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <deque>
 #include <memory>
