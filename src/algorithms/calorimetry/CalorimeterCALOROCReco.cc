@@ -599,8 +599,12 @@ void CalorimeterCALOROCReco::_processADC(const Input& input, const Output& outpu
 }
 
 void CalorimeterCALOROCReco::process(const Input& input, const Output& output) const {
+  const auto& [npe_hits, caloroc_hits, pulses] = input;
+  // The pulse of a digitized hit is found by its index
+  if (pulses != nullptr && pulses->size() != caloroc_hits->size()) {
+    throw std::runtime_error("CALOROC pulses must align with the digitized hits");
+  }
   if (m_cfg.energyCalibration == CalorimeterCALOROCRecoConfig::EnergyCalibration::ADC) {
-    const auto& [npe_hits, caloroc_hits, pulses]           = input;
     const auto& [reco_hits, raw_hits, links, associations] = output;
     if (pulses == nullptr || links == nullptr || associations == nullptr) {
       throw std::runtime_error(

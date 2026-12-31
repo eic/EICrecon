@@ -456,6 +456,51 @@ TEST_CASE("CalorimeterCALOROCReco: LUT hit is linked to all sim hits of its puls
 }
 
 // ────────────────────────────────────────────────────────────────────────────────
+// Pulses are matched to the digitized hits by index, so their numbers have to agree
+// ────────────────────────────────────────────────────────────────────────────────
+TEST_CASE("CalorimeterCALOROCReco: pulses that do not align with the digitized hits are rejected",
+          "[CalorimeterCALOROCReco][MCLinks]") {
+
+  using EnergyCalibration = eicrecon::CalorimeterCALOROCRecoConfig::EnergyCalibration;
+  const auto calibration  = GENERATE(EnergyCalibration::NpeLUT, EnergyCalibration::ADC);
+  const int n_pulses      = GENERATE(0, 1, 3);
+  CAPTURE(calibration == EnergyCalibration::ADC, n_pulses);
+
+  const std::string lut_path =
+      std::filesystem::temp_directory_path() / "caloroc_test_lut_misaligned.txt";
+  write_lut_file(lut_path);
+
+  auto cfg              = make_cfg(lut_path);
+  cfg.energyCalibration = calibration;
+  eicrecon::CalorimeterCALOROCReco algo("CALOROCRecoMisaligned");
+  algo.applyConfig(cfg);
+  algo.init();
+
+  // two digitized hits
+  const uint64_t cellID = make_cell_id();
+  edm4hep::SimCalorimeterHitCollection npe_coll;
+  edm4hep::CaloHitContributionCollection contribs_coll;
+  edm4eic::RawCALOROCHitCollection adc_coll;
+  make_npe_hit(npe_coll, contribs_coll, cellID, {0.F, 0.F, 0.F}, {60.F});
+  make_raw_hit(adc_coll, cellID, 0, 0, 40, 0, 512);
+  make_raw_hit(adc_coll, cellID, 40, 0, 500, 0, 512);
+
+  edm4eic::SimPulseCollection pulse_coll;
+  for (int i = 0; i < n_pulses; ++i) {
+    pulse_coll.create().setCellID(cellID);
+  }
+
+  edm4eic::CalorimeterHitCollection recohits;
+  edm4hep::RawCalorimeterHitCollection rawhits;
+  edm4eic::MCRecoCalorimeterHitLinkCollection links;
+  edm4eic::MCRecoCalorimeterHitAssociationCollection assocs;
+  REQUIRE_THROWS_WITH(
+      algo.process({&npe_coll, &adc_coll, &pulse_coll}, {&recohits, &rawhits, &links, &assocs}),
+      "CALOROC pulses must align with the digitized hits");
+  REQUIRE(recohits.empty());
+}
+
+// ────────────────────────────────────────────────────────────────────────────────
 // Hits at or below zero energy after pedestal subtraction are dropped
 // ────────────────────────────────────────────────────────────────────────────────
 TEST_CASE("CalorimeterCALOROCReco: hit without positive energy is dropped",
