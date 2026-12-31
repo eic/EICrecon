@@ -10,6 +10,7 @@
 #include <edm4hep/EventHeaderCollection.h>
 #include <edm4hep/MCParticleCollection.h>
 #include <edm4hep/SimTrackerHitCollection.h>
+#include <podio/detail/Link.h>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -210,4 +211,74 @@ TEST_CASE("SiliconTrackerDigi: hits below threshold are dropped", "[SiliconTrack
 
   REQUIRE(out.raw_hits.size() == 1);
   CHECK(out.raw_hits[0].getCellID() == kOtherCellID);
+}
+
+TEST_CASE("SiliconTrackerDigi: link weights are the shares of the energy deposit in the cell",
+          "[SiliconTrackerDigi]") {
+  SiliconTrackerDigi algo("test_digi_weights");
+  SiliconTrackerDigiConfig cfg;
+  cfg.threshold      = 0.5 * edm4eic::unit::keV;
+  cfg.timeResolution = 0.0;
+  algo.applyConfig(cfg);
+  algo.init();
+
+  edm4hep::EventHeaderCollection headers;
+  headers.create(1, 0);
+  edm4hep::SimTrackerHitCollection sim_hits;
+  edm4hep::MCParticleCollection mc_particles;
+  // The charge is an integer in keV: weights from rounded energies would be 1/5, 1/5 and 3/5
+  createSimHit(sim_hits, mc_particles, kCellID, 0.6 * edm4eic::unit::keV, 10.0);
+  createSimHit(sim_hits, mc_particles, kCellID, 0.4 * edm4eic::unit::keV, 11.0); // below threshold
+  createSimHit(sim_hits, mc_particles, kOtherCellID, 2.0 * edm4eic::unit::keV, 12.0);
+  createSimHit(sim_hits, mc_particles, kCellID, 1.4 * edm4eic::unit::keV, 13.0);
+  createSimHit(sim_hits, mc_particles, kCellID, 3.0 * edm4eic::unit::keV, 14.0);
+
+  DigiOutput out;
+  run(algo, headers, sim_hits, out);
+
+  REQUIRE(out.raw_hits.size() == 2);
+  // The sim hit below threshold did not contribute to the raw hit and is not related to it
+  const std::vector<std::pair<std::size_t, double>> expected = {
+      {0, 0.12}, {3, 0.28}, {4, 0.6}, {2, 1.0}};
+  REQUIRE(out.links.size() == expected.size());
+  REQUIRE(out.associations.size() == expected.size());
+  for (std::size_t i = 0; i < expected.size(); ++i) {
+    const auto& [sim_index, weight] = expected[i];
+    const auto link                 = out.links[i];
+    const auto assoc                = out.associations[i];
+    CHECK(link.getTo() == sim_hits[sim_index]);
+    CHECK(link.getFrom().getCellID() == sim_hits[sim_index].getCellID());
+    CHECK(link.getWeight() == Catch::Approx(weight));
+    CHECK(assoc.getSimHit() == link.getTo());
+    CHECK(assoc.getRawHit() == link.getFrom());
+    CHECK(assoc.getWeight() == link.getWeight());
+  }
+}
+
+TEST_CASE("SiliconTrackerDigi: link weights are equal shares without energy deposit",
+          "[SiliconTrackerDigi]") {
+  SiliconTrackerDigi algo("test_digi_weights_zero");
+  SiliconTrackerDigiConfig cfg;
+  cfg.threshold      = 0.0;
+  cfg.timeResolution = 0.0;
+  algo.applyConfig(cfg);
+  algo.init();
+
+  edm4hep::EventHeaderCollection headers;
+  headers.create(1, 0);
+  edm4hep::SimTrackerHitCollection sim_hits;
+  edm4hep::MCParticleCollection mc_particles;
+  createSimHit(sim_hits, mc_particles, kCellID, 0.0, 10.0);
+  createSimHit(sim_hits, mc_particles, kCellID, 0.0, 11.0);
+
+  DigiOutput out;
+  run(algo, headers, sim_hits, out);
+
+  REQUIRE(out.raw_hits.size() == 1);
+  REQUIRE(out.links.size() == 2);
+  REQUIRE(out.associations.size() == 2);
+  for (std::size_t i = 0; i < 2; ++i) {
+    CHECK(out.links[i].getWeight() == 0.5F);
+    CHECK(out.associations[i].getWeight() == 0.5F);
+  }
 }

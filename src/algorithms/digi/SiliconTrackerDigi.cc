@@ -10,6 +10,7 @@
 #include <podio/detail/LinkCollectionImpl.h>
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -37,8 +38,10 @@ void SiliconTrackerDigi::process(const SiliconTrackerDigi::Input& input,
 
   // A map of unique cellIDs with temporary structure RawHit
   std::map<std::uint64_t, edm4eic::MutableRawTrackerHit> cell_hit_map;
-  // summed energy deposit of each cell, for cellThreshold
+  // summed energy deposit of each cell, for cellThreshold and the link weights
   std::map<std::uint64_t, double> cell_edep;
+  // number of sim hits that contribute to each cell, for the link weights
+  std::map<std::uint64_t, std::size_t> cell_nhits;
 
   for (const auto& sim_hit : *sim_hits) {
 
@@ -65,6 +68,7 @@ void SiliconTrackerDigi::process(const SiliconTrackerDigi::Input& input,
       continue;
     }
     cell_edep[sim_hit.getCellID()] += sim_hit.getEDep();
+    cell_nhits[sim_hit.getCellID()] += 1;
 
     if (!cell_hit_map.contains(sim_hit.getCellID())) {
       // This cell doesn't have hits
@@ -97,15 +101,19 @@ void SiliconTrackerDigi::process(const SiliconTrackerDigi::Input& input,
     auto raw_hit = raw_hits->at(raw_hits->size() - 1);
 
     for (const auto& sim_hit : *sim_hits) {
-      if (cell_id == sim_hit.getCellID()) {
+      // only sim hits above threshold contributed to the raw hit
+      if (cell_id == sim_hit.getCellID() && sim_hit.getEDep() >= m_cfg.threshold) {
+        // share of the summed energy deposit, or equal shares if that sum is zero
+        const double weight = cell_edep[cell_id] > 0 ? sim_hit.getEDep() / cell_edep[cell_id]
+                                                     : 1.0 / cell_nhits[cell_id];
         // create link
         auto link = links->create();
         link.setFrom(raw_hit);
         link.setTo(sim_hit);
-        link.setWeight(1.0);
+        link.setWeight(weight);
         // set association
         auto hitassoc = associations->create();
-        hitassoc.setWeight(1.0);
+        hitassoc.setWeight(weight);
         hitassoc.setRawHit(raw_hit);
         hitassoc.setSimHit(sim_hit);
       }
