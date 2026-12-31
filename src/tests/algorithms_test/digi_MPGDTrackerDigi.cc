@@ -453,20 +453,20 @@ TEST_CASE("MPGDTrackerDigi: associations link raw hits to sim hits", "[MPGDTrack
 
   algo.process({&headers, &sim_hits}, {&raw_hits, &links, &associations});
 
-  REQUIRE(raw_hits.size() > 0);
-  REQUIRE(associations.size() > 0);
+  REQUIRE(!raw_hits.empty());
+  REQUIRE(!associations.empty());
 
   // With a single sim hit, each association should have weight 1.0 and reference valid sim hit
-  for (size_t i = 0; i < associations.size(); i++) {
-    CHECK(associations[i].getWeight() == Catch::Approx(1.0));
+  for (const auto& association : associations) {
+    CHECK(association.getWeight() == Catch::Approx(1.0));
     // The associated sim hit should match our input
-    CHECK(associations[i].getSimHit().getCellID() == cellID);
+    CHECK(association.getSimHit().getCellID() == cellID);
   }
 
   // Links should also be created
-  REQUIRE(links.size() > 0);
-  for (size_t i = 0; i < links.size(); i++) {
-    CHECK(links[i].getWeight() == Catch::Approx(1.0));
+  REQUIRE(!links.empty());
+  for (const auto& link : links) {
+    CHECK(link.getWeight() == Catch::Approx(1.0));
   }
 }
 

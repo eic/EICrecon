@@ -285,18 +285,22 @@ void MPGDTrackerDigi::process(const MPGDTrackerDigi::Input& input,
     //  one accumulates hits independently based on cellID).
     // - COALESCED subHits are the contiguous range [firstIdx,idx], w/ "idx"
     //  updated by "(c|b)CoalesceExtend".
-    double lpos[3], eDep, time;
+    std::array<double, 3> lpos{};
+    double eDep = 0;
+    double time = 0;
     std::vector<std::uint64_t> cIDs;
     const int firstIdx = idx;
     const auto& shape  = refVol.solid();
     if (std::string_view{shape.type()} == "TGeoTubeSeg") {
       // ********** TUBE GEOMETRY
-      if (!cCoalesceExtend(input, idx, cIDs, lpos, eDep, time))
+      if (!cCoalesceExtend(input, idx, cIDs, lpos.data(), eDep, time)) {
         continue;
+      }
     } else if (std::string_view{shape.type()} == "TGeoBBox") {
       // ********** BOX GEOMETRY
-      if (!bCoalesceExtend(input, idx, cIDs, lpos, eDep, time))
+      if (!bCoalesceExtend(input, idx, cIDs, lpos.data(), eDep, time)) {
         continue;
+      }
     } else {
       critical(R"(Bad input data: CellID {:x} has invalid shape "{}")", refID, shape.type());
       throw std::runtime_error(R"(Inconsistency: Inappropriate SimHits fed to "MPGDTrackerDigi".)");
