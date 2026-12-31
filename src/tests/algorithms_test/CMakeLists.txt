@@ -16,6 +16,7 @@ add_executable(
   digi_EICROCDigitization.cc
   fardetectors_FarDetectorTransportationPostML.cc
   digi_PulseGeneration.cc
+  digi_SiliconPulseDiscretization.cc
   meta_SubDivide.cc
   digi_CALOROCDigitization.cc
   calorimetry_CalorimeterCALOROCReco.cc
