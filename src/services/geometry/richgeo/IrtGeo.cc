@@ -6,6 +6,7 @@
 #include <DD4hep/Volumes.h>
 #include <Evaluator/DD4hepUnits.h>
 #include <IRT/CherenkovRadiator.h>
+#include <IRT/OpticalBoundary.h>
 #include <Math/GenVector/DisplacementVector3D.h>
 #include <TGDMLMatrix.h>
 #include <TString.h>
@@ -94,6 +95,15 @@ void richgeo::IrtGeo::SetRefractiveIndexTable() {
 
 // destructor
 richgeo::IrtGeo::~IrtGeo() {
+  // `CherenkovDetector` does not delete its optical boundaries and radiators
+  for (const auto& [sector, boundaries] : m_irtDetector->_m_OpticalBoundaries) {
+    for (auto* boundary : boundaries) {
+      delete boundary;
+    }
+  }
+  for (const auto& [name, radiator] : m_irtDetector->Radiators()) {
+    delete radiator;
+  }
   delete m_irtDetector;
   delete m_irtDetectorCollection;
 }

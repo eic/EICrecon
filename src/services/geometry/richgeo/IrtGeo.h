@@ -11,13 +11,16 @@
 #include <DDRec/DetectorData.h>
 #include <IRT/CherenkovDetector.h>
 #include <IRT/CherenkovDetectorCollection.h>
+#include <IRT/ParametricSurface.h>
 #include <Math/GenVector/Cartesian3D.h>
 #include <Math/GenVector/DisplacementVector3D.h>
+#include <TObject.h>
 #include <spdlog/logger.h>
 #include <gsl/pointers>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 // local
 #include "RichGeo.h"
@@ -30,6 +33,8 @@ public:
          gsl::not_null<const dd4hep::rec::CellIDPositionConverter*> conv_,
          std::shared_ptr<spdlog::logger> log_);
   virtual ~IrtGeo();
+  IrtGeo(const IrtGeo&)            = delete;
+  IrtGeo& operator=(const IrtGeo&) = delete;
 
   // access the full IRT geometry
   CherenkovDetectorCollection* GetIrtDetectorCollection() const { return m_irtDetectorCollection; }
@@ -45,6 +50,19 @@ protected:
   VecT GetVectorFromVariantParameters(dd4hep::rec::VariantParameters* pars, std::string key) const {
     return VecT(pars->get<double>(key + "_x"), pars->get<double>(key + "_y"),
                 pars->get<double>(key + "_z"));
+  }
+
+  // IRT stores raw pointers but never deletes the objects it is given, nor most of those it
+  // allocates itself; therefore `IrtGeo` keeps ownership of them, for as long as the IRT geometry
+  // exists. Each object must be registered only once.
+  template <class SurfaceT> SurfaceT* OwnSurface(SurfaceT* surface) {
+    m_irtSurfaces.emplace_back(surface);
+    return surface;
+  }
+  // own the objects which `CherenkovDetector::CreatePhotonDetectorInstance` allocated for a sensor
+  void OwnPhotonDetectorInstance(IRT* irt) {
+    m_irtObjects.emplace_back(irt->tail()); // the sensor's own `OpticalBoundary`
+    m_irtObjects.emplace_back(irt);
   }
 
   // inputs
@@ -67,6 +85,10 @@ protected:
   std::shared_ptr<spdlog::logger> m_log;
 
 private:
+  // objects referred to by the IRT geometry; destroyed after the body of `~IrtGeo`
+  std::vector<std::unique_ptr<ParametricSurface>> m_irtSurfaces;
+  std::vector<std::unique_ptr<TObject>> m_irtObjects;
+
   // set all geometry handles
   void Bind();
 };
