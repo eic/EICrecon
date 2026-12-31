@@ -6,7 +6,6 @@
 #include "algorithms/calorimetry/CalorimeterCALOROCRecoLRMerger.h"
 #include "services/algorithms_init/AlgorithmsInit_service.h"
 #include "extensions/jana/JOmniFactory.h"
-#include <edm4hep/SimCalorimeterHitCollection.h>
 
 namespace eicrecon {
 
@@ -23,8 +22,8 @@ private:
 
   PodioInput<edm4eic::CalorimeterHit> m_recHitP_input{this};
   PodioInput<edm4eic::CalorimeterHit> m_recHitN_input{this};
-  PodioInput<edm4hep::SimCalorimeterHit> m_npeHitP_input{this};
-  PodioInput<edm4hep::SimCalorimeterHit> m_npeHitN_input{this};
+  PodioInput<edm4eic::MCRecoCalorimeterHitLink, true> m_raw_linkP_input{this};
+  PodioInput<edm4eic::MCRecoCalorimeterHitLink, true> m_raw_linkN_input{this};
 
   PodioOutput<edm4eic::CalorimeterHit> m_rec_hits_output{this};
   PodioOutput<edm4hep::RawCalorimeterHit> m_raw_hits_output{this};
@@ -56,9 +55,10 @@ public:
   }
 
   void Process(int32_t /* run_number */, uint64_t /* event_number */) {
-    m_algo->process({m_recHitP_input(), m_recHitN_input(), m_npeHitP_input(), m_npeHitN_input()},
-                    {m_rec_hits_output().get(), m_raw_hits_output().get(),
-                     m_raw_link_output().get(), m_raw_assoc_output().get()});
+    m_algo->process(
+        {m_recHitP_input(), m_recHitN_input(), m_raw_linkP_input(), m_raw_linkN_input()},
+        {m_rec_hits_output().get(), m_raw_hits_output().get(), m_raw_link_output().get(),
+         m_raw_assoc_output().get()});
   }
 };
 

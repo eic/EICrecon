@@ -25,7 +25,6 @@
 #include <edm4hep/Vector3f.h>
 #include <fmt/ranges.h>
 #include <podio/RelationRange.h>
-#include <podio/detail/LinkCollectionImpl.h>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -488,9 +487,10 @@ CalorimeterCALOROCReco::_getHitGeometry(std::uint64_t cellID) const {
 
 edm4hep::MutableRawCalorimeterHit
 CalorimeterCALOROCReco::_createHits(std::uint64_t cellID, double charge, double energy, double time,
-                                    const HitGeometry& geometry, const Output& output) const {
-  auto [recohits, rawhits, links, associations] = output;
-  auto rawhit                                   = rawhits->create();
+                                    const HitGeometry& geometry,
+                                    edm4eic::CalorimeterHitCollection& recohits,
+                                    edm4hep::RawCalorimeterHitCollection& rawhits) const {
+  auto rawhit = rawhits.create();
   rawhit.setCellID(cellID);
   rawhit.setAmplitude(std::llround(charge));
   if (m_cfg.energyCalibration == CalorimeterCALOROCRecoConfig::EnergyCalibration::ADC) {
@@ -498,33 +498,40 @@ CalorimeterCALOROCReco::_createHits(std::uint64_t cellID, double charge, double 
   } else {
     rawhit.setTimeStamp(std::llround(time / edm4eic::unit::ns));
   }
-  auto recohit = recohits->create(cellID, energy, 0, time, 0, geometry.position, geometry.dimension,
-                                  geometry.sector, geometry.layer, geometry.local);
+  auto recohit = recohits.create(cellID, energy, 0, time, 0, geometry.position, geometry.dimension,
+                                 geometry.sector, geometry.layer, geometry.local);
   recohit.setRawHit(rawhit);
   return rawhit;
 }
 
-void CalorimeterCALOROCReco::_createTruthLinks(const edm4hep::RawCalorimeterHit& raw_hit,
-                                               const edm4eic::SimPulse& pulse,
-                                               const Output& output) {
-  auto [recohits, rawhits, links, associations] = output;
-  double total_response                         = 0;
+void CalorimeterCALOROCReco::_createTruthLinks(
+    const edm4hep::RawCalorimeterHit& raw_hit, const edm4eic::SimPulse& pulse,
+    edm4eic::MCRecoCalorimeterHitLinkCollection& links,
+    edm4eic::MCRecoCalorimeterHitAssociationCollection& associations) {
+  double total_response = 0;
 
+  // Sim hits can be missing when reconstructing from a file that holds only the pulses
   for (const auto& hit : pulse.getCalorimeterHits()) {
-    total_response += hit.getEnergy();
+    if (hit.isAvailable()) {
+      total_response += hit.getEnergy();
+    }
   }
   if (total_response <= 0) {
     return;
   }
 
   for (const auto& hit : pulse.getCalorimeterHits()) {
+    if (!hit.isAvailable()) {
+      continue;
+    }
     truth::addWeightedRelation(raw_hit, hit, static_cast<float>(hit.getEnergy() / total_response),
-                               gsl::not_null{links}, gsl::not_null{associations});
+                               gsl::not_null{&links}, gsl::not_null{&associations});
   }
 }
 
 void CalorimeterCALOROCReco::_processLUT(const Input& input, const Output& output) const {
-  const auto [npeHits, ADCs, pulses] = input;
+  const auto [npeHits, ADCs, pulses]            = input;
+  auto [recohits, rawhits, links, associations] = output;
 
   // One reconstructed hit per cell. The NPE sim hits are only used to select cells with a
   // simulated signal: a cell can have several NPE hits (one per primary and time bin) but only
@@ -536,7 +543,8 @@ void CalorimeterCALOROCReco::_processLUT(const Input& input, const Output& outpu
     npeCellIDs.insert(npeHit.getCellID());
   }
 
-  for (const auto& adc : *ADCs) {
+  for (std::size_t i = 0; i < ADCs->size(); ++i) {
+    const auto adc    = (*ADCs)[i];
     const auto cellID = adc.getCellID();
     if (npeCellIDs.erase(cellID) == 0) {
       continue;
@@ -559,12 +567,18 @@ void CalorimeterCALOROCReco::_processLUT(const Input& input, const Output& outpu
     if (!geometry) {
       continue;
     }
-    _createHits(cellID, charge, *energy, time, *geometry, output);
+    const auto raw_hit = _createHits(cellID, charge, *energy, time, *geometry, *recohits, *rawhits);
+    // The truth is optional: pulses are missing when reconstructing from digitized hits only.
+    // If present, they are index-aligned with the ADCs.
+    if (pulses != nullptr && links != nullptr && associations != nullptr) {
+      _createTruthLinks(raw_hit, (*pulses)[i], *links, *associations);
+    }
   }
 }
 
 void CalorimeterCALOROCReco::_processADC(const Input& input, const Output& output) const {
-  const auto [npe_hits, caloroc_hits, pulses] = input;
+  const auto [npe_hits, caloroc_hits, pulses]   = input;
+  auto [recohits, rawhits, links, associations] = output;
 
   // Convert CALOROC hits into reconstructed hits.
   for (std::size_t i = 0; i < caloroc_hits->size(); ++i) {
@@ -581,14 +595,22 @@ void CalorimeterCALOROCReco::_processADC(const Input& input, const Output& outpu
     if (!geometry) {
       continue;
     }
-    const auto raw_hit = _createHits(cellID, samples.adc_sum, *energy, time, *geometry, output);
-    _createTruthLinks(raw_hit, pulse, output);
+    const auto raw_hit =
+        _createHits(cellID, samples.adc_sum, *energy, time, *geometry, *recohits, *rawhits);
+    _createTruthLinks(raw_hit, pulse, *links, *associations);
   }
 }
 
 void CalorimeterCALOROCReco::process(const Input& input, const Output& output) const {
+  const auto& [npe_hits, caloroc_hits, pulses] = input;
+  // The pulse of a digitized hit is found by its index
+  if (pulses != nullptr &&
+      !std::ranges::equal(*pulses, *caloroc_hits, [](const auto& pulse, const auto& hit) {
+        return pulse.getCellID() == hit.getCellID();
+      })) {
+    throw std::runtime_error("CALOROC pulses must align with the digitized hits");
+  }
   if (m_cfg.energyCalibration == CalorimeterCALOROCRecoConfig::EnergyCalibration::ADC) {
-    const auto& [npe_hits, caloroc_hits, pulses]           = input;
     const auto& [reco_hits, raw_hits, links, associations] = output;
     if (pulses == nullptr || links == nullptr || associations == nullptr) {
       throw std::runtime_error(

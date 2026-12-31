@@ -21,10 +21,10 @@ public:
 private:
   std::unique_ptr<AlgoT> m_algo;
 
-  // Inputs: NPE hits, digitized hits, then pulses for ADC calibration.
+  // Inputs: NPE hits, digitized hits, then pulses for ADC calibration and MC truth.
   PodioInput<edm4hep::SimCalorimeterHit> m_npe_hits_input{this};
   PodioInput<edm4eic::RawCALOROCHit> m_caloroc_hits_input{this};
-  VariadicPodioInput<edm4eic::SimPulse> m_pulses_input{this};
+  VariadicPodioInput<edm4eic::SimPulse, true> m_pulses_input{this};
 
   PodioOutput<edm4eic::CalorimeterHit> m_rec_hits_output{this};
   PodioOutput<edm4hep::RawCalorimeterHit> m_raw_hits_output{this};

@@ -11,9 +11,9 @@
 #include <edm4eic/MCRecoCalorimeterHitAssociationCollection.h>
 #include <edm4eic/MCRecoCalorimeterHitLinkCollection.h>
 #include <edm4hep/RawCalorimeterHitCollection.h>
-#include <edm4hep/SimCalorimeterHitCollection.h>
 #include <cstddef>
 #include <gsl/pointers>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -26,10 +26,12 @@ namespace eicrecon {
 //  - estimates z from the difference of the times of arrival at both ends
 //  - corrects both energies for attenuation along the fiber
 //  - estimates the energy as sqrt(E_P * E_N)
-// The NpeHits are only used for the MC truth and (optionally) the truth z.
+//  - links the combined raw hit to all sim hits that the two single-sided raw hits are linked to
+// The links are optional. They are only used for the MC truth and, if configured, the truth z.
 using CalorimeterCALOROCRecoLRMergerAlgorithm = algorithms::Algorithm<
     algorithms::Input<edm4eic::CalorimeterHitCollection, edm4eic::CalorimeterHitCollection,
-                      edm4hep::SimCalorimeterHitCollection, edm4hep::SimCalorimeterHitCollection>,
+                      std::optional<edm4eic::MCRecoCalorimeterHitLinkCollection>,
+                      std::optional<edm4eic::MCRecoCalorimeterHitLinkCollection>>,
     algorithms::Output<edm4eic::CalorimeterHitCollection, edm4hep::RawCalorimeterHitCollection,
                        edm4eic::MCRecoCalorimeterHitLinkCollection,
                        edm4eic::MCRecoCalorimeterHitAssociationCollection>>;
@@ -41,8 +43,7 @@ public:
   CalorimeterCALOROCRecoLRMerger(std::string_view name)
       : CalorimeterCALOROCRecoLRMergerAlgorithm{
             name,
-            {"inputRecHitPCollection", "inputRecHitNCollection", "inputNpeHitPCollection",
-             "inputNpeHitNCollection"},
+            {"inputRecHitPCollection", "inputRecHitNCollection", "inputRawLinkP", "inputRawLinkN"},
             {"outputRecHitCollection", "outputRawHitCollection", "outputRawLink", "outputRawAssoc"},
             "Combine the P and N sided CALOROC hits into one hit, with z and attenuation."} {}
 

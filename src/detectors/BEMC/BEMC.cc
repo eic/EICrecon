@@ -285,16 +285,22 @@ void InitPlugin(JApplication* app) {
   };
 
   app->Add(new JOmniFactoryGeneratorT<CalorimeterCALOROCReco_factory>(
-      "EcalBarrelScFiPCalibration", {"EcalBarrelScFiPNpeHits", "EcalBarrelScFiPCALOROCHits"},
-      {"EcalBarrelScFiPRecHits", "EcalBarrelScFiPRawHits"}, EcalBarrelScFi_CALOROCRecoConfig, app));
+      "EcalBarrelScFiPCalibration",
+      {"EcalBarrelScFiPNpeHits", "EcalBarrelScFiPCALOROCHits", "EcalBarrelScFiPCALOROCPulses"},
+      {"EcalBarrelScFiPRecHits", "EcalBarrelScFiPRawHits", "EcalBarrelScFiPRawHitLinks",
+       "EcalBarrelScFiPRawHitAssociations"},
+      EcalBarrelScFi_CALOROCRecoConfig, app));
   app->Add(new JOmniFactoryGeneratorT<CalorimeterCALOROCReco_factory>(
-      "EcalBarrelScFiNCalibration", {"EcalBarrelScFiNNpeHits", "EcalBarrelScFiNCALOROCHits"},
-      {"EcalBarrelScFiNRecHits", "EcalBarrelScFiNRawHits"}, EcalBarrelScFi_CALOROCRecoConfig, app));
+      "EcalBarrelScFiNCalibration",
+      {"EcalBarrelScFiNNpeHits", "EcalBarrelScFiNCALOROCHits", "EcalBarrelScFiNCALOROCPulses"},
+      {"EcalBarrelScFiNRecHits", "EcalBarrelScFiNRawHits", "EcalBarrelScFiNRawHitLinks",
+       "EcalBarrelScFiNRawHitAssociations"},
+      EcalBarrelScFi_CALOROCRecoConfig, app));
 
   app->Add(new JOmniFactoryGeneratorT<CalorimeterCALOROCRecoLRMerger_factory>(
       "EcalBarrelScFiCalibration",
-      {"EcalBarrelScFiPRecHits", "EcalBarrelScFiNRecHits", "EcalBarrelScFiPNpeHits",
-       "EcalBarrelScFiNNpeHits"},
+      {"EcalBarrelScFiPRecHits", "EcalBarrelScFiNRecHits", "EcalBarrelScFiPRawHitLinks",
+       "EcalBarrelScFiNRawHitLinks"},
       {"EcalBarrelScFiRecHits", "EcalBarrelScFiRawHits", "EcalBarrelScFiRawHitLinks",
        "EcalBarrelScFiRawHitAssociations"},
       {
