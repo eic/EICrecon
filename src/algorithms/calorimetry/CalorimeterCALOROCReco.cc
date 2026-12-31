@@ -25,7 +25,6 @@
 #include <edm4hep/Vector3f.h>
 #include <fmt/ranges.h>
 #include <podio/RelationRange.h>
-#include <podio/detail/LinkCollectionImpl.h>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
