@@ -243,30 +243,27 @@ void ImagingClusterReco::associate_mc_particles(
   // --------------------------------------------------------------------------
   // Association Logic
   // --------------------------------------------------------------------------
-  /*  1. identify all sim hits associated with a given protocluster, and sum
-         *     the energy of the sim hits.
-         *  2. for each sim hit
-         *     - identify parents of each contributing particles; and
-         *     - if parent is a primary particle, add to list of contributors
-         *       and sum the energy contributed by the parent.
-         *  3. create an association for each contributing primary with a weight
-         *     of contributed energy over total sim hit energy.
-         */
+  /*  1. identify all sim hits associated with a given protocluster.
+   *  2. for each sim hit
+   *     - identify parents of each contributing particles; and
+   *     - if parent is a primary particle, add to list of contributors
+   *       and sum the energy contributed by the parent.
+   *  3. create an association for each contributing primary with a weight
+   *     of contributed energy over the energy contributed by all primaries.
+   *     The sim hit energy is not used: it can be lower than the sum of the
+   *     contributions (e.g. after light attenuation).
+   */
 
   // bookkeeping maps for associated primaries
   std::map<edm4hep::MCParticle, double, CompareObjectID<edm4hep::MCParticle>> mapMCParToContrib;
 
   // --------------------------------------------------------------------------
-  // 1. get associated sim hits and sum energy
+  // 1. get associated sim hits
   // --------------------------------------------------------------------------
-  double eSimHitSum = 0.;
+  double eContribSum = 0.;
   for (auto clhit : cl.getHits()) {
     // Get linked sim hits using LinkNavigator
     const auto vecAssocSimHits = link_nav.linked(clhit.getRawHit());
-
-    for (const auto& [simHit, weight] : vecAssocSimHits) {
-      eSimHitSum += simHit.getEnergy();
-    }
 
     debug("{} associated sim hits found for reco hit (cell ID = {})", vecAssocSimHits.size(),
           clhit.getCellID());
@@ -281,6 +278,7 @@ void ImagingClusterReco::associate_mc_particles(
         // --------------------------------------------------------------------
         edm4hep::MCParticle primary = truth::primaryFrom(contrib, m_cfg.promptDecayPDGs);
         mapMCParToContrib[primary] += contrib.getEnergy();
+        eContribSum += contrib.getEnergy();
 
         trace("Identified primary: id = {}, pid = {}, total energy = {}, contributed = {}",
               primary.getObjectID().index, primary.getPDG(), primary.getEnergy(),
@@ -288,14 +286,14 @@ void ImagingClusterReco::associate_mc_particles(
       }
     }
   }
-  debug("Found {} primaries contributing a total of {} GeV", mapMCParToContrib.size(), eSimHitSum);
+  debug("Found {} primaries contributing a total of {} GeV", mapMCParToContrib.size(), eContribSum);
 
   // --------------------------------------------------------------------------
   // 3. create association for each contributing primary
   // --------------------------------------------------------------------------
   for (auto [part, contribution] : mapMCParToContrib) {
     // calculate weight
-    const double weight = contribution / eSimHitSum;
+    const double weight = eContribSum > 0 ? contribution / eContribSum : 0.;
 
     truth::addWeightedRelation(
         cl, part, static_cast<float>(weight),
