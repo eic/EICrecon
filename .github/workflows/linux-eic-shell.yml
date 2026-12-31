@@ -1773,7 +1773,8 @@ jobs:
           name: github-pages-staging-doxygen
           path: ${{ runner.temp }}/github-pages-staging-doxygen.tar
           if-no-files-found: error
-          retention-days: 7
+          # Also used by deployments from PRs, until the next push to main
+          retention-days: 30
 
   build-docs:
     runs-on: ubuntu-24.04
@@ -1949,6 +1950,20 @@ jobs:
           pattern: github-pages-staging-*
           path: staging/
           merge-multiple: true
+      # Every deployment replaces the entire site, so deployments from other refs
+      # than main must include the doxygen output of main. Not all runs on main
+      # have this artifact (e.g. schedule), so search for the latest one that does.
+      - name: Download doxygen staging artifact from main (in PR)
+        uses: dawidd6/action-download-artifact@a92c7ae74cf1df8810783758581e485ac3aaa309  # v28
+        if: needs.doxygen.result == 'skipped'
+        with:
+          branch: main
+          path: staging/
+          name: github-pages-staging-doxygen
+          workflow: ".github/workflows/linux-eic-shell.yml"
+          workflow_conclusion: "completed"
+          search_artifacts: true
+          if_no_artifact_found: warn
       - name: Extract GitHub Pages staging artifacts
         run: |
           mkdir -p publishing_docs
