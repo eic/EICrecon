@@ -26,6 +26,7 @@
 #include <gsl/pointers>
 #include <map>
 #include <string>
+#include <utility>
 
 #include "algorithms/digi/MPGDTrackerDigi.h"
 #include "algorithms/digi/MPGDTrackerDigiConfig.h"
