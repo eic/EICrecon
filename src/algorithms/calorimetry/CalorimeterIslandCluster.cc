@@ -240,6 +240,9 @@ void CalorimeterIslandCluster::process(const CalorimeterIslandCluster::Input& in
             "{:.4f}) mm",
             i, hit.getEnergy() * 1000., hit.getLocal().x, hit.getLocal().y, hit.getPosition().x,
             hit.getPosition().y, hit.getPosition().z);
+      if (!std::isfinite(hit.getEnergy())) {
+        warning("ignoring hit {:d} with non-finite energy, cellID={}", i, hit.getCellID());
+      }
     }
     // already in a group
     if (visits[i]) {
@@ -267,8 +270,14 @@ void CalorimeterIslandCluster::bfs_group(const edm4eic::CalorimeterHitCollection
                                          std::vector<bool>& visits) const {
   visits[idx] = true;
 
+  // a non-finite energy would spoil the maximum search and the energy sum of the whole group
+  const auto is_qualified = [this, &hits](std::size_t i) {
+    const auto energy = hits[i].getEnergy();
+    return std::isfinite(energy) && energy >= m_cfg.minClusterHitEdep;
+  };
+
   // not a qualified hit to participate clustering, stop here
-  if (hits[idx].getEnergy() < m_cfg.minClusterHitEdep) {
+  if (!is_qualified(idx)) {
     return;
   }
 
@@ -281,7 +290,7 @@ void CalorimeterIslandCluster::bfs_group(const edm4eic::CalorimeterHitCollection
       // check neighbours
       for (std::size_t idx2 = 0; idx2 < hits.size(); ++idx2) {
         // not a qualified hit to participate clustering, skip
-        if (hits[idx2].getEnergy() < m_cfg.minClusterHitEdep) {
+        if (!is_qualified(idx2)) {
           continue;
         }
         if ((!visits[idx2]) && is_neighbour(hits[idx1], hits[idx2])) {

@@ -105,8 +105,7 @@ void MatchClusters::process(const MatchClusters::Input& input,
     }
   }
 
-  // 2. Now loop over all remaining clusters and add neutrals. Also add in Hcal energy
-  // if a matching cluster is available
+  // 2. Now loop over all remaining clusters and add neutrals. (No Hcal energy is added.)
   debug("Step 2/2: Creating neutrals for remaining clusters...");
   for (const auto& [mcID, clus] : clusterMap) {
     debug(" --> Processing unmatched cluster with energy: {}", clus.getEnergy());

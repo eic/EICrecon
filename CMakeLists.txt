@@ -6,7 +6,7 @@
 # ===================================================================================
 # -- (under review)   | EDM4HEP_ROOT           |  Edm4Hep  installation directory
 #------------------------------------------------------------------------------------
-# -DCMAKE_CXX_STANDARD      | 23 - standard for C++ compilation
+# -DCMAKE_CXX_STANDARD      | 23 - standard for C++ compilation (minimum 23)
 # ===================================================================================
 #
 #

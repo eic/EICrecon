@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <memory>
+#include <numbers>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -116,12 +117,13 @@ bool MatchToRICHPID::linkCherenkovPID(edm4eic::MutableReconstructedParticle& in_
     auto in_track_eta = edm4hep::utils::eta(in_track_p);
     auto in_track_phi = edm4hep::utils::angleAzimuthal(in_track_p);
 
-    // calculate dist(eta,phi)
-    auto match_dist = std::hypot(in_part_eta - in_track_eta, in_part_phi - in_track_phi);
+    // calculate dist(eta,phi), with the azimuthal difference wrapped into [-pi, pi]
+    auto delta_phi  = std::remainder(in_part_phi - in_track_phi, 2 * std::numbers::pi);
+    auto match_dist = std::hypot(in_part_eta - in_track_eta, delta_phi);
 
     // check if the match is close enough: within user-specified tolerances
     auto match_is_close = std::abs(in_part_eta - in_track_eta) < m_cfg.etaTolerance &&
-                          std::abs(in_part_phi - in_track_phi) < m_cfg.phiTolerance;
+                          std::abs(delta_phi) < m_cfg.phiTolerance;
     if (match_is_close) {
       prox_match_list.push_back(ProxMatch{.match_dist = match_dist, .pid_idx = in_pid_idx});
     }

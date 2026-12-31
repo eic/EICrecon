@@ -13,6 +13,7 @@
 #include <boost/range/adaptor/map.hpp>
 #include <edm4eic/CalorimeterHitCollection.h>
 #include <edm4eic/Cov3f.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/CaloHitContribution.h>
 #include <edm4hep/MCParticle.h>
 #include <edm4hep/RawCalorimeterHit.h>
@@ -80,9 +81,9 @@ void CalorimeterClusterRecoCoG::process(const CalorimeterClusterRecoCoG::Input& 
     }
     auto cl = *std::move(cl_opt);
 
-    debug("{} hits: {} GeV, ({}, {}, {})", cl.getNhits(), cl.getEnergy() / dd4hep::GeV,
-          cl.getPosition().x / dd4hep::mm, cl.getPosition().y / dd4hep::mm,
-          cl.getPosition().z / dd4hep::mm);
+    debug("{} hits: {} GeV, ({}, {}, {})", cl.getNhits(), cl.getEnergy() / edm4eic::unit::GeV,
+          cl.getPosition().x / edm4eic::unit::mm, cl.getPosition().y / edm4eic::unit::mm,
+          cl.getPosition().z / edm4eic::unit::mm);
     clusters->push_back(cl);
 
     // If sim hits are available, associate cluster with MCParticle

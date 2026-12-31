@@ -39,6 +39,7 @@
 #include <string>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -336,8 +337,12 @@ std::optional<double> CalorimeterCALOROCReco::_calibrateEnergyLUT(std::uint64_t 
     return std::nullopt;
   }
 
-  // Apply calibration.
-  return (charge / factor->second) * m_cfg.slope + m_cfg.intercept;
+  // Apply calibration. Pedestal subtraction can leave a nearly empty channel at or below zero.
+  const double energy = (charge / factor->second) * m_cfg.slope + m_cfg.intercept;
+  if (energy <= 0) {
+    return std::nullopt;
+  }
+  return energy;
 }
 
 double CalorimeterCALOROCReco::_timeWalkCorrection(const PulseProperties& samples) const {
@@ -528,18 +533,23 @@ void CalorimeterCALOROCReco::_createTruthLinks(const edm4hep::RawCalorimeterHit&
 
 void CalorimeterCALOROCReco::_processLUT(const Input& input, const Output& output) const {
   const auto [npeHits, ADCs, pulses] = input;
-  std::unordered_map<dd4hep::rec::CellID, size_t> cellID2ADCID;
-  for (size_t i = 0; i < ADCs->size(); ++i) {
-    cellID2ADCID[ADCs->at(i).getCellID()] = i;
+
+  // One reconstructed hit per cell. The NPE sim hits are only used to select cells with a
+  // simulated signal: a cell can have several NPE hits (one per primary and time bin) but only
+  // one ADC hit, so looping over NPE hits would duplicate the cell's energy. A cell is removed
+  // from the set once used, so that a repeated ADC hit for the same cell is not used twice.
+  std::unordered_set<dd4hep::rec::CellID> npeCellIDs;
+  npeCellIDs.reserve(npeHits->size());
+  for (const auto& npeHit : *npeHits) {
+    npeCellIDs.insert(npeHit.getCellID());
   }
 
-  for (const auto& npeHit : *npeHits) {
-    const auto cellID = npeHit.getCellID();
-    const auto found  = cellID2ADCID.find(cellID);
-    if (found == cellID2ADCID.end()) {
+  for (const auto& adc : *ADCs) {
+    const auto cellID = adc.getCellID();
+    if (npeCellIDs.erase(cellID) == 0) {
       continue;
     }
-    const auto samples = _reconstruct1B(ADCs->at(found->second));
+    const auto samples = _reconstruct1B(adc);
     double charge      = 0;
     switch (m_cfg.proxy_type) {
     case CalorimeterCALOROCRecoConfig::ProxyType::sum:

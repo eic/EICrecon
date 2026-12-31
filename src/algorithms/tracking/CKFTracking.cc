@@ -9,6 +9,8 @@
 #include <Acts/Definitions/TrackParametrization.hpp>
 #include <Acts/Definitions/Units.hpp>
 #include <Acts/Utilities/MathHelpers.hpp>
+#include <algorithms/logger.h>
+#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector3f.h>
 #if Acts_VERSION_MAJOR >= 46
 #else
@@ -41,7 +43,9 @@
 #include <Acts/Surfaces/Surface.hpp>
 #include <Acts/TrackFinding/CombinatorialKalmanFilterExtensions.hpp>
 #include <Acts/TrackFinding/TrackStateCreator.hpp>
+#include <Acts/TrackFitting/GainMatrixSmoother.hpp>
 #include <Acts/TrackFitting/GainMatrixUpdater.hpp>
+#include <Acts/TrackFitting/MbfSmoother.hpp>
 #include <Acts/Utilities/CalibrationContext.hpp>
 #include <Acts/Utilities/Logger.hpp>
 #include <Acts/Utilities/TrackHelpers.hpp>
@@ -56,7 +60,6 @@
 #include <edm4eic/Measurement2DCollection.h>
 #include <edm4eic/TrackParametersCollection.h>
 #include <edm4eic/TrackSeedCollection.h>
-#include <edm4eic/unit_system.h>
 #include <edm4hep/Vector2f.h>
 #include <fmt/ranges.h>
 #include <spdlog/common.h>
@@ -328,6 +331,8 @@ void CKFTracking::init() {
   debug("CKF particle hypothesis: PDG {}, mass {} GeV, |charge| {}", static_cast<int>(abs_pdg),
         m_particleHypothesis->mass() / Acts::UnitConstants::GeV,
         m_particleHypothesis->absoluteCharge());
+  debug("CKF uses the seed particle hypothesis when available: {}",
+        m_cfg.useSeedParticleHypothesis);
 
   m_trackFinderFunc = CKFTracking::makeCKFTrackingFunction(
       m_geoSvc->trackingGeometry(), m_geoSvc->getFieldProvider(), acts_logger());
@@ -376,19 +381,38 @@ void CKFTracking::process(const Input& input, const Output& output) const {
   }
 
   ActsExamples::TrackParametersContainer acts_init_trk_params;
+  std::size_t n_seed_hypotheses = 0;
+  std::size_t n_unsupported_pdg = 0;
+  int first_unsupported_pdg     = 0;
   for (const auto& track_seed : *init_trk_seeds) {
 
     const auto& track_parameter = track_seed.getParams();
 
+    // Particle hypothesis: the seed's own if it carries a supported PDG code, else the default.
+    // PDG 0 means the seed carries no hypothesis.
+    Acts::ParticleHypothesis particle_hypothesis = *m_particleHypothesis;
+    if (m_cfg.useSeedParticleHypothesis) {
+      if (const int seed_pdg = track_parameter.getPdg(); seed_pdg != 0) {
+        if (const auto seed_hypothesis = particleHypothesisFromPdg(seed_pdg)) {
+          particle_hypothesis = *seed_hypothesis;
+          ++n_seed_hypotheses;
+        } else if (n_unsupported_pdg++ == 0) {
+          first_unsupported_pdg = seed_pdg;
+        }
+      }
+    }
+
     Acts::BoundVector params;
     params(Acts::eBoundLoc0) =
-        track_parameter.getLoc().a * Acts::UnitConstants::mm; // cylinder radius
+        track_parameter.getLoc().a / edm4eic::unit::mm * Acts::UnitConstants::mm; // cylinder radius
     params(Acts::eBoundLoc1) =
-        track_parameter.getLoc().b * Acts::UnitConstants::mm; // cylinder length
-    params(Acts::eBoundPhi)    = track_parameter.getPhi();
-    params(Acts::eBoundTheta)  = track_parameter.getTheta();
-    params(Acts::eBoundQOverP) = track_parameter.getQOverP() / Acts::UnitConstants::GeV;
-    params(Acts::eBoundTime)   = track_parameter.getTime() * Acts::UnitConstants::ns;
+        track_parameter.getLoc().b / edm4eic::unit::mm * Acts::UnitConstants::mm; // cylinder length
+    params(Acts::eBoundPhi)   = track_parameter.getPhi();
+    params(Acts::eBoundTheta) = track_parameter.getTheta();
+    params(Acts::eBoundQOverP) =
+        track_parameter.getQOverP() * edm4eic::unit::GeV / Acts::UnitConstants::GeV;
+    params(Acts::eBoundTime) =
+        track_parameter.getTime() / edm4eic::unit::ns * Acts::UnitConstants::ns;
 
     Acts::BoundMatrix cov = Acts::BoundMatrix::Zero();
     for (std::size_t i = 0; const auto& [a, x] : edm4eic_indexed_units) {
@@ -409,7 +433,18 @@ void CKFTracking::process(const Input& input, const Output& output) const {
         perigee_pos.z * Acts::UnitConstants::mm));
 
     // Create parameters
-    acts_init_trk_params.emplace_back(pSurface, params, cov, *m_particleHypothesis);
+    acts_init_trk_params.emplace_back(pSurface, params, cov, particle_hypothesis);
+  }
+  // One summary line per event, not one per seed
+  if (n_unsupported_pdg > 0) {
+    debug("{} of {} seeds carry an unsupported PDG code (first: {}); they use the default "
+          "hypothesis PDG {}",
+          n_unsupported_pdg, init_trk_seeds->size(), first_unsupported_pdg,
+          static_cast<int>(m_particleHypothesis->absolutePdg()));
+  }
+  if (level() <= algorithms::LogLevel::kTrace) {
+    trace("{} of {} seeds use their own particle hypothesis", n_seed_hypotheses,
+          init_trk_seeds->size());
   }
 
   //// Construct a perigee surface as the target surface
@@ -524,7 +559,10 @@ void CKFTracking::process(const Input& input, const Output& output) const {
         continue;
       }
 
-      auto smoothingResult = Acts::smoothTrack(gctx, track, acts_logger());
+      auto smoothingResult =
+          m_cfg.smoother == CKFTrackingConfig::Smoother::Mbf
+              ? Acts::smoothTrack(gctx, track, acts_logger(), Acts::MbfSmoother{})
+              : Acts::smoothTrack(gctx, track, acts_logger(), Acts::GainMatrixSmoother{});
       if (!smoothingResult.ok()) {
         debug("Smoothing for seed {} and track {} failed with error {}", iseed, track.index(),
               smoothingResult.error().message());

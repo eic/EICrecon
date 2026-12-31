@@ -12,3 +12,32 @@ jobs:
     - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13  # v7.0.0
       with:
         repo-token: "${{ secrets.GITHUB_TOKEN }}"
+
+  coverage:
+    # Report changed files that no labeler rule matches, so that the rules do not drift from the
+    # tree. Runs the base branch's script on the list of changed paths; PR code is not checked out.
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    env:
+      # set to "--fail" once labeler.yml covers the whole tree
+      FAIL_ON_UNMATCHED: ""
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        sparse-checkout: .github
+    - name: List changed files
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        page=1
+        : > "${RUNNER_TEMP}/changed_files"
+        while :; do
+          names=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100&page=${page}" --jq '.[].filename')
+          [ -z "${names}" ] && break
+          echo "${names}" >> "${RUNNER_TEMP}/changed_files"
+          page=$((page + 1))
+        done
+    - name: Check that every changed file is matched by a labeler rule
+      run: python3 .github/labeler-coverage.py .github/labeler.yml "${RUNNER_TEMP}/changed_files" ${FAIL_ON_UNMATCHED}

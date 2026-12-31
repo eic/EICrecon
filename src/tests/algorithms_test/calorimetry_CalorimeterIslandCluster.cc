@@ -6,6 +6,7 @@
 #include <DD4hep/Readout.h>
 #include <Evaluator/DD4hepUnits.h>
 #include <algorithms/geo.h>
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -17,8 +18,9 @@
 #include <spdlog/common.h>
 #include <spdlog/logger.h>
 #include <spdlog/spdlog.h>
-#include <gsl/pointers>
 #include <cmath>
+#include <cstddef>
+#include <gsl/pointers>
 #include <limits>
 #include <memory>
 #include <string>
@@ -290,5 +292,49 @@ TEST_CASE("cross-sector neighbours use a cylindrical box", "[CalorimeterIslandCl
   SECTION("across the phi = +-pi seam") {
     // dphi must wrap to 0.05 rad, not 2 pi - 0.05
     REQUIRE(n_clusters(M_PI - 0.025, 800., -M_PI + 0.025, 500.) == 1);
+  }
+}
+
+TEST_CASE("a hit with non-finite energy does not affect the cluster around it",
+          "[CalorimeterIslandCluster]") {
+  CalorimeterIslandClusterConfig cfg;
+  cfg.minClusterHitEdep    = 0. * dd4hep::GeV;
+  cfg.minClusterCenterEdep = 0. * dd4hep::GeV;
+  cfg.splitCluster         = GENERATE(false, true);
+  cfg.localDistXY          = {1.5 * dd4hep::mm, 1.5 * dd4hep::mm};
+  if (cfg.splitCluster) {
+    cfg.transverseEnergyProfileMetric = "localDistXY";
+    cfg.transverseEnergyProfileScale  = 1.;
+  }
+
+  CalorimeterIslandCluster algo("CalorimeterIslandCluster");
+  algo.applyConfig(cfg);
+  algo.init();
+
+  // a row of three adjacent good hits, with the bad hit first, inside or last
+  const std::size_t bad = GENERATE(0U, 1U, 3U);
+  const float energy =
+      GENERATE(std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity());
+  CAPTURE(cfg.splitCluster, bad, energy);
+
+  edm4eic::CalorimeterHitCollection hits;
+  float x = 0.F;
+  for (std::size_t i = 0; i < 4; ++i) {
+    // the bad hit shares the position of the next one, so that the good hits stay connected
+    hits.create(i, i == bad ? energy : 1.F + static_cast<float>(i), 0.F, 0.F, 0.F,
+                edm4hep::Vector3f(x, 0.F, 0.F), edm4hep::Vector3f(1.F, 1.F, 0.F), 0, 0,
+                edm4hep::Vector3f(x, 0.F, 0.F));
+    if (i != bad) {
+      x += 1.F;
+    }
+  }
+
+  auto protoclusters = std::make_unique<edm4eic::ProtoClusterCollection>();
+  algo.process({&hits}, {protoclusters.get()});
+
+  REQUIRE(protoclusters->size() == 1);
+  REQUIRE((*protoclusters)[0].hits_size() == 3);
+  for (const auto& hit : (*protoclusters)[0].getHits()) {
+    REQUIRE(std::isfinite(hit.getEnergy()));
   }
 }

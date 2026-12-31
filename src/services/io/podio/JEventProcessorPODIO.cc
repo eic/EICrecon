@@ -265,6 +265,7 @@ JEventProcessorPODIO::JEventProcessorPODIO() {
       // Central tracking
       "CentralTrackSegments",
       "CentralTrackVertices",
+      "CentralTrackVerticesEventT0",
       "CentralCKFTruthSeededTrajectories",
       "CentralCKFTruthSeededTracks",
       "CentralCKFTruthSeededTrackLinks",
