@@ -16,11 +16,15 @@
 #include <edm4hep/SimTrackerHitCollection.h>
 #include <edm4hep/Vector3d.h>
 #include <edm4hep/Vector3f.h>
+#include <podio/ObjectID.h>
 #include <podio/detail/Link.h>
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <deque>
 #include <gsl/pointers>
+#include <map>
 #include <string>
 
 #include "algorithms/digi/MPGDTrackerDigi.h"
@@ -451,7 +455,7 @@ TEST_CASE("MPGDTrackerDigi: associations link raw hits to sim hits", "[MPGDTrack
   REQUIRE(raw_hits.size() > 0);
   REQUIRE(associations.size() > 0);
 
-  // Each association should have weight 1.0 and reference valid sim hit
+  // With a single sim hit, each association should have weight 1.0 and reference valid sim hit
   for (size_t i = 0; i < associations.size(); i++) {
     CHECK(associations[i].getWeight() == Catch::Approx(1.0));
     // The associated sim hit should match our input
@@ -506,4 +510,179 @@ TEST_CASE("MPGDTrackerDigi: produces both p-strip and n-strip raw hits", "[MPGDT
   }
   CHECK(hasPStrip);
   CHECK(hasNStrip);
+}
+
+// Weights of the associations: raw hit cellID -> sim hit index -> weight
+using WeightMap = std::map<std::uint64_t, std::map<int, double>>;
+
+// Helper: run the algorithm and return the association weights, after checking that:
+// - associations and links are identical
+// - each sim hit is associated at most once to a given raw hit
+// - weights are non-negative and sum to 1 for each raw hit
+static WeightMap digitizeAndCheckWeights(const MPGDTrackerDigiConfig& cfg, int event,
+                                         const edm4hep::SimTrackerHitCollection& sim_hits) {
+  MPGDTrackerDigi algo("test_digi_weights");
+  algo.applyConfig(cfg);
+  algo.init();
+
+  edm4hep::EventHeaderCollection headers;
+  headers.create(event, 0);
+
+  edm4eic::RawTrackerHitCollection raw_hits;
+  edm4eic::MCRecoTrackerHitLinkCollection links;
+  edm4eic::MCRecoTrackerHitAssociationCollection associations;
+  algo.process({&headers, &sim_hits}, {&raw_hits, &links, &associations});
+
+  WeightMap weights;
+  REQUIRE(links.size() == associations.size());
+  for (size_t i = 0; i < associations.size(); i++) {
+    CHECK(links[i].getFrom() == associations[i].getRawHit());
+    CHECK(links[i].getTo() == associations[i].getSimHit());
+    CHECK(links[i].getWeight() == associations[i].getWeight());
+    CHECK(associations[i].getWeight() >= 0); // false for NaN
+    auto [it, inserted] = weights[associations[i].getRawHit().getCellID()].emplace(
+        associations[i].getSimHit().getObjectID().index, associations[i].getWeight());
+    CHECK(inserted);
+  }
+  REQUIRE(weights.size() == raw_hits.size());
+  for (const auto& [cellID, simWeights] : weights) {
+    double sum = 0;
+    for (const auto& [index, weight] : simWeights) {
+      sum += weight;
+    }
+    CHECK(sum == Catch::Approx(1.0));
+  }
+  return weights;
+}
+
+// N.B.: The sim hits below stay within their subvolume (0.5 mm thick), i.e. pathLength = 0.05 mm,
+// because the mock geometry lacks the radiators to which traversing sim hits are extended.
+
+// Helper: config with negligible position smearing, so that the charge sharing between
+// neighboring strips is known. N.B.: The pitch of the mock geometry is 1 cm = 10 mm.
+static MPGDTrackerDigiConfig makeNoSmearingConfig() {
+  auto cfg             = makeDefaultConfig();
+  cfg.stripResolutions = {1e-9, 1e-9};
+  return cfg;
+}
+
+TEST_CASE("MPGDTrackerDigi: weights are energy shares for sim hits in the same cell",
+          "[MPGDTrackerDigi]") {
+  edm4hep::SimTrackerHitCollection sim_hits;
+  edm4hep::MCParticleCollection mc_particles;
+  // Two particles, same position, 1 keV and 3 keV
+  auto cellID = makeCellID(getMPGDIdDesc(), 3, 0, 0, 0, 1, 0, 0);
+  createSimHit(sim_hits, mc_particles, cellID, 2.0, 2.0, -0.5, 0.0, 0.0, 1.0, 1.0e-6, 10.0, 0.05);
+  createSimHit(sim_hits, mc_particles, cellID, 2.0, 2.0, -0.5, 0.0, 0.0, 1.0, 3.0e-6, 10.0, 0.05);
+
+  auto weights = digitizeAndCheckWeights(makeNoSmearingConfig(), 12, sim_hits);
+
+  REQUIRE(weights.size() == 4); // 2 p-strips, 2 n-strips
+  for (const auto& [cellID, simWeights] : weights) {
+    REQUIRE(simWeights.size() == 2);
+    CHECK(simWeights.at(0) == Catch::Approx(0.25));
+    CHECK(simWeights.at(1) == Catch::Approx(0.75));
+  }
+}
+
+TEST_CASE("MPGDTrackerDigi: weights include charge sharing for sim hits in different cells",
+          "[MPGDTrackerDigi]") {
+  auto id_desc = getMPGDIdDesc();
+  edm4hep::SimTrackerHitCollection sim_hits;
+  edm4hep::MCParticleCollection mc_particles;
+  // Two particles that fire the same two p-strips, but different n-strips:
+  // - 1 keV at x = 2 mm: fractions 0.8 in p-strip 0, 0.2 in p-strip 1
+  // - 3 keV at x = 8 mm: fractions 0.2 in p-strip 0, 0.8 in p-strip 1
+  createSimHit(sim_hits, mc_particles, makeCellID(id_desc, 3, 0, 0, 0, 1, 0, 0), 2.0, 2.0, -0.5,
+               0.0, 0.0, 1.0, 1.0e-6, 10.0, 0.05);
+  createSimHit(sim_hits, mc_particles, makeCellID(id_desc, 3, 0, 0, 0, 1, 1, 0), 8.0, 2.0, -0.5,
+               0.0, 0.0, 1.0, 3.0e-6, 10.0, 0.05);
+
+  auto weights = digitizeAndCheckWeights(makeNoSmearingConfig(), 13, sim_hits);
+
+  const auto* decoder = id_desc.decoder();
+  int nShared         = 0;
+  for (const auto& [cellID, simWeights] : weights) {
+    if (decoder->get(cellID, "strip") != 1) {
+      CHECK(simWeights.size() == 1);
+      continue;
+    }
+    nShared++;
+    REQUIRE(simWeights.size() == 2);
+    const double e0 = decoder->get(cellID, "x") == 0 ? 1. * 0.8 : 1. * 0.2;
+    const double e1 = decoder->get(cellID, "x") == 0 ? 3. * 0.2 : 3. * 0.8;
+    CHECK(simWeights.at(0) == Catch::Approx(e0 / (e0 + e1)));
+    CHECK(simWeights.at(1) == Catch::Approx(e1 / (e0 + e1)));
+  }
+  CHECK(nShared == 2);
+}
+
+TEST_CASE("MPGDTrackerDigi: weights of coalesced sim hits, excluding those below threshold",
+          "[MPGDTrackerDigi]") {
+  auto id_desc = getMPGDIdDesc();
+  edm4hep::SimTrackerHitCollection sim_hits;
+  edm4hep::MCParticleCollection mc_particles;
+  // One particle from the middle of the p-strip subvolume, through the reference subvolume, to
+  // the middle of the n-strip subvolume (each 0.5 mm thick). A small displacement in x is needed,
+  // because sim hits that match exactly are not coalesced.
+  const std::array<int, 3> strips{1, 0, 2};
+  const std::array<double, 3> z{-0.375, 0.0, 0.375};
+  const std::array<double, 3> pathLengths{0.25, 0.5, 0.25};
+  const std::array<double, 3> eDeps{0.2e-6, 0.3e-6, 0.5e-6};
+  for (int i = 0; i < 3; i++) {
+    createSimHit(sim_hits, mc_particles, makeCellID(id_desc, 3, 0, 0, 0, strips.at(i), 0, 0),
+                 2.0 + 0.001 * i, 2.0, z.at(i), 0.0, 0.0, 1.0, eDeps.at(i), 10.0,
+                 pathLengths.at(i));
+    sim_hits[i].setParticle(mc_particles[0]);
+  }
+  // Another particle, in the same cell as the first sim hit, but below threshold
+  createSimHit(sim_hits, mc_particles, sim_hits[0].getCellID(), 2.0, 2.0, -0.5, 0.0, 0.0, 1.0,
+               0.4e-6, 10.0, 0.05);
+
+  // Threshold that is only passed by the sum of the coalesced sim hits
+  auto cfg      = makeNoSmearingConfig();
+  cfg.threshold = 0.8e-6;
+  auto weights  = digitizeAndCheckWeights(cfg, 14, sim_hits);
+
+  REQUIRE(weights.size() == 4);
+  for (const auto& [cellID, simWeights] : weights) {
+    REQUIRE(simWeights.size() == 3);
+    CHECK(simWeights.at(0) == Catch::Approx(0.2));
+    CHECK(simWeights.at(1) == Catch::Approx(0.3));
+    CHECK(simWeights.at(2) == Catch::Approx(0.5));
+  }
+}
+
+TEST_CASE("MPGDTrackerDigi: weights are equal shares without energy deposit", "[MPGDTrackerDigi]") {
+  edm4hep::SimTrackerHitCollection sim_hits;
+  edm4hep::MCParticleCollection mc_particles;
+  auto cellID = makeCellID(getMPGDIdDesc(), 3, 0, 0, 0, 1, 0, 0);
+  createSimHit(sim_hits, mc_particles, cellID, 2.0, 2.0, -0.5, 0.0, 0.0, 1.0, 0.0, 10.0, 0.05);
+  createSimHit(sim_hits, mc_particles, cellID, 2.0, 2.0, -0.5, 0.0, 0.0, 1.0, 0.0, 10.0, 0.05);
+
+  auto weights = digitizeAndCheckWeights(makeNoSmearingConfig(), 15, sim_hits);
+
+  REQUIRE(weights.size() == 4);
+  for (const auto& [cellID, simWeights] : weights) {
+    REQUIRE(simWeights.size() == 2);
+    CHECK(simWeights.at(0) == Catch::Approx(0.5));
+    CHECK(simWeights.at(1) == Catch::Approx(0.5));
+  }
+}
+
+TEST_CASE("MPGDTrackerDigi: weights are normalized with maximal position smearing",
+          "[MPGDTrackerDigi]") {
+  auto id_desc = getMPGDIdDesc();
+  // Smearing of up to one pitch: the fraction of the charge in a strip can be negative
+  auto cfg             = makeDefaultConfig();
+  cfg.stripResolutions = {0.33, 0.33};
+  for (int event = 100; event < 200; event++) {
+    edm4hep::SimTrackerHitCollection sim_hits;
+    edm4hep::MCParticleCollection mc_particles;
+    createSimHit(sim_hits, mc_particles, makeCellID(id_desc, 3, 0, 0, 0, 1, 0, 0), 4.0, 4.0, -0.5,
+                 0.0, 0.0, 1.0, 1.0e-6, 10.0, 0.05);
+    createSimHit(sim_hits, mc_particles, makeCellID(id_desc, 3, 0, 0, 0, 1, 1, 1), 6.0, 6.0, -0.5,
+                 0.0, 0.0, 1.0, 3.0e-6, 10.0, 0.05);
+    digitizeAndCheckWeights(cfg, event, sim_hits);
+  }
 }

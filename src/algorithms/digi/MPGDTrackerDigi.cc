@@ -251,8 +251,9 @@ void MPGDTrackerDigi::process(const MPGDTrackerDigi::Input& input,
 
   // Maps of unique cellIDs with temporary structure RawHit
   std::map<std::uint64_t, edm4eic::MutableRawTrackerHit> cell_hit_maps[2];
-  // A map of strip cellIDs with vector of contributing cellIDs
-  std::map<std::uint64_t, std::vector<std::uint64_t>> stripID2cIDs;
+  // A map of strip cellIDs with vector of contributing sim_hits: (index, energy
+  // deposited in the strip)
+  std::map<std::uint64_t, std::vector<std::pair<int, double>>> stripID2Contributions;
   // Prepare for strip segmentation
   const VolumeManager& volman = m_detector->volumeManager();
 
@@ -282,9 +283,12 @@ void MPGDTrackerDigi::process(const MPGDTrackerDigi::Input& input,
     // - Needed because we want to preserve the correlation between 'p' and
     //  'n' strip hits resulting from a given I+A process (which is lost when
     //  one accumulates hits independently based on cellID).
+    // - COALESCED subHits are the contiguous range [firstIdx,idx], w/ "idx"
+    //  updated by "(c|b)CoalesceExtend".
     double lpos[3], eDep, time;
     std::vector<std::uint64_t> cIDs;
-    const auto& shape = refVol.solid();
+    const int firstIdx = idx;
+    const auto& shape  = refVol.solid();
     if (std::string_view{shape.type()} == "TGeoTubeSeg") {
       // ********** TUBE GEOMETRY
       if (!cCoalesceExtend(input, idx, cIDs, lpos, eDep, time))
@@ -375,7 +379,11 @@ void MPGDTrackerDigi::process(const MPGDTrackerDigi::Input& input,
           debug("  eDep {:.2f} is below threshold of {:.2f} [keV]", eDep, m_cfg.threshold / keV);
           continue;
         }
-        stripID2cIDs[cID]  = cIDs;
+        auto& contributions = stripID2Contributions[cID];
+        for (int jdx = firstIdx; jdx <= idx; jdx++) {
+          // "f" can be slightly <0, for a large smearing w.r.t. pitch: ignore it then
+          contributions.emplace_back(jdx, sim_hits->at(jdx).getEDep() * std::max(f, 0.));
+        }
         double result_time = time + time_smearing;
         auto hit_time_stamp =
             static_cast<std::int32_t>(std::llround(result_time / edm4eic::unit::ps));
@@ -402,31 +410,35 @@ void MPGDTrackerDigi::process(const MPGDTrackerDigi::Input& input,
   } // End loop on sim_hit's
 
   // ***** RawHit INSTANTIATION AND RawHit<-SimHits ASSOCIATION:
+  // - Weight = share of the energy deposited in the strip => Sums to 1.
   for (auto& cell_hit_map : cell_hit_maps) {
     for (const auto& [stripID, hit] : cell_hit_map) {
       raw_hits->push_back(hit);
       const auto raw_hit = raw_hits->at(raw_hits->size() - 1);
-      const auto is      = stripID2cIDs.find(stripID);
-      if (is == stripID2cIDs.end()) {
-        error(R"(Inconsistency: CellID {:x} not found in "stripID2cIDs" map)", stripID);
-        throw std::runtime_error(R"(Inconsistency in the handling of "stripID2cIDs" map)");
+      const auto is      = stripID2Contributions.find(stripID);
+      if (is == stripID2Contributions.end()) {
+        error(R"(Inconsistency: CellID {:x} not found in "stripID2Contributions" map)", stripID);
+        throw std::runtime_error(R"(Inconsistency in the handling of "stripID2Contributions" map)");
       }
-      std::vector<std::uint64_t> cIDs = is->second;
-      for (CellID cID : cIDs) {
-        for (const auto& sim_hit : *sim_hits) {
-          if (sim_hit.getCellID() == cID) {
-            // create link
-            auto link = links->create();
-            link.setFrom(raw_hit);
-            link.setTo(sim_hit);
-            link.setWeight(1.0);
-            // set association
-            auto hitassoc = associations->create();
-            hitassoc.setWeight(1.0);
-            hitassoc.setRawHit(raw_hit);
-            hitassoc.setSimHit(sim_hit);
-          }
-        }
+      const auto& contributions = is->second;
+      double eSum               = 0;
+      for (const auto& [idx, eStrip] : contributions) {
+        eSum += eStrip;
+      }
+      for (const auto& [idx, eStrip] : contributions) {
+        const auto sim_hit = sim_hits->at(idx);
+        // Equal shares if no energy is deposited (possible when threshold = 0)
+        const double weight = eSum > 0 ? eStrip / eSum : 1. / contributions.size();
+        // create link
+        auto link = links->create();
+        link.setFrom(raw_hit);
+        link.setTo(sim_hit);
+        link.setWeight(weight);
+        // set association
+        auto hitassoc = associations->create();
+        hitassoc.setWeight(weight);
+        hitassoc.setRawHit(raw_hit);
+        hitassoc.setSimHit(sim_hit);
       }
     }
   }
