@@ -20,6 +20,7 @@ add_executable(
   digi_CALOROCDigitization.cc
   calorimetry_CalorimeterCALOROCReco.cc
   calorimetry_EnergyPositionClusterMerger.cc
+  calorimetry_TruthEnergyPositionClusterMerger.cc
   tracking_MPGDHitReconstruction.cc
   tracking_TrackerHitReconstruction.cc
   tracking_ActsGeometryProvider.cc

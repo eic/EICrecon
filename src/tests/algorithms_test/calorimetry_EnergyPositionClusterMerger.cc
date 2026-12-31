@@ -63,6 +63,22 @@ TEST_CASE("EnergyPositionClusterMerger handles optional associations",
     REQUIRE((*merged_assocs)[1].getWeight() == 0.5);
   }
 
+  SECTION("the association with the largest weight is used") {
+    // associations are ordered by particle, so a small contribution can come first
+    ea.setWeight(0.001);
+    auto ea_main = energy_assocs.create();
+    ea_main.setRec(ec);
+    ea_main.setSim(mc_position);
+    ea_main.setWeight(0.999);
+    algo.process({&energy_clusters, &energy_assocs, &position_clusters, &position_assocs},
+                 {merged_clusters.get(), merged_links.get(), merged_assocs.get()});
+    REQUIRE(merged_clusters->size() == 1);
+    REQUIRE(merged_assocs->size() == 1);
+    REQUIRE(merged_links->size() == 1);
+    REQUIRE((*merged_assocs)[0].getSim() == mc_position);
+    REQUIRE((*merged_assocs)[0].getWeight() == 1.0);
+  }
+
   SECTION("only energy association collection available") {
     algo.process({&energy_clusters, &energy_assocs, &position_clusters, nullptr},
                  {merged_clusters.get(), merged_links.get(), merged_assocs.get()});

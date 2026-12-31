@@ -12,7 +12,6 @@
 #include <initializer_list>
 #include <limits>
 #include <optional>
-#include <ranges>
 #include <tuple>
 #include <vector>
 
@@ -21,25 +20,6 @@
 #include "algorithms/interfaces/LinkTruthUtils.h"
 
 namespace eicrecon {
-
-namespace {
-
-  // Find the first association for a cluster; a missing collection is treated as empty
-  std::optional<edm4eic::MCRecoClusterParticleAssociation>
-  find_association(const edm4eic::MCRecoClusterParticleAssociationCollection* assocs,
-                   const edm4eic::Cluster& cluster) {
-    if (assocs == nullptr) {
-      return std::nullopt;
-    }
-    const auto it = std::ranges::find_if(
-        *assocs, [&cluster](const auto& assoc) { return assoc.getRec() == cluster; });
-    if (it == assocs->end()) {
-      return std::nullopt;
-    }
-    return *it;
-  }
-
-} // namespace
 
 void EnergyPositionClusterMerger::process(const Input& input, const Output& output) const {
 
@@ -129,8 +109,8 @@ void EnergyPositionClusterMerger::process(const Input& input, const Output& outp
 
       // find association from energy cluster and position cluster, if available
       // (missing association collections are treated as empty)
-      const auto ea = find_association(energy_assoc, ec);
-      const auto pa = find_association(pos_assoc, pc);
+      const auto ea = truth::bestAssociation(energy_assoc, ec);
+      const auto pa = truth::bestAssociation(pos_assoc, pc);
       if (ea.has_value() && pa.has_value()) {
         // we have two associations
         if (pa->getSim() == ea->getSim()) {
