@@ -78,6 +78,11 @@ TEST_CASE("particles acquire PID", "[PIDLookup]") {
                     9                    // int32_t helicity (9 if unset)
     );
 
+    // Link without a particle, for hits without truth; not used for the lookup, but propagated
+    auto link_without_particle = links_in.create();
+    link_without_particle.setFrom((*parts_in)[0]);
+    link_without_particle.setWeight(1.F);
+
     auto link_in = links_in.create();
     link_in.setFrom((*parts_in)[0]);
     link_in.setTo((*mcparts)[0]);

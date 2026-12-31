@@ -49,7 +49,9 @@ add_executable(
   reco_InclusiveKinematicsESigma.cc
   reco_InclusiveKinematicsElectron.cc
   reco_InclusiveKinematicsTruth.cc
+  reco_MatchClusters.cc
   reco_ScatteredElectronsTruth.cc
+  reco_Truthiness.cc
   calorimetry_CalorimeterCALOROCRecoLRMerger.cc)
 
 # Add Acts version definitions to test executable
