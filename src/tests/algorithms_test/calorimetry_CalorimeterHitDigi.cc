@@ -17,6 +17,7 @@
 #include <edm4hep/RawCalorimeterHitCollection.h>
 #include <edm4hep/SimCalorimeterHitCollection.h>
 #include <edm4hep/Vector3f.h>
+#include <podio/ObjectID.h>
 #include <podio/detail/Link.h>
 #include <spdlog/common.h>
 #include <spdlog/logger.h>
