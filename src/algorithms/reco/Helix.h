@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <Evaluator/DD4hepUnits.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4eic/TrackParametersCollection.h>
 #include <edm4eic/unit_system.h>
@@ -90,8 +91,8 @@ public:
   double pathLength(double x, double y) const;
 
   /// path lengths at dca between two helices
-  std::pair<double, double> pathLengths(const Helix&, double minStepSize = 10 * edm4eic::unit::um,
-                                        double minRange = 10 * edm4eic::unit::cm) const;
+  std::pair<double, double> pathLengths(const Helix&, double minStepSize = 10 * dd4hep::um,
+                                        double minRange = 10 * dd4hep::cm) const;
 
   /// minimal distance between point and helix
   double distance(const edm4hep::Vector3f& p, bool scanPeriods = true) const;

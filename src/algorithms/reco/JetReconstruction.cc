@@ -163,6 +163,11 @@ void JetReconstruction<InputT>::process(
     // link constituents to jet
     std::vector<PseudoJet> csts = jets[i].constituents();
     for (const auto& cst : csts) {
+      // explicit ghosts (area calculation) have no input particle: negative user_index()
+      // (FastJet's default is -1)
+      if (cst.user_index() < 0) {
+        continue;
+      }
       jet_output.addToConstituents(input_collection->at(cst.user_index()));
     } // for constituent j
   } // for jet i
