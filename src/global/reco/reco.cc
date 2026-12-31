@@ -312,9 +312,18 @@ void InitPlugin(JApplication* app) {
        "ForwardOffMRecLabFrameParticles"},
       {"ReconstructedTruthSeededChargedLambdas"}, {}, app));
 
+  // Scattered electron to exclude from the hadronic final state. Unlike ScatteredElectronsTruth,
+  // which selects from the charged particles, this selects from the particles that are summed, so
+  // it includes electrons reconstructed only as a cluster, and matches electrons without a track.
+  app->Add(new JOmniFactoryGeneratorT<ScatteredElectronsTruth_factory>(
+      "ScatteredElectronsTruthForHFS",
+      {"MCParticles", "ReconstructedParticles", "ReconstructedParticleAssociations"},
+      {"ScatteredElectronsTruthForHFS"}, app));
+
   app->Add(new JOmniFactoryGeneratorT<HadronicFinalState_factory<HadronicFinalState>>(
       "HadronicFinalState",
-      {"MCBeamElectrons", "MCBeamHadrons", "ScatteredElectronsTruth", "ReconstructedParticles"},
+      {"MCBeamElectrons", "MCBeamHadrons", "ScatteredElectronsTruthForHFS",
+       "ReconstructedParticles"},
       {"HadronicFinalState"}, app));
 
   // Generator-level hadronic final state of the signal interaction

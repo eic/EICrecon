@@ -8,9 +8,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <edm4eic/ClusterCollection.h>
 #include <edm4eic/HadronicFinalStateCollection.h>
 #include <edm4eic/InclusiveKinematicsCollection.h>
+#include <edm4eic/MCRecoClusterParticleAssociationCollection.h>
 #include <edm4eic/MCRecoParticleAssociationCollection.h>
+#include <edm4eic/MCRecoParticleLinkCollection.h>
 #include <edm4eic/ReconstructedParticleCollection.h>
 #include <edm4eic/TrackCollection.h>
 #include <edm4hep/MCParticleCollection.h>
@@ -31,6 +34,7 @@
 #include "algorithms/reco/HadronicFinalStateSums.h"
 #include "algorithms/reco/HadronicFinalStateTruth.h"
 #include "algorithms/reco/InclusiveKinematicsJB.h"
+#include "algorithms/reco/MatchClusters.h"
 #include "algorithms/reco/ScatteredElectronsTruth.h"
 
 using Catch::Matchers::WithinRel;
@@ -302,7 +306,9 @@ TEST_CASE("Hadronic final state: scattered electron matched by track", "[Hadroni
   auto ef_track = tracks.create();
   auto h_track  = tracks.create();
 
+  // Distinct collection IDs, as in an event: otherwise a clone has the object ID of its original
   edm4eic::ReconstructedParticleCollection charged;
+  charged.setID(1);
   auto ef_charged = charged.create();
   ef_charged.setMomentum({3, 1, -10});
   ef_charged.setEnergy(electron(3, 1, -10).E());
@@ -313,6 +319,7 @@ TEST_CASE("Hadronic final state: scattered electron matched by track", "[Hadroni
   h_charged.addToTracks(h_track);
 
   edm4eic::ReconstructedParticleCollection particles;
+  particles.setID(2);
   for (const auto& p : charged) {
     particles.push_back(p.clone());
   }
@@ -346,6 +353,87 @@ TEST_CASE("Hadronic final state: scattered electron matched by track", "[Hadroni
     REQUIRE(hfs.size() == 1);
     CHECK(hfs[0].getHadrons().size() == 3);
   }
+}
+
+TEST_CASE("Hadronic final state: scattered electron without a track",
+          "[ScatteredElectronsTruth][HadronicFinalState]") {
+  // As in reco.cc: MatchClusters clones the charged particles and adds neutrals for the remaining
+  // clusters, and the scattered electron is selected from the resulting particles
+  const auto ef = electron(3, 1, -10);
+  const auto h  = massless(-3, -1, 20);
+
+  Event event;
+  auto ei_p = event.add(11, 4, k, -1);
+  event.add(2212, 4, P, 1);
+  auto ef_p = event.add(11, 1, ef, -1);
+  auto h_p  = event.add(211, 1, h, 1);
+  Event::link(ei_p, ef_p);
+
+  // Distinct collection IDs, as in an event: otherwise a clone has the object ID of its original
+  edm4eic::TrackCollection tracks;
+  edm4eic::ReconstructedParticleCollection charged;
+  charged.setID(1);
+  edm4eic::MCRecoParticleAssociationCollection charged_assoc;
+  edm4eic::ClusterCollection clusters;
+  edm4eic::MCRecoClusterParticleAssociationCollection cluster_assoc;
+
+  const auto add_charged = [&](const edm4hep::MCParticle& mc, const PxPyPzEVector& p) {
+    auto rc = charged.create();
+    rc.setPDG(mc.getPDG());
+    rc.setCharge(mc.getCharge());
+    rc.setMomentum(
+        {static_cast<float>(p.Px()), static_cast<float>(p.Py()), static_cast<float>(p.Pz())});
+    rc.setEnergy(p.E());
+    auto assoc = charged_assoc.create();
+    assoc.setRec(rc);
+    assoc.setSim(mc);
+    assoc.setWeight(1.);
+    return rc;
+  };
+
+  add_charged(h_p, h).addToTracks(tracks.create());
+
+  SECTION("charged particle without track relation") { add_charged(ef_p, ef); }
+
+  SECTION("neutral particle from a cluster") {
+    auto cluster = clusters.create();
+    cluster.setEnergy(ef.E());
+    cluster.setPosition({300, 100, -1000});
+    auto assoc = cluster_assoc.create();
+    assoc.setRec(cluster);
+    assoc.setSim(ef_p);
+    assoc.setWeight(1.);
+  }
+
+  edm4eic::ReconstructedParticleCollection particles;
+  particles.setID(2);
+  edm4eic::MCRecoParticleLinkCollection particle_links;
+  edm4eic::MCRecoParticleAssociationCollection particle_assoc;
+  eicrecon::MatchClusters match("MatchClusters");
+  match.level(algorithms::LogLevel::kDebug);
+  match.init();
+  match.process({&event.parts, &charged, &charged_assoc, &clusters, &cluster_assoc},
+                {&particles, &particle_links, &particle_assoc});
+  REQUIRE(particles.size() == 2);
+
+  edm4eic::ReconstructedParticleCollection escat;
+  eicrecon::ScatteredElectronsTruth scat("ScatteredElectronsTruthForHFS");
+  scat.level(algorithms::LogLevel::kDebug);
+  scat.init();
+  scat.process({&event.parts, &particles, &particle_assoc}, {&escat});
+  REQUIRE(escat.size() == 1);
+
+  edm4eic::HadronicFinalStateCollection hfs;
+  eicrecon::HadronicFinalState algo("HadronicFinalState");
+  algo.level(algorithms::LogLevel::kDebug);
+  algo.init();
+  algo.process({&event.beam_electrons, &event.beam_hadrons, &escat, &particles}, {&hfs});
+
+  // Only the hadron is left, the first charged particle
+  REQUIRE(hfs.size() == 1);
+  const auto hadrons = hfs[0].getHadrons();
+  REQUIRE(hadrons.size() == 1);
+  CHECK(hadrons[0].getObjectID() == particles[0].getObjectID());
 }
 
 TEST_CASE("Hadronic final state truth: photons radiated from the lepton line are excluded",
