@@ -1,3 +1,10 @@
+# Suppress by function, not by shared library: a library entry also hides leaks of
+# objects that EICrecon itself allocates through that library.
+# LSan also ignores everything reachable from a suppressed allocation.
+
+# Acts tracking volumes that keep each other alive through their boundary surfaces;
+# the rest of the volume tree is reachable from these.
+leak:Acts::TrackingVolume::createBoundarySurfaces
 leak:CherenkovPID::AddMassHypothesis
 leak:IRT2::ReconstructionFactory::JsonParser
 leak:DataInterpolation::CreateLookupTable
@@ -6,9 +13,11 @@ leak:dd4hep::DetElementObject::clone
 leak:dd4hep::detail::VolumeManager_Populator::scanPhysicalVolume
 leak:dd4hep::Header::Header
 leak:dd4hep::VisAttr::VisAttr
-leak:libActsCore.so
-leak:libCling.so
-leak:libCore.so
-leak:libonnxruntime.so
 leak:ROOT::new_ROOTcLcLRNTuple
 leak:TGeoTessellated::BuildBVH
+# ROOT is built without frame pointers, so these stacks end at the TObject allocator and
+# the callers cannot be matched. This therefore hides every leaked TObject. Known callers:
+# - TGDMLParse::PosProcess, TGDMLParse::RotProcess (ROOT)
+# - TGeoPhysicalNode::TGeoPhysicalNode, from dd4hep::rec::CellIDPositionConverter::cellID
+# - richgeo::IrtGeoDRICH::DD4hep_to_IRT (EICrecon)
+leak:TStorage::ObjectAlloc
