@@ -19,6 +19,7 @@
 #include <TRef.h>
 #include <TVector3.h>
 #include <fmt/format.h>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <map>
@@ -80,19 +81,21 @@ void richgeo::IrtGeoPFRICH::DD4hep_to_IRT() {
       m_irtDetector,                  // Cherenkov detector
       RadiatorName(kAerogel).c_str(), // name
       0,                              // path
-      (G4LogicalVolume*)(0x1),        // G4LogicalVolume (inaccessible? use an integer instead)
-      nullptr,                        // G4RadiatorMaterial
-      aerogelFlatSurface,             // surface
-      aerogelThickness                // surface thickness
+      std::bit_cast<G4LogicalVolume*>(
+          std::uintptr_t{0x1}), // G4LogicalVolume (inaccessible? use an integer instead)
+      nullptr,                  // G4RadiatorMaterial
+      aerogelFlatSurface,       // surface
+      aerogelThickness          // surface thickness
   );
   auto* filterFlatRadiator = m_irtDetectorCollection->AddFlatRadiator(
-      m_irtDetector,           // Cherenkov detector
-      "Filter",                // name
-      0,                       // path
-      (G4LogicalVolume*)(0x2), // G4LogicalVolume (inaccessible? use an integer instead)
-      nullptr,                 // G4RadiatorMaterial
-      filterFlatSurface,       // surface
-      filterThickness          // surface thickness
+      m_irtDetector, // Cherenkov detector
+      "Filter",      // name
+      0,             // path
+      std::bit_cast<G4LogicalVolume*>(
+          std::uintptr_t{0x2}), // G4LogicalVolume (inaccessible? use an integer instead)
+      nullptr,                  // G4RadiatorMaterial
+      filterFlatSurface,        // surface
+      filterThickness           // surface thickness
   );
   // the radiators refer to surfaces cloned by AddFlatRadiator
   for (auto* radiator : {aerogelFlatRadiator, filterFlatRadiator}) {
@@ -163,7 +166,8 @@ void richgeo::IrtGeoPFRICH::DD4hep_to_IRT() {
       // create the optical surface
       auto* sensorFlatSurface = OwnSurface(new FlatSurface(
           TVector3(posSensorSurface.x(), posSensorSurface.y(), posSensorSurface.z()),
-          TVector3(sensorGlobalNormX), TVector3(sensorGlobalNormY)));
+          TVector3(static_cast<const Double_t*>(sensorGlobalNormX)),
+          TVector3(static_cast<const Double_t*>(sensorGlobalNormY))));
       m_irtDetector->CreatePhotonDetectorInstance(
           0,                         // sector
           m_irtPhotonDetector.get(), // CherenkovPhotonDetector

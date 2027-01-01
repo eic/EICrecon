@@ -19,6 +19,7 @@
 #include <Parsers/Primitives.h>
 #include <TRef.h>
 #include <fmt/format.h>
+#include <bit>
 #include <cstdint>
 #include <format>
 #include <map>
@@ -87,19 +88,21 @@ void richgeo::IrtGeoDRICH::DD4hep_to_IRT() {
         m_irtDetector,                  // Cherenkov detector
         RadiatorName(kAerogel).c_str(), // name
         isec,                           // path
-        (G4LogicalVolume*)(0x1),        // G4LogicalVolume (inaccessible? use an integer instead)
-        nullptr,                        // G4RadiatorMaterial
-        aerogelFlatSurface,             // surface
-        aerogelThickness                // surface thickness
+        std::bit_cast<G4LogicalVolume*>(
+            std::uintptr_t{0x1}), // G4LogicalVolume (inaccessible? use an integer instead)
+        nullptr,                  // G4RadiatorMaterial
+        aerogelFlatSurface,       // surface
+        aerogelThickness          // surface thickness
     );
     auto* filterFlatRadiator = m_irtDetectorCollection->AddFlatRadiator(
-        m_irtDetector,           // Cherenkov detector
-        "Filter",                // name
-        isec,                    // path
-        (G4LogicalVolume*)(0x2), // G4LogicalVolume (inaccessible? use an integer instead)
-        nullptr,                 // G4RadiatorMaterial
-        filterFlatSurface,       // surface
-        filterThickness          // surface thickness
+        m_irtDetector, // Cherenkov detector
+        "Filter",      // name
+        isec,          // path
+        std::bit_cast<G4LogicalVolume*>(
+            std::uintptr_t{0x2}), // G4LogicalVolume (inaccessible? use an integer instead)
+        nullptr,                  // G4RadiatorMaterial
+        filterFlatSurface,        // surface
+        filterThickness           // surface thickness
     );
     // the radiators refer to surfaces cloned by AddFlatRadiator
     for (auto* radiator : {aerogelFlatRadiator, filterFlatRadiator}) {
