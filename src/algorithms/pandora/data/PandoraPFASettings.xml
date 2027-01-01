@@ -4,7 +4,10 @@
 
      Lengths are in mm and energies in GeV. "Fine" parameters apply to the electromagnetic and
      "Coarse" parameters to the hadronic calorimeters; "PadWidths" are in units of the cell size.
-     Values can be changed with the settingsOverrides parameter of the PandoraPFA factory.
+
+     The PandoraPFA factory has a parameter for most of the values, named Section:Parameter, which
+     replaces the value in this file. The values here are the defaults of these parameters. Other
+     values can be changed with the settingsOverrides parameter.
 -->
 <pandora>
 

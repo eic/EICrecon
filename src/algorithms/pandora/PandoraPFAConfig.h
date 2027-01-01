@@ -45,6 +45,64 @@ struct PandoraCalorimeterConfig {
   unsigned int nLayers{1};    ///< number of pseudo-layers; deeper hits are put in the last one
 };
 
+/// Values for the Pandora settings. Each structure is one section of the settings XML file, an
+/// algorithm type or a plugin, and each member is the parameter with the same name. The values are
+/// set in all sections of this name which the settings file has; the file defines which algorithms
+/// run, and the parameters which are not listed here.
+///
+/// Lengths are in mm and energies in GeV. "Fine" parameters apply to the electromagnetic and
+/// "Coarse" parameters to the hadronic calorimeters; "PadWidths" are in units of the cell size.
+
+/// Identification of electromagnetic showers, which are photons if they have no track.
+struct PandoraEmShowerIdConfig {
+  double maxHadronicFraction{0.15}; ///< largest fraction of the energy in hadronic calorimeters
+};
+
+/// Identification of electrons: an electromagnetic shower with one track.
+struct PandoraElectronIdConfig {
+  double maxHadronicFraction{0.15}; ///< largest fraction of the energy in hadronic calorimeters
+  double minEnergyOverMomentum{0.75};
+  double maxEnergyOverMomentum{1.25};
+};
+
+/// Cone clustering, in all calorimeters together.
+struct PandoraConeClusteringConfig {
+  unsigned int layersToStepBackFine{3};
+  unsigned int layersToStepBackCoarse{3};
+  double sameLayerPadWidthsFine{2.5};
+  double sameLayerPadWidthsCoarse{2.5};
+  /// These two have to be larger than the distance between the electromagnetic and hadronic
+  /// calorimeters, which is up to 2 m.
+  double coneApproachMaxSeparation{3000};
+  double maxClusterDirProjection{3000};
+  double minClusterDirProjection{-10};
+  double tanConeAngleFine{0.3};
+  double tanConeAngleCoarse{0.5};
+  double additionalPadWidthsFine{2.5};
+  double additionalPadWidthsCoarse{2.5};
+  double maxTrackSeedSeparation{100};
+  unsigned int maxLayersToTrackSeed{3};
+  unsigned int maxLayersToTrackLikeHit{3};
+  double trackPathWidth{2};
+};
+
+/// Association of tracks with clusters. The parallel distance has to cover the depth of the hits
+/// in the endcaps, which are in the middle of the crystals or towers.
+struct PandoraTrackClusterAssociationConfig {
+  double maxTrackClusterDistance{100};
+  unsigned int maxSearchLayer{9};
+  double parallelDistanceCut{250};
+  double minTrackClusterCosAngle{0};
+  double lowEnergyCut{0.2};
+};
+
+/// Creation of the particle flow objects.
+struct PandoraPfoCreationConfig {
+  double minClusterHadronicEnergy{0.1};
+  double minClusterElectromagneticEnergy{0.1};
+  unsigned int minHitsInCluster{3};
+};
+
 /// Configuration for the PandoraPFA-based particle flow algorithm.
 struct PandoraPFAConfig {
 
@@ -52,8 +110,14 @@ struct PandoraPFAConfig {
   /// first, and then in the directory where EICrecon installs its Pandora settings.
   std::string pandoraSettingsFile{"PandoraPFASettings.xml"};
 
-  /// Changes to the values in the settings file, as "Section/Parameter=value", for example
-  /// "PfoCreation/MinClusterHadronicEnergy=0.5". The parameter must be present in the file.
+  /// Values for the settings, which replace those in the settings file.
+  PandoraEmShowerIdConfig emShowerId{};
+  PandoraElectronIdConfig electronId{};
+  PandoraConeClusteringConfig coneClustering{};
+  PandoraTrackClusterAssociationConfig trackClusterAssociation{};
+  PandoraPfoCreationConfig pfoCreation{};
+  /// Further changes to the settings, as "Section/Parameter=value", for parameters which are
+  /// not listed above. The parameter must be present in the file. These are applied last.
   std::vector<std::string> settingsOverrides;
 
   /// Calorimeters, ordered from the inside to the outside within each region.

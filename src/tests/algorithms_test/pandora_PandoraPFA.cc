@@ -17,11 +17,14 @@
 #include <edm4eic/TrackSegmentCollection.h>
 #include <edm4hep/Vector3f.h>
 #include <podio/RelationRange.h>
+#include <catch2/matchers/catch_matchers_container_properties.hpp>
 #include <cmath>
+#include <fstream>
 #include <gsl/pointers>
 #include <initializer_list>
 #include <limits>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -357,6 +360,60 @@ TEST_CASE("PandoraPFA uses the settings overrides", "[PandoraPFA]") {
   event.addBarrelShower(0.F);
   event.process(*algo);
   CHECK(event.particles.empty());
+}
+
+TEST_CASE("PandoraPFA uses the settings values of the configuration", "[PandoraPFA]") {
+  auto cfg                                        = makeConfig();
+  cfg.pfoCreation.minClusterHadronicEnergy        = 10;
+  cfg.pfoCreation.minClusterElectromagneticEnergy = 10;
+  const auto algo                                 = makeAlgorithm(cfg);
+
+  Event event;
+  event.addBarrelShower(0.F);
+  event.process(*algo);
+  CHECK(event.particles.empty());
+}
+
+TEST_CASE("Pandora settings file has the default values of the configuration", "[PandoraPFA]") {
+  std::ifstream stream(PANDORA_TEST_SETTINGS);
+  std::stringstream content;
+  content << stream.rdbuf();
+  REQUIRE(stream);
+
+  const auto values = eicrecon::pandoraSettingsValues(PandoraPFAConfig{});
+  CHECK(values.size() == 27);
+  std::vector<std::string> changed;
+  eicrecon::applyXmlParameterOverrides(content.str(), {}, values, &changed);
+  CHECK_THAT(changed, Catch::Matchers::IsEmpty());
+}
+
+TEST_CASE("Pandora XML values", "[PandoraPFA]") {
+  const std::string xml = "<pandora><Plugin><Cut>1</Cut></Plugin>"
+                          "<algorithm type=\"Parent\"><Cut>2</Cut>"
+                          "<algorithm type=\"Daughter\"/></algorithm></pandora>";
+  std::vector<std::string> changed;
+
+  SECTION("a value is changed, or added to a section which does not have it") {
+    const auto result = eicrecon::applyXmlParameterOverrides(
+        xml, {}, {"Plugin/Cut=3", "Daughter/Cut=4", "Parent/Cut=2.0"}, &changed);
+    CHECK_THAT(result, ContainsSubstring("<Cut>3</Cut>"));
+    CHECK_THAT(result, ContainsSubstring("<Cut>4</Cut>"));
+    CHECK(changed == std::vector<std::string>{"Plugin/Cut: 1 -> 3", "Daughter/Cut: not set -> 4"});
+  }
+  SECTION("a value for a section which is not present is ignored") {
+    const auto result = eicrecon::applyXmlParameterOverrides(xml, {}, {"Other/Cut=3"}, &changed);
+    CHECK_THAT(result, !ContainsSubstring("3"));
+    CHECK(changed.empty());
+  }
+  SECTION("overrides are applied after the values") {
+    const auto result =
+        eicrecon::applyXmlParameterOverrides(xml, {"Plugin/Cut=5"}, {"Plugin/Cut=3"}, &changed);
+    CHECK_THAT(result, ContainsSubstring("<Cut>5</Cut>"));
+    CHECK_THAT(result, !ContainsSubstring("<Cut>3</Cut>"));
+  }
+  SECTION("values which are not of the form Section/Parameter=value are rejected") {
+    CHECK_THROWS_AS(eicrecon::applyXmlParameterOverrides(xml, {}, {"Cut=1"}), std::runtime_error);
+  }
 }
 
 TEST_CASE("Pandora XML overrides", "[PandoraPFA]") {

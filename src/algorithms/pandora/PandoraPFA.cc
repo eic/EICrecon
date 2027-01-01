@@ -165,24 +165,27 @@ void PandoraPFA::readSettings() const {
   const auto file = findSettingsFile(m_cfg.pandoraSettingsFile);
   info("Loading Pandora settings from '{}'", file.string());
 
-  if (m_cfg.settingsOverrides.empty()) {
-    require(PandoraApi::ReadSettings(*m_pandora, file.string()), "read '" + file.string() + "'");
-    return;
-  }
-
-  for (const auto& entry : m_cfg.settingsOverrides) {
-    info("Pandora settings override: {}", entry);
-  }
   std::ifstream stream(file);
   std::stringstream content;
   content << stream.rdbuf();
   if (!stream) {
     throw std::runtime_error("PandoraPFA: could not read '" + file.string() + "'");
   }
+  std::vector<std::string> changed;
+  const auto settings = applyXmlParameterOverrides(content.str(), m_cfg.settingsOverrides,
+                                                   pandoraSettingsValues(m_cfg), &changed);
+  if (changed.empty()) {
+    require(PandoraApi::ReadSettings(*m_pandora, file.string()), "read '" + file.string() + "'");
+    return;
+  }
+
+  for (const auto& entry : changed) {
+    info("Pandora setting which differs from the file: {}", entry);
+  }
   // Pandora can only read its settings from a file
-  const TemporaryFile modified(applyXmlParameterOverrides(content.str(), m_cfg.settingsOverrides));
+  const TemporaryFile modified(settings);
   require(PandoraApi::ReadSettings(*m_pandora, modified.path()),
-          "read '" + file.string() + "' with overrides");
+          "read '" + file.string() + "' with changes");
 }
 
 void PandoraPFA::process(const PandoraPFA::Input& input, const PandoraPFA::Output& output) const {

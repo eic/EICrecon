@@ -43,7 +43,101 @@ private:
       "Pandora settings XML file; relative to the working directory or the installed settings"};
   ParameterRef<std::vector<std::string>> m_settingsOverrides{
       this, "settingsOverrides", config().settingsOverrides,
-      "Changes to the Pandora settings, as Section/Parameter=value"};
+      "Further changes to the Pandora settings, as Section/Parameter=value"};
+
+  // Values for the Pandora settings, which replace those in the settings file. The names are
+  // those of the section and the parameter in the settings file.
+  ParameterRef<double> m_emShowerIdMaxHadronicFraction{
+      this, "EmShowerId:MaxHadronicFraction", config().emShowerId.maxHadronicFraction,
+      "largest fraction of the energy in hadronic calorimeters, for a photon"};
+  ParameterRef<double> m_electronIdMaxHadronicFraction{
+      this, "ElectronId:MaxHadronicFraction", config().electronId.maxHadronicFraction,
+      "largest fraction of the energy in hadronic calorimeters, for an electron"};
+  ParameterRef<double> m_electronIdMinEnergyOverMomentum{this, "ElectronId:MinEnergyOverMomentum",
+                                                         config().electronId.minEnergyOverMomentum,
+                                                         "smallest E/p of an electron"};
+  ParameterRef<double> m_electronIdMaxEnergyOverMomentum{this, "ElectronId:MaxEnergyOverMomentum",
+                                                         config().electronId.maxEnergyOverMomentum,
+                                                         "largest E/p of an electron"};
+  ParameterRef<unsigned int> m_coneClusteringLayersToStepBackFine{
+      this, "ConeClustering:LayersToStepBackFine", config().coneClustering.layersToStepBackFine,
+      "layers to look back for a cluster, electromagnetic"};
+  ParameterRef<unsigned int> m_coneClusteringLayersToStepBackCoarse{
+      this, "ConeClustering:LayersToStepBackCoarse", config().coneClustering.layersToStepBackCoarse,
+      "layers to look back for a cluster, hadronic"};
+  ParameterRef<double> m_coneClusteringSameLayerPadWidthsFine{
+      this, "ConeClustering:SameLayerPadWidthsFine", config().coneClustering.sameLayerPadWidthsFine,
+      "distance to a hit in the same layer [cells], electromagnetic"};
+  ParameterRef<double> m_coneClusteringSameLayerPadWidthsCoarse{
+      this, "ConeClustering:SameLayerPadWidthsCoarse",
+      config().coneClustering.sameLayerPadWidthsCoarse,
+      "distance to a hit in the same layer [cells], hadronic"};
+  ParameterRef<double> m_coneClusteringConeApproachMaxSeparation{
+      this, "ConeClustering:ConeApproachMaxSeparation",
+      config().coneClustering.coneApproachMaxSeparation,
+      "largest distance between a hit and a cluster [mm]"};
+  ParameterRef<double> m_coneClusteringMaxClusterDirProjection{
+      this, "ConeClustering:MaxClusterDirProjection",
+      config().coneClustering.maxClusterDirProjection,
+      "largest distance along the cluster direction [mm]"};
+  ParameterRef<double> m_coneClusteringMinClusterDirProjection{
+      this, "ConeClustering:MinClusterDirProjection",
+      config().coneClustering.minClusterDirProjection,
+      "smallest distance along the cluster direction [mm]"};
+  ParameterRef<double> m_coneClusteringTanConeAngleFine{
+      this, "ConeClustering:TanConeAngleFine", config().coneClustering.tanConeAngleFine,
+      "tangent of the cone half-angle, electromagnetic"};
+  ParameterRef<double> m_coneClusteringTanConeAngleCoarse{
+      this, "ConeClustering:TanConeAngleCoarse", config().coneClustering.tanConeAngleCoarse,
+      "tangent of the cone half-angle, hadronic"};
+  ParameterRef<double> m_coneClusteringAdditionalPadWidthsFine{
+      this, "ConeClustering:AdditionalPadWidthsFine",
+      config().coneClustering.additionalPadWidthsFine,
+      "width added to the cone [cells], electromagnetic"};
+  ParameterRef<double> m_coneClusteringAdditionalPadWidthsCoarse{
+      this, "ConeClustering:AdditionalPadWidthsCoarse",
+      config().coneClustering.additionalPadWidthsCoarse,
+      "width added to the cone [cells], hadronic"};
+  ParameterRef<double> m_coneClusteringMaxTrackSeedSeparation{
+      this, "ConeClustering:MaxTrackSeedSeparation", config().coneClustering.maxTrackSeedSeparation,
+      "largest distance between a hit and a track seed [mm]"};
+  ParameterRef<unsigned int> m_coneClusteringMaxLayersToTrackSeed{
+      this, "ConeClustering:MaxLayersToTrackSeed", config().coneClustering.maxLayersToTrackSeed,
+      "layers over which a track seed is used"};
+  ParameterRef<unsigned int> m_coneClusteringMaxLayersToTrackLikeHit{
+      this, "ConeClustering:MaxLayersToTrackLikeHit",
+      config().coneClustering.maxLayersToTrackLikeHit, "layers to look back for a track-like hit"};
+  ParameterRef<double> m_coneClusteringTrackPathWidth{this, "ConeClustering:TrackPathWidth",
+                                                      config().coneClustering.trackPathWidth,
+                                                      "width of the track path [cells]"};
+  ParameterRef<double> m_trackClusterAssociationMaxTrackClusterDistance{
+      this, "TrackClusterAssociation:MaxTrackClusterDistance",
+      config().trackClusterAssociation.maxTrackClusterDistance,
+      "largest distance between a track and a cluster [mm]"};
+  ParameterRef<unsigned int> m_trackClusterAssociationMaxSearchLayer{
+      this, "TrackClusterAssociation:MaxSearchLayer",
+      config().trackClusterAssociation.maxSearchLayer,
+      "deepest layer in which a cluster is matched to a track"};
+  ParameterRef<double> m_trackClusterAssociationParallelDistanceCut{
+      this, "TrackClusterAssociation:ParallelDistanceCut",
+      config().trackClusterAssociation.parallelDistanceCut,
+      "largest distance along the track direction [mm]"};
+  ParameterRef<double> m_trackClusterAssociationMinTrackClusterCosAngle{
+      this, "TrackClusterAssociation:MinTrackClusterCosAngle",
+      config().trackClusterAssociation.minTrackClusterCosAngle,
+      "smallest cosine of the angle between track and cluster"};
+  ParameterRef<double> m_trackClusterAssociationLowEnergyCut{
+      this, "TrackClusterAssociation:LowEnergyCut", config().trackClusterAssociation.lowEnergyCut,
+      "clusters below this energy [GeV] go to the track with the closest energy"};
+  ParameterRef<double> m_pfoCreationMinClusterHadronicEnergy{
+      this, "PfoCreation:MinClusterHadronicEnergy", config().pfoCreation.minClusterHadronicEnergy,
+      "smallest energy of a neutral hadron [GeV]"};
+  ParameterRef<double> m_pfoCreationMinClusterElectromagneticEnergy{
+      this, "PfoCreation:MinClusterElectromagneticEnergy",
+      config().pfoCreation.minClusterElectromagneticEnergy, "smallest energy of a photon [GeV]"};
+  ParameterRef<unsigned int> m_pfoCreationMinHitsInCluster{
+      this, "PfoCreation:MinHitsInCluster", config().pfoCreation.minHitsInCluster,
+      "smallest number of hits of a neutral particle"};
 
   // Parameters for each of the calorimeter hit inputs
   struct CaloHitParameters {
