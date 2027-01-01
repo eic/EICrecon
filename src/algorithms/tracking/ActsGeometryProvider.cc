@@ -213,7 +213,15 @@ void ActsGeometryProvider::initialize(const dd4hep::Detector* dd4hep_geo, std::s
       const auto* det_element = dynamic_cast<const ActsPlugins::DD4hepDetectorElement*>(placement);
 
       if (det_element == nullptr) {
-        m_init_log->error("invalid det_element!!! det_element == nullptr ");
+        // Free surface (no DD4hep detector element, e.g. from a Gen3 geometry).
+        // Keyed by Acts geometry ID in a separate map, since these IDs are not
+        // comparable with the DD4hep volume IDs used as keys in m_surfaces.
+        if (surface->geometryId() != Acts::GeometryIdentifier{}) {
+          m_init_log->debug("Free surface with geometry ID: {}", surface->geometryId().value());
+          this->m_freeSurfaces.insert_or_assign(surface->geometryId(), surface);
+        } else {
+          m_init_log->warn("Skipping free surface without geometry ID");
+        }
         return;
       }
 
