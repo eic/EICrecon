@@ -122,6 +122,7 @@ void ActsDD4hepDetector::visitSurface(const Acts::Surface* surface) {
   const auto* det_element = dynamic_cast<const ActsPlugins::DD4hepDetectorElement*>(placement);
 
   if (det_element == nullptr) {
+    // For Gen3: Surfaces don't have detector elements attached the same way
     // Skip surfaces without detector elements - they won't be used for hit-to-surface matching
     return;
   }

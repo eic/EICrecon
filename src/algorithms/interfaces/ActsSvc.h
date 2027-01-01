@@ -49,6 +49,10 @@ private:
   Property<std::string> m_materialMap{this, "MaterialMap", "",
                                       "JSON/CBOR material map file path (empty to disable)"};
 
+  Property<int> m_generation{
+      this, "Generation", 1,
+      "Acts geometry generation (0=auto-detect, 1=Gen1, 3=Gen3; Gen3 requires Acts v47.2+)"};
+
   Property<std::string> m_detectorName{this, "DetectorName", "EIC", "Name of the detector"};
 
   Property<double> m_layerEnvelopeR{this, "LayerEnvelopeR", 1.0,

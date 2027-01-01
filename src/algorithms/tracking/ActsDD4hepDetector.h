@@ -30,7 +30,7 @@ using VolumeSurfaceMap = std::unordered_map<uint64_t, const Acts::Surface*>;
 /// @brief Base class for Acts detector implementations using external DD4hep geometry
 ///
 /// This class provides access to the ACTS tracking geometry, DD4hep detector,
-/// magnetic field, and related contexts. Derived classes implement the
+/// magnetic field, and related contexts. Derived classes (Gen1, Gen3) implement
 /// generation-specific geometry construction.
 class ActsDD4hepDetector {
 public:
