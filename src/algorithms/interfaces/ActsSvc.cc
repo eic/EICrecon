@@ -4,7 +4,13 @@
 #include "ActsSvc.h"
 
 #include <Acts/Definitions/Units.hpp>
+#include <Acts/Geometry/GeometryIdentifier.hpp>
+#include <Acts/Geometry/TrackingVolume.hpp>
 #include <Acts/Material/IMaterialDecorator.hpp>
+#include <Acts/Material/ISurfaceMaterial.hpp>
+#include <Acts/Material/ProtoSurfaceMaterial.hpp>
+#include <Acts/Surfaces/Surface.hpp>
+#include <Acts/Utilities/Logger.hpp>
 #if __has_include(<ActsPlugins/Json/JsonMaterialDecorator.hpp>)
 #include <ActsPlugins/Json/JsonMaterialDecorator.hpp>
 #include <ActsPlugins/Json/MaterialMapJsonConverter.hpp>
@@ -14,6 +20,8 @@
 #endif
 #include <DD4hep/Detector.h>
 #include <spdlog/common.h>
+#include <memory>
+#include <set>
 #include <stdexcept>
 #include <utility>
 
@@ -22,6 +30,76 @@
 #include "extensions/spdlog/SpdlogToActs.h"
 
 namespace algorithms {
+
+namespace {
+
+  /// @brief Material decorator wrapper that tracks per-layer material assignment
+  ///
+  /// Wraps Acts::JsonMaterialDecorator and, for each decorate() call, records
+  /// whether material was assigned to any approach surface in each
+  /// (volume, layer) pair. After geometry conversion, layersWithoutMaterial()
+  /// returns every layer that was visited but never had material assigned to
+  /// any of its approach surfaces.
+  class EpicJsonMaterialDecorator : public Acts::IMaterialDecorator {
+  public:
+    /// Key identifying a layer: (volume id, layer id)
+    using LayerKey = std::pair<Acts::GeometryIdentifier::Value, Acts::GeometryIdentifier::Value>;
+
+    EpicJsonMaterialDecorator(const Acts::MaterialMapJsonConverter::Config& rConfig,
+                              const std::string& jFileName, Acts::Logging::Level level)
+        : m_inner(rConfig, jFileName, level)
+        , m_logger(Acts::getDefaultLogger("MaterialDecorator", level)) {}
+
+    void decorate(Acts::Surface& surface) const override {
+      m_inner.decorate(surface);
+      const auto id = surface.geometryId();
+      ACTS_VERBOSE((hasMaterial(surface) ? "Material" : "No material")
+                   << " assigned to surface with geometryId=(" << id << ")");
+      // Only consider approach surfaces
+      if (id.approach() == 0) {
+        return;
+      }
+      const LayerKey key{id.volume(), id.layer()};
+      m_decoratedLayers.insert(key);
+      if (hasMaterial(surface)) {
+        m_layersWithMaterial.insert(key);
+      }
+    }
+
+    void decorate(Acts::TrackingVolume& volume) const override { m_inner.decorate(volume); }
+
+    /// Every decorated layer that never received material on any approach surface
+    std::set<LayerKey> layersWithoutMaterial() const {
+      std::set<LayerKey> layers;
+      for (const auto& key : m_decoratedLayers) {
+        if (!m_layersWithMaterial.contains(key)) {
+          layers.insert(key);
+        }
+      }
+      return layers;
+    }
+
+  private:
+    /// Proto material only marks a surface for material mapping; it carries no material, but Acts
+    /// leaves it in place on surfaces that are not in the material map.
+    static bool hasMaterial(const Acts::Surface& surface) {
+      const auto* material = surface.surfaceMaterial();
+      return material != nullptr &&
+             dynamic_cast<const Acts::ProtoSurfaceMaterial*>(material) == nullptr &&
+             dynamic_cast<const Acts::ProtoGridSurfaceMaterial*>(material) == nullptr;
+    }
+
+    const Acts::Logger& logger() const { return *m_logger; }
+
+    Acts::JsonMaterialDecorator m_inner;
+    std::unique_ptr<const Acts::Logger> m_logger;
+    /// All (volume, layer) pairs seen during decoration
+    mutable std::set<LayerKey> m_decoratedLayers;
+    /// Subset of decorated layers that had at least one surface with material
+    mutable std::set<LayerKey> m_layersWithMaterial;
+  };
+
+} // namespace
 
 void ActsSvc::init(const dd4hep::Detector* dd4hep_detector) {
   try {
@@ -34,8 +112,8 @@ void ActsSvc::init(const dd4hep::Detector* dd4hep_detector) {
         eicrecon::SpdlogToActsLevel(static_cast<spdlog::level::level_enum>(level()));
 
     // Load material decorator if specified (empty path disables material map loading)
-    const std::string& materialMapPath                           = m_materialMap.value();
-    std::shared_ptr<const Acts::IMaterialDecorator> materialDeco = nullptr;
+    const std::string& materialMapPath                            = m_materialMap.value();
+    std::shared_ptr<const EpicJsonMaterialDecorator> materialDeco = nullptr;
     if (!materialMapPath.empty()) {
       info("Loading material map from file: '{}'", materialMapPath);
       try {
@@ -43,8 +121,8 @@ void ActsSvc::init(const dd4hep::Detector* dd4hep_detector) {
         Acts::MaterialMapJsonConverter::Config jsonGeoConvConfig;
         // Note: could configure context here if needed
 
-        // Create JSON-based material decorator
-        materialDeco = std::make_shared<const Acts::JsonMaterialDecorator>(
+        // Create JSON-based material decorator, wrapped to report undecorated layers
+        materialDeco = std::make_shared<const EpicJsonMaterialDecorator>(
             jsonGeoConvConfig, materialMapPath, acts_log_level);
 
         info("Material map loaded successfully");
@@ -68,6 +146,14 @@ void ActsSvc::init(const dd4hep::Detector* dd4hep_detector) {
 
     info("Acts geometry created successfully with {} surfaces",
          m_acts_detector->surfaceMap().size());
+
+    // Report layers that were visited but never had material assigned
+    if (materialDeco != nullptr) {
+      for (const auto& [volume, layer] : materialDeco->layersWithoutMaterial()) {
+        critical("No material assigned to any approach surface in layer (volume={}, layer={})",
+                 volume, layer);
+      }
+    }
 
   } catch (const std::exception& e) {
     error("Failed to create Acts geometry: {}", e.what());
