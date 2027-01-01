@@ -274,6 +274,9 @@ void CalorimeterHitDigi::process(const CalorimeterHitDigi::Input& input,
     unsigned long long adc = 0;
     unsigned long long tdc = std::llround((time + gaussian(generator) * tRes) * stepTDC);
 
+    // unsmeared energy sum, for the normalization of the link and association weights
+    const double edep_sim = edep;
+
     //smear edep by resolution function before photon and SiPM simulation
     edep *= std::max(0.0, 1.0 + eResRel);
 
@@ -317,12 +320,17 @@ void CalorimeterHitDigi::process(const CalorimeterHitDigi::Input& input,
     rawhit.setTimeStamp(tdc);
     rawhits->push_back(rawhit);
 
+    // normalize weights to a sum of one, with equal weights if there is no energy
+    const double equal_weight = 1.0 / links_staging.size();
+    const auto normalize      = [edep_sim, equal_weight](double e_hit) {
+      return edep_sim > 0 ? e_hit / edep_sim : equal_weight;
+    };
     for (auto& link : links_staging) {
-      link.setWeight(link.getWeight() / edep);
+      link.setWeight(normalize(link.getWeight()));
       links->push_back(link);
     }
     for (auto& assoc : rawassocs_staging) {
-      assoc.setWeight(assoc.getWeight() / edep);
+      assoc.setWeight(normalize(assoc.getWeight()));
       rawassocs->push_back(assoc);
     }
   }

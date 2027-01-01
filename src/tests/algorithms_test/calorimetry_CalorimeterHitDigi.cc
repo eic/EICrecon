@@ -17,11 +17,13 @@
 #include <edm4hep/RawCalorimeterHitCollection.h>
 #include <edm4hep/SimCalorimeterHitCollection.h>
 #include <edm4hep/Vector3f.h>
+#include <podio/ObjectID.h>
 #include <podio/detail/Link.h>
 #include <spdlog/common.h>
 #include <spdlog/logger.h>
 #include <spdlog/spdlog.h>
 #include <cmath>
+#include <cstddef>
 #include <deque>
 #include <gsl/pointers>
 #include <memory>
@@ -152,5 +154,78 @@ TEST_CASE("the clustering algorithm runs", "[CalorimeterHitDigi]") {
     REQUIRE(rawlinks.size() == 2);
     REQUIRE(rawlinks[0].getTo() == (*simhits)[0]);
     REQUIRE(rawlinks[1].getTo() == (*simhits)[0]);
+  }
+
+  SECTION("weights are normalized for several sim hits in a cell") {
+    cfg.capADC        = 555;
+    cfg.dyRangeADC    = 5.0 /* GeV */;
+    cfg.pedMeanADC    = 123;
+    cfg.resolutionTDC = 1.0 * dd4hep::ns;
+    // use windows, such that the time is also defined for hits without energy
+    cfg.integrationWindow = 50.0 * dd4hep::ns;
+
+    std::vector<double> energies;
+    std::vector<double> expected_weights;
+    SECTION("with energy resolution") {
+      cfg.eRes         = {0. * sqrt(dd4hep::GeV), 0.2, 0. * dd4hep::GeV};
+      energies         = {0.5, 0.3, 0.2};
+      expected_weights = {0.5, 0.3, 0.2};
+    }
+    SECTION("with energy smeared to zero in some cells") {
+      // the smearing factor is clamped to zero for about half of the cells
+      cfg.eRes         = {0. * sqrt(dd4hep::GeV), 1000., 0. * dd4hep::GeV};
+      energies         = {0.5, 0.3, 0.2};
+      expected_weights = {0.5, 0.3, 0.2};
+    }
+    SECTION("without energy") {
+      energies         = {0., 0., 0., 0.};
+      expected_weights = {0.25, 0.25, 0.25, 0.25};
+    }
+    algo.level(algorithms::LogLevel(spdlog::level::trace));
+    algo.applyConfig(cfg);
+    algo.init();
+
+    auto headers = std::make_unique<edm4hep::EventHeaderCollection>();
+    headers->create(1, 1, 12345678, 1.0);
+
+    // several cells, to sample several smearing factors
+    const std::size_t n_cells = 16;
+    auto calohits             = std::make_unique<edm4hep::CaloHitContributionCollection>();
+    auto simhits              = std::make_unique<edm4hep::SimCalorimeterHitCollection>();
+    for (std::size_t cell = 0; cell < n_cells; ++cell) {
+      for (double energy : energies) {
+        auto mhit = simhits->create(
+            id_desc.encode({{"system", 255}, {"x", static_cast<int>(cell)}, {"y", 0}}),
+            energy /* GeV */, edm4hep::Vector3f({0., 0., 0.}));
+        mhit.addToContributions(
+            calohits->create(0, energy /* GeV */, 7.0 /* ns */, edm4hep::Vector3f({0., 0., 0.})));
+      }
+    }
+
+    auto rawhits   = std::make_unique<edm4hep::RawCalorimeterHitCollection>();
+    auto rawassocs = std::make_unique<edm4eic::MCRecoCalorimeterHitAssociationCollection>();
+    edm4eic::MCRecoCalorimeterHitLinkCollection rawlinks;
+    algo.process({headers.get(), simhits.get()}, {rawhits.get(), &rawlinks, rawassocs.get()});
+
+    REQUIRE(rawhits->size() == n_cells);
+    REQUIRE(rawlinks.size() == simhits->size());
+    REQUIRE(rawassocs->size() == simhits->size());
+
+    for (const auto& rawhit : *rawhits) {
+      double sum = 0;
+      for (std::size_t i = 0; i < rawlinks.size(); ++i) {
+        // links and associations are identical
+        REQUIRE(rawlinks[i].getFrom() == (*rawassocs)[i].getRawHit());
+        REQUIRE(rawlinks[i].getTo() == (*rawassocs)[i].getSimHit());
+        REQUIRE(rawlinks[i].getWeight() == (*rawassocs)[i].getWeight());
+        if (rawlinks[i].getFrom() == rawhit) {
+          const std::size_t hit = rawlinks[i].getTo().getObjectID().index % energies.size();
+          REQUIRE_THAT(rawlinks[i].getWeight(),
+                       Catch::Matchers::WithinAbs(expected_weights[hit], EPSILON));
+          sum += rawlinks[i].getWeight();
+        }
+      }
+      REQUIRE_THAT(sum, Catch::Matchers::WithinAbs(1.0, EPSILON));
+    }
   }
 }
