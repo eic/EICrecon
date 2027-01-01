@@ -5,12 +5,12 @@
 
 #include <Acts/Definitions/Units.hpp>
 #include <Acts/Geometry/GeometryIdentifier.hpp>
-#include <Acts/Geometry/TrackingVolume.hpp>
 #include <Acts/Material/IMaterialDecorator.hpp>
 #include <Acts/Material/ISurfaceMaterial.hpp>
 #include <Acts/Material/ProtoSurfaceMaterial.hpp>
 #include <Acts/Surfaces/Surface.hpp>
 #include <Acts/Utilities/Logger.hpp>
+#include <boost/container/detail/std_fwd.hpp>
 #if __has_include(<ActsPlugins/Json/JsonMaterialDecorator.hpp>)
 #include <ActsPlugins/Json/JsonMaterialDecorator.hpp>
 #include <ActsPlugins/Json/MaterialMapJsonConverter.hpp>
@@ -21,6 +21,7 @@
 #include <DD4hep/Detector.h>
 #include <spdlog/common.h>
 #include <memory>
+#include <ostream>
 #include <set>
 #include <stdexcept>
 #include <utility>
