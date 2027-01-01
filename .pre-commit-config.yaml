@@ -27,3 +27,14 @@ repos:
   - id: cmake-format
   - id: cmake-lint
     args: [--config-files=.github/cmake-lint.py]
+- repo: https://github.com/astral-sh/ruff-pre-commit
+  rev: v0.16.9
+  hooks:
+  # Python frontend only (scope and settings in ruff.toml)
+  - id: ruff-check
+    args: [--fix]
+    files: ^(src/python/.*\.(py|in)|src/python/scripts/eicrecon-py|src/scripts/compare_collections\.py)$
+    types_or: [file]
+  - id: ruff-format
+    files: ^(src/python/.*\.(py|in)|src/python/scripts/eicrecon-py|src/scripts/compare_collections\.py)$
+    types_or: [file]
