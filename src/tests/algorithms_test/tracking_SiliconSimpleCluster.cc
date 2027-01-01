@@ -116,6 +116,48 @@ TEST_CASE("the clustering algorithm runs", "[FarDetectorTrackerCluster]") {
     REQUIRE(clusterPositions.size() == 2);
     REQUIRE(clusterPositions[0].getHits().size() == 1);
     REQUIRE(clusterPositions[1].getHits().size() == 1);
+    // each cluster is at the position of its only hit
+    REQUIRE(clusterPositions[0].getLoc()[0] == 0.0);
+    REQUIRE(clusterPositions[0].getLoc()[1] == 10.0);
+    REQUIRE(clusterPositions[0].getWeights()[0] == 1.0);
+    REQUIRE(clusterPositions[1].getLoc()[0] == 10.0);
+    REQUIRE(clusterPositions[1].getLoc()[1] == 0.0);
+    REQUIRE(clusterPositions[1].getWeights()[0] == 1.0);
+  }
+
+  SECTION("on two adjacent pixels without a positive energy sum") {
+    // all hits are weighted equally
+    const auto [edep1, edep2] =
+        GENERATE(std::pair{0.0F, 0.0F}, std::pair{5.0F, -5.0F}, std::pair{1.0F, -5.0F});
+
+    edm4eic::TrackerHitCollection hits_coll;
+    hits_coll.create(id_desc.encode({{"system", 255}, {"x", 0}, {"y", 0}}), // std::uint64_t cellID,
+                     edm4hep::Vector3f(0.0, 0.0, 0.0),                      // Vector3f position,
+                     edm4eic::CovDiag3f(),                                  // Cov3f cov,
+                     5.0,                                                   // float time
+                     0.0,                                                   // float timeError,
+                     edep1,                                                 // float edep,
+                     0.0                                                    // float edepError
+    );
+    hits_coll.create(id_desc.encode({{"system", 255}, {"x", 1}, {"y", 0}}), // std::uint64_t cellID,
+                     edm4hep::Vector3f(0.0, 0.0, 0.0),                      // Vector3f position,
+                     edm4eic::CovDiag3f(),                                  // Cov3f cov,
+                     5.0,                                                   // float time
+                     0.0,                                                   // float timeError,
+                     edep2,                                                 // float edep,
+                     0.0                                                    // float edepError
+    );
+
+    edm4eic::Measurement2DCollection clusterPositions;
+    algo.ClusterHits(hits_coll, clusterPositions);
+
+    REQUIRE(clusterPositions.size() == 1);
+    REQUIRE(clusterPositions[0].getHits().size() == 2);
+    REQUIRE(clusterPositions[0].getLoc()[0] == 0.5);
+    REQUIRE(clusterPositions[0].getLoc()[1] == 0.0);
+    REQUIRE(clusterPositions[0].getWeights().size() == 2);
+    REQUIRE(clusterPositions[0].getWeights()[0] == 0.5);
+    REQUIRE(clusterPositions[0].getWeights()[1] == 0.5);
   }
 
   SECTION("on two adjacent pixels") {
