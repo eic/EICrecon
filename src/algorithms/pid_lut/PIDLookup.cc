@@ -8,12 +8,9 @@
 #include <edm4hep/Vector3f.h>
 #include <edm4hep/utils/vector_utils.h>
 #include <podio/LinkNavigator.h>
-#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <cmath>
 #include <exception>
-#include <limits>
-#include <memory>
 #include <random>
 #include <stdexcept>
 #include <tuple>
@@ -70,34 +67,21 @@ void PIDLookup::process(const Input& input, const Output& output) const {
     auto recopart = recopart_without_pid.clone();
 
     // Find MCParticle from links and propagate the relevant ones further
-    edm4hep::MCParticle best_sim;
-    float best_weight = std::numeric_limits<float>::lowest();
-    bool has_best     = false;
-    for (const auto& [sim_particle, weight] : link_nav.linked(recopart_without_pid)) {
-      if (!has_best || best_weight < weight) {
-        best_sim    = sim_particle;
-        best_weight = weight;
-        has_best    = true;
-      }
-      auto link_out = partlinks_out->create();
-      link_out.setFrom(recopart);
-      link_out.setTo(sim_particle);
-      link_out.setWeight(weight);
-      auto assoc_out = partassocs_out->create();
-      assoc_out.setRec(recopart);
-      assoc_out.setSim(sim_particle);
-      assoc_out.setWeight(weight);
+    const auto linked_particles = link_nav.linked(recopart_without_pid);
+    for (const auto& [sim_particle, weight] : linked_particles) {
+      truth::addWeightedRelation(recopart, sim_particle, weight, partlinks_out, partassocs_out);
     }
-    if (!has_best) {
+    const auto best = truth::bestLinked(linked_particles);
+    if (!best) {
       recoparts_out->push_back(recopart);
       continue;
     }
 
-    edm4hep::MCParticle mcpart = best_sim;
+    const edm4hep::MCParticle mcpart = best->o;
 
     int true_pdg    = mcpart.getPDG();
-    int true_charge = mcpart.getCharge();
-    int charge      = recopart.getCharge();
+    int true_charge = static_cast<int>(mcpart.getCharge());
+    int charge      = static_cast<int>(recopart.getCharge());
     double momentum = edm4hep::utils::magnitude(recopart.getMomentum());
 
     double theta = edm4hep::utils::anglePolar(recopart.getMomentum()) / M_PI * 180.;

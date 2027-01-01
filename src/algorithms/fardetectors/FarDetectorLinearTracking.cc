@@ -21,7 +21,6 @@
 #include <edm4hep/utils/vector_utils.h>
 #include <podio/LinkNavigator.h>
 #include <podio/RelationRange.h>
-#include <podio/detail/Link.h>
 #include <Eigen/Geometry>
 #include <Eigen/Householder>
 #include <Eigen/Jacobi>
@@ -31,7 +30,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
-#include <memory>
 #include <new>
 #include <tuple>
 #include <utility>
@@ -219,14 +217,9 @@ void FarDetectorLinearTracking::checkHitCombination(
   // Create track associations for each particle
   if (do_assoc && trackLinks != nullptr && assocTracks != nullptr) {
     for (const auto& [particle, count] : particleCount) {
-      auto trackLink = trackLinks->create();
-      trackLink.setFrom(track);
-      trackLink.setTo(particle);
-      trackLink.setWeight(count / static_cast<double>(m_cfg.n_layer));
-      auto trackAssoc = assocTracks->create();
-      trackAssoc.setRec(track);
-      trackAssoc.setSim(particle);
-      trackAssoc.setWeight(count / static_cast<double>(m_cfg.n_layer));
+      truth::addWeightedRelation(track, particle,
+                                 static_cast<float>(count / static_cast<double>(m_cfg.n_layer)),
+                                 gsl::not_null{trackLinks}, gsl::not_null{assocTracks});
     }
   }
 }

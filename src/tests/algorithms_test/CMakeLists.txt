@@ -20,12 +20,14 @@ add_executable(
   digi_CALOROCDigitization.cc
   calorimetry_CalorimeterCALOROCReco.cc
   calorimetry_EnergyPositionClusterMerger.cc
+  calorimetry_TruthEnergyPositionClusterMerger.cc
   tracking_MPGDHitReconstruction.cc
   tracking_TrackerHitReconstruction.cc
   tracking_ActsGeometryProvider.cc
   digi_MPGDTrackerDigi.cc
   digi_SiliconTrackerDigi.cc
   digi_SiliconChargeSharing.cc
+  interfaces_BestAssociation.cc
   interfaces_UniqueIDGenSvc.cc
   tracking_B0TrackSeeding.cc
   tracking_TrackParamTruthInit.cc

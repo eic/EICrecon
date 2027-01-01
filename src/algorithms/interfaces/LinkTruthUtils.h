@@ -45,9 +45,44 @@ inline void addWeightedRelation(const RecT& rec, const SimT& sim, float weight,
   link.setWeight(weight);
 
   auto assoc = assocs->create();
-  assoc.setRec(rec);
-  assoc.setSim(sim);
+  if constexpr (requires { assoc.setRawHit(rec); }) {
+    assoc.setRawHit(rec);
+    assoc.setSimHit(sim);
+  } else {
+    assoc.setRec(rec);
+    assoc.setSim(sim);
+  }
   assoc.setWeight(weight);
+}
+
+// Find the association with the largest weight for a reconstructed object (the first of equal
+// weights); a missing collection is treated as empty
+template <typename AssocCollT, typename RecT>
+std::optional<typename AssocCollT::value_type> bestAssociation(const AssocCollT* assocs,
+                                                               const RecT& rec) {
+  std::optional<typename AssocCollT::value_type> best;
+  if (assocs == nullptr) {
+    return best;
+  }
+  for (const auto& assoc : *assocs) {
+    if (assoc.getRec() == rec && (!best || assoc.getWeight() > best->getWeight())) {
+      best = assoc;
+    }
+  }
+  return best;
+}
+
+// Find the object with the largest weight in a result of EventLinkNavigator::linked (the first of
+// equal weights)
+template <typename LinkedT>
+std::optional<typename LinkedT::value_type> bestLinked(const LinkedT& linked) {
+  std::optional<typename LinkedT::value_type> best;
+  for (const auto& candidate : linked) {
+    if (!best || candidate.weight > best->weight) {
+      best = candidate;
+    }
+  }
+  return best;
 }
 
 // Walk back through parents to find the primary particle responsible for a hit

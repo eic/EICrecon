@@ -12,19 +12,15 @@
 #include <Math/GenVector/Cartesian3D.h>
 #include <Math/GenVector/DisplacementVector3D.h>
 #include <edm4eic/unit_system.h>
-#include <edm4hep/CaloHitContribution.h>
-#include <edm4hep/MCParticle.h>
+#include <edm4hep/SimCalorimeterHit.h>
 #include <edm4hep/Vector3f.h>
-#include <podio/ObjectID.h>
-#include <podio/RelationRange.h>
-#include <podio/detail/Link.h>
+#include <podio/LinkNavigator.h>
 #include <podio/detail/LinkCollectionImpl.h>
-#include <cstdint>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <initializer_list>
 #include <iterator>
-#include <memory>
 #include <stdexcept>
 #include <tuple>
 #include <unordered_map>
@@ -32,6 +28,7 @@
 #include <vector>
 
 #include "algorithms/calorimetry/CalorimeterCALOROCRecoLRMergerConfig.h"
+#include "algorithms/interfaces/LinkTruthUtils.h"
 
 namespace eicrecon {
 
@@ -56,7 +53,7 @@ void CalorimeterCALOROCRecoLRMerger::init() {
   if (m_cfg.attenuationParameters.size() != 3) {
     throw std::runtime_error("attenuationParameters requires three coefficients");
   }
-  if (!m_cfg.useNpeHitPos && m_cfg.lightSpeedParameters.size() != 2) {
+  if (m_cfg.lightSpeedParameters.size() != 2) {
     throw std::runtime_error("lightSpeedParameters requires an offset and a slope");
   }
 
@@ -91,50 +88,45 @@ void CalorimeterCALOROCRecoLRMerger::process(
     const CalorimeterCALOROCRecoLRMerger::Input& input,
     const CalorimeterCALOROCRecoLRMerger::Output& output) const {
 
-  const auto [recHitsP, recHitsN, npeHitsP, npeHitsN] = input;
+  const auto [recHitsP, recHitsN, linksP, linksN]     = input;
   auto [recohits, rawhits, rawhitsLink, rawhitsAssoc] = output;
 
   // match the hits from the two sides by cellID
   std::unordered_map<uint64_t, size_t> cellID2RecHitNID;
-  std::unordered_map<uint64_t, size_t> cellID2NpeHitPID;
-  std::unordered_map<uint64_t, size_t> cellID2NpeHitNID;
   for (size_t i = 0; i < recHitsN->size(); ++i) {
     cellID2RecHitNID[recHitsN->at(i).getCellID()] = i;
   }
-  for (size_t i = 0; i < npeHitsP->size(); ++i) {
-    cellID2NpeHitPID[npeHitsP->at(i).getCellID()] = i;
-  }
-  for (size_t i = 0; i < npeHitsN->size(); ++i) {
-    cellID2NpeHitNID[npeHitsN->at(i).getCellID()] = i;
-  }
+
+  // truth links of the single-sided raw hits; missing links are treated as empty
+  const truth::EventLinkNavigator linkNavP(linksP);
+  const truth::EventLinkNavigator linkNavN(linksN);
 
   for (const auto& recHitP : *recHitsP) {
     const auto cellID = recHitP.getCellID();
 
-    // ignore data point if the hit is not showing up on all the collections
+    // ignore data point if the hit is not showing up on both sides
     auto it = cellID2RecHitNID.find(cellID);
     if (it == cellID2RecHitNID.end()) {
       continue;
     }
     const auto& recHitN = recHitsN->at(it->second);
-    it                  = cellID2NpeHitPID.find(cellID);
-    if (it == cellID2NpeHitPID.end()) {
-      continue;
-    }
-    const auto& npeHitP = npeHitsP->at(it->second);
-    it                  = cellID2NpeHitNID.find(cellID);
-    if (it == cellID2NpeHitNID.end()) {
-      continue;
-    }
-    const auto& npeHitN = npeHitsN->at(it->second);
+
+    // sim hits behind the two single-sided raw hits
+    const auto simHitsP = linkNavP.linked(recHitP.getRawHit());
+    const auto simHitsN = linkNavN.linked(recHitN.getRawHit());
 
     const double tP = recHitP.getTime();
     const double tN = recHitN.getTime();
 
     // get position of the hit
-    double zpos = m_cfg.useNpeHitPos
-                      ? static_cast<double>(npeHitP.getPosition().z)
-                      : m_cfg.lightSpeedParameters[0] + (tN - tP) * m_cfg.lightSpeedParameters[1];
+    double zpos = 0;
+    if (m_cfg.useNpeHitPos && !simHitsP.empty()) {
+      for (const auto& [simHit, weight] : simHitsP) {
+        zpos += weight * simHit.getPosition().z;
+      }
+    } else {
+      zpos = m_cfg.lightSpeedParameters[0] + (tN - tP) * m_cfg.lightSpeedParameters[1];
+    }
 
     // Bound z by the readout end positions.
     zpos = std::max(m_reference_z_n, std::min(m_reference_z_p, zpos));
@@ -172,48 +164,19 @@ void CalorimeterCALOROCRecoLRMerger::process(
     rawhit.setAmplitude(recHitP.getRawHit().getAmplitude());
     rawhit.setTimeStamp(static_cast<std::int32_t>(std::llround(time / edm4eic::unit::ns)));
 
+    // link the combined raw hit to all sim hits behind either end, weighted by their energy
     double edep = 0;
-
-    // link to parents
-    std::unordered_map<podio::ObjectID, edm4eic::MutableMCRecoCalorimeterHitLink> links_staging;
-    std::unordered_map<podio::ObjectID, edm4eic::MutableMCRecoCalorimeterHitAssociation>
-        rawassocs_staging;
-
-    for (bool NSide : {true, false}) {
-      const auto& npeHit = NSide ? npeHitN : npeHitP;
-      for (const auto& contrib : npeHit.getContributions()) {
-        if (links_staging.contains(contrib.getParticle().getObjectID())) {
-          continue;
-        }
-
-        edep += contrib.getEnergy();
-        edm4eic::MutableMCRecoCalorimeterHitAssociation assoc;
-        assoc.setRawHit(rawhit);
-
-        edm4eic::MutableMCRecoCalorimeterHitLink link;
-        link.setFrom(rawhit);
-
-        assoc.setSimHit(npeHit);
-        assoc.setWeight(contrib.getEnergy());
-
-        link.setTo(npeHit);
-        link.setWeight(contrib.getEnergy());
-
-        rawassocs_staging[contrib.getParticle().getObjectID()] = assoc;
-        links_staging[contrib.getParticle().getObjectID()]     = link;
+    for (const auto* simHits : {&simHitsP, &simHitsN}) {
+      for (const auto& [simHit, weight] : *simHits) {
+        edep += simHit.getEnergy();
       }
     }
-
     if (edep > 0.0) {
-      for (auto& [key, link] : links_staging) {
-        auto newLink = rawhitsLink->create();
-        newLink.setTo(link.getTo());
-        newLink.setFrom(link.getFrom());
-        newLink.setWeight(link.getWeight() / edep);
-      }
-      for (auto& [key, assoc] : rawassocs_staging) {
-        assoc.setWeight(assoc.getWeight() / edep);
-        rawhitsAssoc->push_back(assoc);
+      for (const auto* simHits : {&simHitsP, &simHitsN}) {
+        for (const auto& [simHit, weight] : *simHits) {
+          truth::addWeightedRelation(rawhit, simHit, static_cast<float>(simHit.getEnergy() / edep),
+                                     rawhitsLink, rawhitsAssoc);
+        }
       }
     }
 

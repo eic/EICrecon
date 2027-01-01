@@ -4,15 +4,14 @@
 #include <edm4hep/Vector3f.h>
 #include <format>
 #include <podio/RelationRange.h>
-#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <cmath>
 #include <cstddef>
-#include <memory>
 #include <stdexcept>
 #include <tuple>
 
 #include "FarDetectorTransportationPostML.h"
+#include "algorithms/interfaces/LinkTruthUtils.h"
 #include "services/particle/ParticleSvc.h"
 
 namespace eicrecon {
@@ -136,14 +135,8 @@ void FarDetectorTransportationPostML::process(
         if (association.getRec() != track) {
           continue;
         }
-        auto out_link = out_links->create();
-        out_link.setFrom(particle);
-        out_link.setTo(association.getSim());
-        out_link.setWeight(association.getWeight());
-        auto out_association = out_associations->create();
-        out_association.setSim(association.getSim());
-        out_association.setRec(particle);
-        out_association.setWeight(association.getWeight());
+        truth::addWeightedRelation(particle, association.getSim(), association.getWeight(),
+                                   out_links, out_associations);
       }
     }
   }

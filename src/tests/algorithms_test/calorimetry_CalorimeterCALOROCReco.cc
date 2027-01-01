@@ -369,6 +369,139 @@ TEST_CASE("CalorimeterCALOROCReco: several NpeHits in one cell give one hit",
 }
 
 // ────────────────────────────────────────────────────────────────────────────────
+// Truth links in LUT mode come from the pulse that was digitized into the hit
+// ────────────────────────────────────────────────────────────────────────────────
+TEST_CASE("CalorimeterCALOROCReco: LUT hit is linked to all sim hits of its pulse",
+          "[CalorimeterCALOROCReco][MCLinks]") {
+
+  const std::string lut_path =
+      std::filesystem::temp_directory_path() / "caloroc_test_lut_links.txt";
+  write_lut_file(lut_path);
+
+  eicrecon::CalorimeterCALOROCReco algo("CALOROCRecoLUTLinks");
+  algo.applyConfig(make_cfg(lut_path));
+  algo.init();
+
+  const uint64_t cellID = make_cell_id();
+
+  // two sim hits in the first pulse of the cell, one more in a later pulse
+  edm4hep::SimCalorimeterHitCollection npe_coll;
+  edm4hep::SimCalorimeterHitCollection source_coll;
+  edm4hep::CaloHitContributionCollection contribs_coll;
+  edm4eic::RawCALOROCHitCollection adc_coll;
+  edm4eic::SimPulseCollection pulse_coll;
+  for (float energy : {0.03F, 0.01F, 0.5F}) {
+    make_npe_hit(npe_coll, contribs_coll, cellID, {0.F, 0.F, 0.F}, {1000.F * energy});
+    make_npe_hit(source_coll, contribs_coll, cellID, {0.F, 0.F, 0.F}, {energy});
+  }
+  // a hit of another cell without NPE hits comes first and is skipped: the pulse has to be found
+  // from the position of the digitized hit, not of the reconstructed one
+  const uint64_t otherCellID = cellID + 1;
+  make_npe_hit(source_coll, contribs_coll, otherCellID, {0.F, 0.F, 0.F}, {0.02F});
+  make_raw_hit(adc_coll, otherCellID, 0, 0, 40, 0, 512);
+  auto other = pulse_coll.create();
+  other.setCellID(otherCellID);
+  other.addToCalorimeterHits(source_coll[3]);
+  make_raw_hit(adc_coll, cellID, 0, 0, 40, 0, 512);
+  make_raw_hit(adc_coll, cellID, 40, 0, 500, 0, 512);
+  auto first = pulse_coll.create();
+  first.setCellID(cellID);
+  first.addToCalorimeterHits(source_coll[0]);
+  first.addToCalorimeterHits(source_coll[1]);
+  auto second = pulse_coll.create();
+  second.setCellID(cellID);
+  second.addToCalorimeterHits(source_coll[2]);
+
+  edm4eic::CalorimeterHitCollection recohits;
+  edm4hep::RawCalorimeterHitCollection rawhits;
+  edm4eic::MCRecoCalorimeterHitLinkCollection links;
+  edm4eic::MCRecoCalorimeterHitAssociationCollection assocs;
+
+  SECTION("Links to the pulse of the reconstructed hit") {
+    algo.process({&npe_coll, &adc_coll, &pulse_coll}, {&recohits, &rawhits, &links, &assocs});
+
+    REQUIRE(recohits.size() == 1);
+    REQUIRE(links.size() == 2);
+    REQUIRE(assocs.size() == 2);
+    const std::vector<double> weights{0.75, 0.25};
+    for (std::size_t i = 0; i < weights.size(); ++i) {
+      REQUIRE(links[i].getFrom() == rawhits[0]);
+      REQUIRE(links[i].getTo() == source_coll[i]);
+      REQUIRE_THAT(links[i].getWeight(), Catch::Matchers::WithinAbs(weights[i], 1e-6));
+      REQUIRE(assocs[i].getRawHit() == rawhits[0]);
+      REQUIRE(assocs[i].getSimHit() == source_coll[i]);
+      REQUIRE_THAT(assocs[i].getWeight(), Catch::Matchers::WithinAbs(weights[i], 1e-6));
+    }
+  }
+  SECTION("Sim hits that are not in the file give no links") {
+    edm4eic::SimPulseCollection empty_pulses;
+    for (const auto& adc : adc_coll) {
+      auto pulse = empty_pulses.create();
+      pulse.setCellID(adc.getCellID());
+      pulse.addToCalorimeterHits(edm4hep::SimCalorimeterHit::makeEmpty());
+    }
+    algo.process({&npe_coll, &adc_coll, &empty_pulses}, {&recohits, &rawhits, &links, &assocs});
+
+    REQUIRE(recohits.size() == 1);
+    REQUIRE(links.empty());
+    REQUIRE(assocs.empty());
+  }
+  SECTION("Without pulses the hit is reconstructed without links") {
+    algo.process({&npe_coll, &adc_coll, nullptr}, {&recohits, &rawhits, &links, &assocs});
+
+    REQUIRE(recohits.size() == 1);
+    REQUIRE(links.empty());
+    REQUIRE(assocs.empty());
+  }
+}
+
+// ────────────────────────────────────────────────────────────────────────────────
+// Pulses are matched to the digitized hits by index, so their numbers and cells have to agree
+// ────────────────────────────────────────────────────────────────────────────────
+TEST_CASE("CalorimeterCALOROCReco: pulses that do not align with the digitized hits are rejected",
+          "[CalorimeterCALOROCReco][MCLinks]") {
+
+  using EnergyCalibration = eicrecon::CalorimeterCALOROCRecoConfig::EnergyCalibration;
+  const auto calibration  = GENERATE(EnergyCalibration::NpeLUT, EnergyCalibration::ADC);
+  // cells of the pulses, for digitized hits in cells 0 and 1: too few, too many, swapped
+  using Cells            = std::vector<uint64_t>;
+  const auto pulse_cells = GENERATE(Cells{}, Cells{0}, Cells{0, 1, 1}, Cells{1, 0});
+  CAPTURE(calibration == EnergyCalibration::ADC, pulse_cells);
+
+  const std::string lut_path =
+      std::filesystem::temp_directory_path() / "caloroc_test_lut_misaligned.txt";
+  write_lut_file(lut_path);
+
+  auto cfg              = make_cfg(lut_path);
+  cfg.energyCalibration = calibration;
+  eicrecon::CalorimeterCALOROCReco algo("CALOROCRecoMisaligned");
+  algo.applyConfig(cfg);
+  algo.init();
+
+  const uint64_t cellID = make_cell_id();
+  edm4hep::SimCalorimeterHitCollection npe_coll;
+  edm4hep::CaloHitContributionCollection contribs_coll;
+  edm4eic::RawCALOROCHitCollection adc_coll;
+  make_npe_hit(npe_coll, contribs_coll, cellID, {0.F, 0.F, 0.F}, {60.F});
+  make_raw_hit(adc_coll, cellID, 0, 0, 40, 0, 512);
+  make_raw_hit(adc_coll, cellID + 1, 0, 0, 500, 0, 512);
+
+  edm4eic::SimPulseCollection pulse_coll;
+  for (const auto cell : pulse_cells) {
+    pulse_coll.create().setCellID(cellID + cell);
+  }
+
+  edm4eic::CalorimeterHitCollection recohits;
+  edm4hep::RawCalorimeterHitCollection rawhits;
+  edm4eic::MCRecoCalorimeterHitLinkCollection links;
+  edm4eic::MCRecoCalorimeterHitAssociationCollection assocs;
+  REQUIRE_THROWS_WITH(
+      algo.process({&npe_coll, &adc_coll, &pulse_coll}, {&recohits, &rawhits, &links, &assocs}),
+      "CALOROC pulses must align with the digitized hits");
+  REQUIRE(recohits.empty());
+}
+
+// ────────────────────────────────────────────────────────────────────────────────
 // Hits at or below zero energy after pedestal subtraction are dropped
 // ────────────────────────────────────────────────────────────────────────────────
 TEST_CASE("CalorimeterCALOROCReco: hit without positive energy is dropped",

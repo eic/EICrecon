@@ -4,13 +4,12 @@
 #include <edm4hep/MCParticleCollection.h>
 #include <edm4hep/Vector3f.h>
 #include <podio/ObjectID.h>
-#include <podio/detail/Link.h>
 #include <podio/detail/LinkCollectionImpl.h>
 #include <cmath>
-#include <memory>
 #include <tuple>
 
 #include "ClustersToParticles.h"
+#include "algorithms/interfaces/LinkTruthUtils.h"
 
 namespace eicrecon {
 
@@ -60,14 +59,8 @@ void ClustersToParticles::process(const ClustersToParticles::Input& input,
         trace("Found cluster association: index={} -> index={}, weight={}",
               cluster_assoc.getRec().getObjectID().index,
               cluster_assoc.getSim().getObjectID().index, cluster_assoc.getWeight());
-        auto part_link = part_links->create();
-        part_link.setFrom(rec_part);
-        part_link.setTo(cluster_assoc.getSim());
-        part_link.setWeight(cluster_assoc.getWeight());
-        auto part_assoc = part_assocs->create();
-        part_assoc.setRec(rec_part);
-        part_assoc.setSim(cluster_assoc.getSim());
-        part_assoc.setWeight(cluster_assoc.getWeight());
+        truth::addWeightedRelation(rec_part, cluster_assoc.getSim(), cluster_assoc.getWeight(),
+                                   part_links, part_assocs);
       }
     }
   }
