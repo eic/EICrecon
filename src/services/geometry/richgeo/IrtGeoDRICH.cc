@@ -22,6 +22,7 @@
 #include <bit>
 #include <cstdint>
 #include <format>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <stdexcept>
