@@ -12,6 +12,7 @@
 #include <Acts/Utilities/Result.hpp>
 #include <Acts/Utilities/UnitVectors.hpp>
 #include <Acts/Utilities/VectorHelpers.hpp>
+#include <ActsPlugins/DD4hep/DD4hepFieldAdapter.hpp>
 #include <edm4eic/Cov6f.h>
 #include <edm4eic/CovDiag3f.h>
 #include <edm4eic/unit_system.h>
