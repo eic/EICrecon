@@ -12,14 +12,19 @@
 #include <IRT/CherenkovDetectorCollection.h>
 #include <IRT/CherenkovRadiator.h>
 #include <IRT/G4Object.h>
+#include <IRT/OpticalBoundary.h>
+#include <IRT/ParametricSurface.h>
 #include <Math/GenVector/Cartesian3D.h>
 #include <Math/GenVector/DisplacementVector3D.h>
 #include <Parsers/Primitives.h>
 #include <TRef.h>
 #include <fmt/format.h>
+#include <bit>
 #include <cstdint>
 #include <format>
+#include <initializer_list>
 #include <map>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -40,8 +45,8 @@ void richgeo::IrtGeoDRICH::DD4hep_to_IRT() {
   auto gasvolMaterial        = m_det->constant<std::string>("DRICH_gasvol_material");
   TVector3 normX(1, 0, 0); // normal vectors
   TVector3 normY(0, -1, 0);
-  m_surfEntrance =
-      new FlatSurface(TVector3(0, 0, vesselZmin + vesselWindowThickness), normX, normY);
+  auto* surfEntrance =
+      OwnSurface(new FlatSurface(TVector3(0, 0, vesselZmin + vesselWindowThickness), normX, normY));
   for (int isec = 0; isec < nSectors; isec++) {
     auto* cv = m_irtDetectorCollection->SetContainerVolume(
         m_irtDetector,              // Cherenkov detector
@@ -49,7 +54,7 @@ void richgeo::IrtGeoDRICH::DD4hep_to_IRT() {
         isec,                       // path
         (G4LogicalVolume*)nullptr,  // G4LogicalVolume (inaccessible? use an integer instead)
         nullptr,                    // G4RadiatorMaterial (inaccessible?)
-        m_surfEntrance              // surface
+        surfEntrance                // surface
     );
     cv->SetAlternativeMaterialName(gasvolMaterial.c_str());
   }
@@ -57,11 +62,11 @@ void richgeo::IrtGeoDRICH::DD4hep_to_IRT() {
   // photon detector
   // - FIXME: args (G4Solid,G4Material) inaccessible?
   auto cellMask       = uint64_t(std::stoull(m_det->constant<std::string>("DRICH_cell_mask")));
-  m_irtPhotonDetector = new CherenkovPhotonDetector(nullptr, nullptr);
+  m_irtPhotonDetector = std::make_unique<CherenkovPhotonDetector>(nullptr, nullptr);
   m_irtDetector->SetReadoutCellMask(cellMask);
-  m_irtDetectorCollection->AddPhotonDetector(m_irtDetector,      // Cherenkov detector
-                                             nullptr,            // G4LogicalVolume (inaccessible?)
-                                             m_irtPhotonDetector // photon detector
+  m_irtDetectorCollection->AddPhotonDetector(m_irtDetector, // Cherenkov detector
+                                             nullptr,       // G4LogicalVolume (inaccessible?)
+                                             m_irtPhotonDetector.get() // photon detector
   );
   m_log->debug("cellMask = {:#X}", cellMask);
 
@@ -71,33 +76,40 @@ void richgeo::IrtGeoDRICH::DD4hep_to_IRT() {
    * FIXME: do we need a sector loop?
    * FIXME: airgap radiator?
    */
-  auto aerogelZpos      = m_det->constant<double>("DRICH_aerogel_zpos") / dd4hep::mm;
-  auto aerogelThickness = m_det->constant<double>("DRICH_aerogel_thickness") / dd4hep::mm;
-  auto aerogelMaterial  = m_det->constant<std::string>("DRICH_aerogel_material");
-  auto filterZpos       = m_det->constant<double>("DRICH_filter_zpos") / dd4hep::mm;
-  auto filterThickness  = m_det->constant<double>("DRICH_filter_thickness") / dd4hep::mm;
-  auto filterMaterial   = m_det->constant<std::string>("DRICH_filter_material");
-  m_aerogelFlatSurface  = new FlatSurface(TVector3(0, 0, aerogelZpos), normX, normY);
-  m_filterFlatSurface   = new FlatSurface(TVector3(0, 0, filterZpos), normX, normY);
+  auto aerogelZpos         = m_det->constant<double>("DRICH_aerogel_zpos") / dd4hep::mm;
+  auto aerogelThickness    = m_det->constant<double>("DRICH_aerogel_thickness") / dd4hep::mm;
+  auto aerogelMaterial     = m_det->constant<std::string>("DRICH_aerogel_material");
+  auto filterZpos          = m_det->constant<double>("DRICH_filter_zpos") / dd4hep::mm;
+  auto filterThickness     = m_det->constant<double>("DRICH_filter_thickness") / dd4hep::mm;
+  auto filterMaterial      = m_det->constant<std::string>("DRICH_filter_material");
+  auto* aerogelFlatSurface = OwnSurface(new FlatSurface(TVector3(0, 0, aerogelZpos), normX, normY));
+  auto* filterFlatSurface  = OwnSurface(new FlatSurface(TVector3(0, 0, filterZpos), normX, normY));
   for (int isec = 0; isec < nSectors; isec++) {
     auto* aerogelFlatRadiator = m_irtDetectorCollection->AddFlatRadiator(
         m_irtDetector,                  // Cherenkov detector
         RadiatorName(kAerogel).c_str(), // name
         isec,                           // path
-        (G4LogicalVolume*)(0x1),        // G4LogicalVolume (inaccessible? use an integer instead)
-        nullptr,                        // G4RadiatorMaterial
-        m_aerogelFlatSurface,           // surface
-        aerogelThickness                // surface thickness
+        std::bit_cast<G4LogicalVolume*>(
+            std::uintptr_t{0x1}), // G4LogicalVolume (inaccessible? use an integer instead)
+        nullptr,                  // G4RadiatorMaterial
+        aerogelFlatSurface,       // surface
+        aerogelThickness          // surface thickness
     );
     auto* filterFlatRadiator = m_irtDetectorCollection->AddFlatRadiator(
-        m_irtDetector,           // Cherenkov detector
-        "Filter",                // name
-        isec,                    // path
-        (G4LogicalVolume*)(0x2), // G4LogicalVolume (inaccessible? use an integer instead)
-        nullptr,                 // G4RadiatorMaterial
-        m_filterFlatSurface,     // surface
-        filterThickness          // surface thickness
+        m_irtDetector, // Cherenkov detector
+        "Filter",      // name
+        isec,          // path
+        std::bit_cast<G4LogicalVolume*>(
+            std::uintptr_t{0x2}), // G4LogicalVolume (inaccessible? use an integer instead)
+        nullptr,                  // G4RadiatorMaterial
+        filterFlatSurface,        // surface
+        filterThickness           // surface thickness
     );
+    // the radiators refer to surfaces cloned by AddFlatRadiator
+    for (auto* radiator : {aerogelFlatRadiator, filterFlatRadiator}) {
+      OwnSurface(radiator->GetFrontSide(isec));
+      OwnSurface(radiator->GetRearSide(isec));
+    }
     aerogelFlatRadiator->SetAlternativeMaterialName(aerogelMaterial.c_str());
     filterFlatRadiator->SetAlternativeMaterialName(filterMaterial.c_str());
   }
@@ -115,14 +127,14 @@ void richgeo::IrtGeoDRICH::DD4hep_to_IRT() {
         m_det->constant<double>("DRICH_mirror_center_x_" + secName) / dd4hep::mm,
         m_det->constant<double>("DRICH_mirror_center_y_" + secName) / dd4hep::mm,
         m_det->constant<double>("DRICH_mirror_center_z_" + secName) / dd4hep::mm);
-    m_mirrorSphericalSurface = new SphericalSurface(
-        TVector3(mirrorCenter.x(), mirrorCenter.y(), mirrorCenter.z()), mirrorRadius);
-    m_mirrorOpticalBoundary =
+    auto* mirrorSphericalSurface = OwnSurface(new SphericalSurface(
+        TVector3(mirrorCenter.x(), mirrorCenter.y(), mirrorCenter.z()), mirrorRadius));
+    auto* mirrorOpticalBoundary =
         new OpticalBoundary(m_irtDetector->GetContainerVolume(), // CherenkovRadiator radiator
-                            m_mirrorSphericalSurface,            // surface
+                            mirrorSphericalSurface,              // surface
                             false                                // bool refractive
         );
-    m_irtDetector->AddOpticalBoundary(isec, m_mirrorOpticalBoundary);
+    m_irtDetector->AddOpticalBoundary(isec, mirrorOpticalBoundary);
     m_log->debug("");
     m_log->debug("  SECTOR {:d} MIRROR:", isec);
     m_log->debug("    mirror x = {:f} mm", mirrorCenter.x());
@@ -133,7 +145,7 @@ void richgeo::IrtGeoDRICH::DD4hep_to_IRT() {
     // complete the radiator volume description; this is the rear side of the container gas volume
     auto* rad = m_irtDetector->GetRadiator(RadiatorName(kGas).c_str());
     if (rad != nullptr) {
-      rad->m_Borders[isec].second = m_mirrorSphericalSurface;
+      rad->m_Borders[isec].second = mirrorSphericalSurface;
     } else {
       throw std::runtime_error("Gas radiator not built in IrtGeo");
     }
@@ -175,14 +187,17 @@ void richgeo::IrtGeoDRICH::DD4hep_to_IRT() {
         sensor_info.surface_offset   = surfaceOffset;
         m_sensor_info.insert({sensorID, sensor_info});
         // create the optical surface
-        m_sensorFlatSurface = new FlatSurface(TVector3(posSensor.x(), posSensor.y(), posSensor.z()),
-                                              TVector3(normXdir.x(), normXdir.y(), normXdir.z()),
-                                              TVector3(normYdir.x(), normYdir.y(), normYdir.z()));
-        m_irtDetector->CreatePhotonDetectorInstance(isec,                // sector
-                                                    m_irtPhotonDetector, // CherenkovPhotonDetector
-                                                    sensorID,            // copy number
-                                                    m_sensorFlatSurface  // surface
+        auto* sensorFlatSurface =
+            OwnSurface(new FlatSurface(TVector3(posSensor.x(), posSensor.y(), posSensor.z()),
+                                       TVector3(normXdir.x(), normXdir.y(), normXdir.z()),
+                                       TVector3(normYdir.x(), normYdir.y(), normYdir.z())));
+        m_irtDetector->CreatePhotonDetectorInstance(
+            isec,                      // sector
+            m_irtPhotonDetector.get(), // CherenkovPhotonDetector
+            sensorID,                  // copy number
+            sensorFlatSurface          // surface
         );
+        OwnPhotonDetectorInstance(m_irtPhotonDetector->GetIRT(sensorID));
         m_log->trace("{} {:#X} {}   {:5.2f} {:5.2f} {:5.2f}   {:5.2f} {:5.2f} {:5.2f}   {:5.2f} "
                      "{:5.2f} {:5.2f}",
                      de_name, sensorID, isec, posSensor.x(), posSensor.y(), posSensor.z(),
@@ -228,14 +243,4 @@ TVector3 richgeo::IrtGeoDRICH::GetSensorSurfaceNorm(CellIDType id) {
     throw std::runtime_error("sensor not found in IrtGeoDRIC::GetSensorSurfaceNormal");
   }
   return sensorNorm;
-}
-// destructor
-richgeo::IrtGeoDRICH::~IrtGeoDRICH() {
-  delete m_surfEntrance;
-  delete m_irtPhotonDetector;
-  delete m_aerogelFlatSurface;
-  delete m_filterFlatSurface;
-  delete m_mirrorSphericalSurface;
-  delete m_mirrorOpticalBoundary;
-  delete m_sensorFlatSurface;
 }
