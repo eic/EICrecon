@@ -22,7 +22,6 @@
 #include <variant>
 #include <vector>
 
-#include "ActsGeometryProvider.h"
 #include "TrackSeedingConfig.h"
 #include "algorithms/interfaces/ActsSvc.h"
 #include "algorithms/interfaces/WithPodConfig.h"
@@ -65,6 +64,7 @@
 #include <any>
 #include <stdexcept>
 #endif
+#include "ActsDD4hepDetector.h"
 #include "SpacePoint.h"
 #endif
 
@@ -168,7 +168,7 @@ public:
 
 private:
   const algorithms::ActsSvc& m_actsSvc{algorithms::ActsSvc::instance()};
-  const std::shared_ptr<const ActsGeometryProvider> m_geoSvc{m_actsSvc.acts_geometry_provider()};
+  std::shared_ptr<const eicrecon::ActsDD4hepDetector> m_acts_detector{};
   const dd4hep::rec::CellIDPositionConverter* m_converter{
       algorithms::GeoSvc::instance().cellIDPositionConverter()};
 
@@ -213,13 +213,13 @@ private:
   static std::optional<edm4eic::MutableTrackParameters> computeTrackParametersFromFit(
       const std::vector<std::pair<float, float>>& xyPositions,
       const std::vector<std::pair<float, float>>& rzPositions, float vertexZ, float bFieldInZ,
-      const std::shared_ptr<const ActsGeometryProvider>& geoSvc, const TrackSeedingConfig& cfg);
+      const std::shared_ptr<const ActsDD4hepDetector>& detector, const TrackSeedingConfig& cfg);
 
   // Seeding2-specific: track parameter estimation from space point positions
   static std::optional<edm4eic::MutableTrackParameters>
   estimateTrackParamsFromSeed(const std::array<std::array<float, 3>, 3>& spPositions, float vertexZ,
                               float beamPosX, float beamPosY, float bFieldInZ,
-                              const std::shared_ptr<const ActsGeometryProvider>& geoSvc,
+                              const std::shared_ptr<const ActsDD4hepDetector>& detector,
                               const TrackSeedingConfig& cfg);
 
 #if TRACKSEEDING_HAS_ORTHOGONAL

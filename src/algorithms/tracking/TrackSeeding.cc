@@ -33,6 +33,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "ActsDD4hepDetector.h"
 #include "extensions/spdlog/SpdlogToActs.h"
 
 // Acts version-specific includes
@@ -44,8 +45,8 @@
 #include <Acts/Definitions/Direction.hpp>
 #include <Acts/EventData/SeedContainer.hpp>
 #include <Acts/EventData/SeedProxy.hpp>
-#include <Acts/EventData/SpacePointColumnProxy.hpp>
 #include <Acts/EventData/SpacePointColumns.hpp>
+#include <Acts/EventData/SpacePointColumnProxy.hpp> // IWYU pragma: keep
 #include <Acts/EventData/SpacePointContainer.hpp>
 #include <Acts/EventData/SpacePointProxy.hpp>
 #include <Acts/EventData/Types.hpp>
@@ -55,7 +56,7 @@
 #include <Acts/Seeding/DoubletSeedFinder.hpp>
 #include <Acts/Seeding/TripletSeedFinder.hpp>
 #include <Acts/Seeding/TripletSeeder.hpp>
-#include <Acts/Seeding/detail/CandidatesForMiddleSp.hpp>
+#include <Acts/Seeding/detail/CandidatesForMiddleSp.hpp> // IWYU pragma: keep
 #include <Acts/Utilities/AxisDefinitions.hpp>
 #include <Acts/Utilities/Logger.hpp>
 
@@ -150,6 +151,8 @@ namespace {
 } // namespace
 
 void TrackSeeding::init() {
+  m_acts_detector = m_actsSvc.detector();
+
   // Step 1: Resolve Auto to specific method based on Acts version
   m_resolvedMethod = m_cfg.seedingMethod;
   if (m_resolvedMethod == TrackSeedingConfig::SeedingMethod::Auto) {
@@ -357,8 +360,8 @@ std::pair<float, float> TrackSeeding::spacePointVarianceZR(const edm4eic::Tracke
   const Acts::Surface* surface = nullptr;
   try {
     const auto* volCtx = m_converter->findContext(hit.getCellID());
-    const auto is      = m_geoSvc->surfaceMap().find(volCtx->identifier);
-    if (is != m_geoSvc->surfaceMap().end()) {
+    const auto is      = m_acts_detector->surfaceMap().find(volCtx->identifier);
+    if (is != m_acts_detector->surfaceMap().end()) {
       surface = is->second;
     }
   } catch (const std::exception& e) {
@@ -377,8 +380,8 @@ std::pair<float, float> TrackSeeding::spacePointVarianceZR(const edm4eic::Tracke
                                 pos.z / edm4eic::unit::mm * Acts::UnitConstants::mm};
   // Tracker sensors are plane or cylinder surfaces, whose reference frame ignores the
   // direction, so no track direction is needed (unlike for line or point surfaces)
-  const Acts::RotationMatrix3 frame =
-      surface->referenceFrame(m_geoSvc->getActsGeometryContext(), globalPos, Acts::Vector3::Zero());
+  const Acts::RotationMatrix3 frame = surface->referenceFrame(
+      m_acts_detector->getActsGeometryContext(), globalPos, Acts::Vector3::Zero());
   Acts::SquareMatrix2 localCov = Acts::SquareMatrix2::Zero();
   localCov(0, 0)               = err.xx * mm2_conv;
   localCov(1, 1)               = err.yy * mm2_conv;
@@ -593,7 +596,7 @@ void TrackSeeding::process(const Input& input, const Output& output) const {
       // Estimate track parameters from seed
       auto trackParams =
           estimateTrackParamsFromSeed(positions, actsSeed.vertexZ(), m_cfg.beamPosX, m_cfg.beamPosY,
-                                      m_cfg.bFieldInZ, m_geoSvc, m_cfg);
+                                      m_cfg.bFieldInZ, m_acts_detector, m_cfg);
       if (!trackParams.has_value()) {
         debug("Failed to estimate track parameters from seed");
         continue;
@@ -680,7 +683,7 @@ void TrackSeeding::process(const Input& input, const Output& output) const {
 std::optional<edm4eic::MutableTrackParameters> TrackSeeding::computeTrackParametersFromFit(
     const std::vector<std::pair<float, float>>& xyPositions,
     const std::vector<std::pair<float, float>>& rzPositions, float vertexZ, float bFieldInZ,
-    const std::shared_ptr<const ActsGeometryProvider>& geoSvc, const TrackSeedingConfig& cfg) {
+    const std::shared_ptr<const ActsDD4hepDetector>& detector, const TrackSeedingConfig& cfg) {
   // Make mutable copies for fitting functions
   auto xyPosCopy = xyPositions;
   auto rzPosCopy = rzPositions;
@@ -727,7 +730,7 @@ std::optional<edm4eic::MutableTrackParameters> TrackSeeding::computeTrackParamet
   // Compute local position at PCA
   Acts::Vector3 direction(std::sin(theta) * std::cos(phi), std::sin(theta) * std::sin(phi),
                           std::cos(theta));
-  auto local = perigee->globalToLocal(geoSvc->getActsGeometryContext(), global, direction);
+  auto local = perigee->globalToLocal(detector->getActsGeometryContext(), global, direction);
   if (!local.ok()) {
     return {};
   }
@@ -756,7 +759,7 @@ std::optional<edm4eic::MutableTrackParameters> TrackSeeding::computeTrackParamet
 std::optional<edm4eic::MutableTrackParameters> TrackSeeding::estimateTrackParamsFromSeed(
     const std::array<std::array<float, 3>, 3>& spPositions, float vertexZ,
     float beamPosX [[maybe_unused]], float beamPosY [[maybe_unused]], float bFieldInZ,
-    const std::shared_ptr<const ActsGeometryProvider>& geoSvc, const TrackSeedingConfig& cfg) {
+    const std::shared_ptr<const ActsDD4hepDetector>& detector, const TrackSeedingConfig& cfg) {
   // Note: beamPosX/beamPosY not currently used in track parameter estimation
   // but passed through for potential future improvements
   std::vector<std::pair<float, float>> xyPositions;
@@ -768,7 +771,7 @@ std::optional<edm4eic::MutableTrackParameters> TrackSeeding::estimateTrackParams
     rzPositions.emplace_back(std::hypot(pos[0], pos[1]), pos[2]);
   }
 
-  return computeTrackParametersFromFit(xyPositions, rzPositions, vertexZ, bFieldInZ, geoSvc, cfg);
+  return computeTrackParametersFromFit(xyPositions, rzPositions, vertexZ, bFieldInZ, detector, cfg);
 }
 
 #if TRACKSEEDING_HAS_ORTHOGONAL
@@ -794,7 +797,7 @@ TrackSeeding::estimateTrackParamsFromSeed(const Acts::Seed<SpacePoint>& seed) co
   }
 
   return computeTrackParametersFromFit(xyHitPositions, rzHitPositions, seed.z(), m_cfg.bFieldInZ,
-                                       m_geoSvc, m_cfg);
+                                       m_acts_detector, m_cfg);
 }
 #endif
 
