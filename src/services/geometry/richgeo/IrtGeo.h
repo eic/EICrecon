@@ -11,6 +11,7 @@
 #include <DDRec/DetectorData.h>
 #include <IRT/CherenkovDetector.h>
 #include <IRT/CherenkovDetectorCollection.h>
+#include <IRT/IRT.h>
 #include <IRT/ParametricSurface.h>
 #include <Math/GenVector/Cartesian3D.h>
 #include <Math/GenVector/DisplacementVector3D.h>
