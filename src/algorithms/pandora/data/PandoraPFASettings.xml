@@ -1,0 +1,106 @@
+<!-- PandoraPFASettings.xml
+     Pandora algorithm settings for particle flow reconstruction at the EIC, with algorithms from
+     LCContent. Pandora ignores parameters which an algorithm does not read.
+
+     Lengths are in mm and energies in GeV. "Fine" parameters apply to the electromagnetic and
+     "Coarse" parameters to the hadronic calorimeters; "PadWidths" are in units of the cell size.
+
+     The PandoraPFA factory has a parameter for most of the values, named Section:Parameter, which
+     replaces the value in this file. The values here are the defaults of these parameters. Other
+     values can be changed with the settingsOverrides parameter.
+-->
+<pandora>
+
+  <IsMonitoringEnabled>false</IsMonitoringEnabled>
+  <ShouldDisplayAlgorithmInfo>false</ShouldDisplayAlgorithmInfo>
+
+  <!-- Particle identification. Photons are electromagnetic showers without a track. -->
+  <EmShowerPlugin>EmShowerId</EmShowerPlugin>
+  <PhotonPlugin>EmShowerId</PhotonPlugin>
+  <ElectronPlugin>ElectronId</ElectronPlugin>
+  <EmShowerId>
+    <MaxHadronicFraction>0.15</MaxHadronicFraction>
+  </EmShowerId>
+  <ElectronId>
+    <MaxHadronicFraction>0.15</MaxHadronicFraction>
+    <MinEnergyOverMomentum>0.75</MinEnergyOverMomentum>
+    <MaxEnergyOverMomentum>1.25</MaxEnergyOverMomentum>
+  </ElectronId>
+
+  <!-- Clustering, in all calorimeters together. Clusters can only be created inside of a parent
+       algorithm, which stores them in a list. -->
+  <algorithm type="ClusteringParent">
+    <algorithm type="ConeClustering" description="ClusterFormation">
+      <ClusterSeedStrategy>1</ClusterSeedStrategy>
+      <ShouldUseTrackSeed>false</ShouldUseTrackSeed>
+      <ShouldUseIsolatedHits>false</ShouldUseIsolatedHits>
+      <LayersToStepBackFine>3</LayersToStepBackFine>
+      <LayersToStepBackCoarse>3</LayersToStepBackCoarse>
+      <SameLayerPadWidthsFine>2.5</SameLayerPadWidthsFine>
+      <SameLayerPadWidthsCoarse>2.5</SameLayerPadWidthsCoarse>
+      <!-- These two have to be larger than the distance between the electromagnetic and hadronic
+           calorimeters, which is up to 2 m -->
+      <ConeApproachMaxSeparation>3000</ConeApproachMaxSeparation>
+      <MaxClusterDirProjection>3000</MaxClusterDirProjection>
+      <MinClusterDirProjection>-10</MinClusterDirProjection>
+      <TanConeAngleFine>0.3</TanConeAngleFine>
+      <TanConeAngleCoarse>0.5</TanConeAngleCoarse>
+      <AdditionalPadWidthsFine>2.5</AdditionalPadWidthsFine>
+      <AdditionalPadWidthsCoarse>2.5</AdditionalPadWidthsCoarse>
+      <MaxTrackSeedSeparation>100</MaxTrackSeedSeparation>
+      <MaxLayersToTrackSeed>3</MaxLayersToTrackSeed>
+      <MaxLayersToTrackLikeHit>3</MaxLayersToTrackLikeHit>
+      <TrackPathWidth>2</TrackPathWidth>
+    </algorithm>
+    <!-- Merge soft clusters into nearby ones, with the same track matching as below -->
+    <algorithm type="TopologicalAssociationParent" description="ClusterAssociation">
+      <associationAlgorithms>
+        <algorithm type="SoftClusterMerging">
+          <algorithm type="TrackClusterAssociation">
+            <MaxTrackClusterDistance>100</MaxTrackClusterDistance>
+            <MaxSearchLayer>9</MaxSearchLayer>
+            <ParallelDistanceCut>250</ParallelDistanceCut>
+            <MinTrackClusterCosAngle>0</MinTrackClusterCosAngle>
+            <LowEnergyCut>0.2</LowEnergyCut>
+          </algorithm>
+        </algorithm>
+      </associationAlgorithms>
+    </algorithm>
+    <ClusterListName>PrimaryClusters</ClusterListName>
+    <ReplaceCurrentClusterList>true</ReplaceCurrentClusterList>
+  </algorithm>
+
+  <!-- Track-cluster matching. The parallel distance has to cover the depth of the hits in the
+       endcaps, which are in the middle of the crystals or towers. -->
+  <algorithm type="TrackClusterAssociation">
+    <MaxTrackClusterDistance>100</MaxTrackClusterDistance>
+    <MaxSearchLayer>9</MaxSearchLayer>
+    <ParallelDistanceCut>250</ParallelDistanceCut>
+    <MinTrackClusterCosAngle>0</MinTrackClusterCosAngle>
+    <LowEnergyCut>0.2</LowEnergyCut>
+  </algorithm>
+
+  <!-- Split a cluster with several tracks into one cluster for each track: each hit goes to the
+       track which passes closest to it. PfoCreation fails for the whole event if two tracks share
+       a cluster. -->
+  <algorithm type="ForceSplitTrackAssociations"/>
+
+  <!-- Merge clusters without a track into the shower of a nearby track, if they are likely to be
+       fragments of it. They would otherwise be counted in addition to the track. -->
+  <algorithm type="MainFragmentRemoval"/>
+
+  <!-- Particle flow objects (PFOs) from tracks, and from the clusters which are left. The
+       electromagnetic endcap calorimeters have a single layer. -->
+  <algorithm type="PfoCreation">
+    <OutputPfoListName>PrimaryPfos</OutputPfoListName>
+    <ShouldCreateTrackBasedPfos>true</ShouldCreateTrackBasedPfos>
+    <ShouldCreateNeutralPfos>true</ShouldCreateNeutralPfos>
+    <MinClusterHadronicEnergy>0.1</MinClusterHadronicEnergy>
+    <MinClusterElectromagneticEnergy>0.1</MinClusterElectromagneticEnergy>
+    <MinHitsInCluster>3</MinHitsInCluster>
+    <AllowSingleLayerClusters>true</AllowSingleLayerClusters>
+  </algorithm>
+
+  <algorithm type="FinalParticleId"/>
+
+</pandora>

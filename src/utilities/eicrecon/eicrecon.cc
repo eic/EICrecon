@@ -54,6 +54,9 @@ std::vector<std::string> EICRECON_DEFAULT_PLUGINS = {
     "LUMISPECCAL",
     "LUMISPECTRK",
     "LUMIDIRECTPCAL",
+#ifdef EICRECON_HAS_PANDORA
+    "pandora",
+#endif
     "podio",
     "janatop",
     // clang-format on

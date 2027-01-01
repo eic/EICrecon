@@ -32,3 +32,13 @@ plugin_add_zeromq(${PLUGIN_NAME})
 # Add nlohmann/json for JSON message parsing
 find_package(nlohmann_json REQUIRED)
 plugin_link_libraries(${PLUGIN_NAME} nlohmann_json::nlohmann_json)
+
+# The collections of the pandora plugin, which is built only with PandoraSDK and
+# LCContent
+if(PandoraSDK_FOUND AND LCContent_FOUND)
+  foreach(target ${PLUGIN_NAME}_plugin ${PLUGIN_NAME}_library)
+    if(TARGET ${target})
+      target_compile_definitions(${target} PRIVATE EICRECON_HAS_PANDORA)
+    endif()
+  endforeach()
+endif()

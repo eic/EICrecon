@@ -29,5 +29,10 @@ if(IRT2_FOUND)
             "IRT2_VERSION_PATCH=${IRT2_VERSION_PATCH}")
 endif()
 
+# The pandora plugin is built only with PandoraSDK and LCContent
+if(PandoraSDK_FOUND AND LCContent_FOUND)
+  target_compile_definitions(eicrecon PRIVATE EICRECON_HAS_PANDORA)
+endif()
+
 # Install executable
 install(TARGETS eicrecon DESTINATION ${CMAKE_INSTALL_BINDIR})
