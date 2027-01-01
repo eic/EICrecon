@@ -10,6 +10,7 @@
 #include <algorithms/logger.h>
 #include <algorithms/random.h>
 #include <algorithms/service.h>
+#include <fmt/format.h>
 #include <spdlog/common.h>
 #include <cstddef>
 #include <exception>
@@ -64,6 +65,23 @@ void AlgorithmsInit_service::register_services(JServiceLocator* srv_locator) {
           actsSvc.setProperty(key, configured);
         },
         prop.get());
+  }
+
+  // Alias for selecting geometry representation; overrides acts:Generation only when set.
+  std::string geometry_representation;
+  this->GetApplication()->SetDefaultParameter(
+      "acts:geometry_representation", geometry_representation,
+      "Alias for acts:Generation, overrides it when set (accepted values: auto|gen1|gen3)");
+  if (geometry_representation == "auto") {
+    actsSvc.setProperty("Generation", 0);
+  } else if (geometry_representation == "gen1") {
+    actsSvc.setProperty("Generation", 1);
+  } else if (geometry_representation == "gen3") {
+    actsSvc.setProperty("Generation", 3);
+  } else if (!geometry_representation.empty()) {
+    throw std::invalid_argument(
+        fmt::format("Invalid acts:geometry_representation='{}' (expected auto, gen1, or gen3)",
+                    geometry_representation));
   }
 
   // Set up lazy initialization - ActsSvc creates detector internally

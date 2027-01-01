@@ -20,3 +20,15 @@ To explicitly disable material map loading, set an empty path:
 ```yaml
 acts:MaterialMap=""
 ```
+
+### Geometry generation
+
+The Acts tracking geometry can be built with the Gen1 (layer-based) or Gen3 (blueprint) construction,
+selected with **acts:Generation** (`1` = Gen1, the default; `3` = Gen3, requires Acts v47.2+;
+`0` = auto-detect, which picks Gen3 when available):
+
+```yaml
+acts:Generation=3
+```
+
+The alias **acts:geometry_representation** (`gen1`, `gen3` or `auto`) overrides `acts:Generation` when set.

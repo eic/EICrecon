@@ -27,6 +27,7 @@
 
 #include "algorithms/tracking/ActsDD4hepDetector.h"
 #include "algorithms/tracking/ActsDD4hepDetectorGen1.h"
+#include "algorithms/tracking/ActsDD4hepDetectorGen3.h" // defines HAS_GEN3_SUPPORT
 #include "extensions/spdlog/SpdlogToActs.h"
 
 namespace algorithms {
@@ -132,17 +133,59 @@ void ActsSvc::init(const dd4hep::Detector* dd4hep_detector) {
       }
     }
 
-    // Create the Gen1 (layer-based) geometry
-    eicrecon::ActsDD4hepDetectorGen1::Config cfg;
-    cfg.setDD4hepDetector(dd4hep_detector);
-    cfg.name                  = m_detectorName.value();
-    cfg.logLevel              = acts_log_level;
-    cfg.materialDecorator     = materialDeco;
-    cfg.layerEnvelopeR        = m_layerEnvelopeR.value() * Acts::UnitConstants::mm;
-    cfg.layerEnvelopeZ        = m_layerEnvelopeZ.value() * Acts::UnitConstants::mm;
-    cfg.defaultLayerThickness = m_defaultLayerThickness.value() * Acts::UnitConstants::mm;
+    // Choose generation based on property
+    int generation = m_generation.value();
 
-    m_acts_detector = std::make_shared<eicrecon::ActsDD4hepDetectorGen1>(cfg);
+    // Auto-detect if generation is 0
+    if (generation == 0) {
+#if HAS_GEN3_SUPPORT
+      generation = 3;
+      info("Auto-detecting Acts geometry generation: using Gen3 (Acts >= v47.2)");
+#else
+      generation = 1;
+      info("Auto-detecting Acts geometry generation: using Gen1 by default");
+#endif
+    }
+
+    if (generation == 1) {
+      // Gen1: Explicit selection
+      info("Creating Acts geometry using Gen1");
+
+      eicrecon::ActsDD4hepDetectorGen1::Config cfg;
+      cfg.setDD4hepDetector(dd4hep_detector);
+      cfg.name                  = m_detectorName.value();
+      cfg.logLevel              = acts_log_level;
+      cfg.materialDecorator     = materialDeco;
+      cfg.layerEnvelopeR        = m_layerEnvelopeR.value() * Acts::UnitConstants::mm;
+      cfg.layerEnvelopeZ        = m_layerEnvelopeZ.value() * Acts::UnitConstants::mm;
+      cfg.defaultLayerThickness = m_defaultLayerThickness.value() * Acts::UnitConstants::mm;
+
+      m_acts_detector = std::make_shared<eicrecon::ActsDD4hepDetectorGen1>(cfg);
+
+    } else if (generation == 3) {
+#if HAS_GEN3_SUPPORT
+      // Gen3: Blueprint
+      info("Creating Acts geometry using Gen3 (blueprint)");
+
+      eicrecon::ActsDD4hepDetectorGen3::Config cfg;
+      cfg.setDD4hepDetector(dd4hep_detector);
+      cfg.name                   = m_detectorName.value();
+      cfg.logLevel               = acts_log_level;
+      cfg.materialDecorator      = materialDeco;
+      cfg.detectorElementFactory = eicrecon::ActsDD4hepDetectorGen3::defaultDetectorElementFactory;
+
+      m_acts_detector = std::make_shared<eicrecon::ActsDD4hepDetectorGen3>(cfg);
+#else
+      throw std::runtime_error(
+          "Gen3 (Blueprint) geometry requested but not available. "
+          "This version of Acts is older than v47.2 or lacks DD4hep BlueprintBuilder support. "
+          "Please use Generation=0 or Generation=1, or upgrade to Acts v47.2 or later.");
+#endif
+
+    } else {
+      throw std::runtime_error("Invalid Acts generation: " + std::to_string(generation) +
+                               " (must be 0, 1, or 3)");
+    }
 
     info("Acts geometry created successfully with {} surfaces",
          m_acts_detector->surfaceMap().size());
