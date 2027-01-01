@@ -7,19 +7,19 @@
 #include <Acts/Surfaces/Surface.hpp>
 #include <Acts/Surfaces/SurfacePlacementBase.hpp>
 #include <Acts/Utilities/Logger.hpp>
-#include <DD4hep/DetElement.h>
-#include <DD4hep/Volumes.h>
 #include <ActsPlugins/DD4hep/DD4hepDetectorElement.hpp>
 #include <ActsPlugins/DD4hep/DD4hepFieldAdapter.hpp>
+#include <DD4hep/DetElement.h>
 #include <DD4hep/Detector.h>
 #include <DD4hep/Readout.h>
 #include <DD4hep/VolumeManager.h>
+#include <DD4hep/Volumes.h>
 #include <fmt/format.h>
-#include <algorithm>
 #include <functional>
 #include <map>
 #include <ranges>
 #include <stdexcept>
+#include <utility>
 
 namespace eicrecon {
 
