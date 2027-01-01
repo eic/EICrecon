@@ -34,6 +34,7 @@ add_executable(
   tracking_TrackSeeding.cc
   tracking_EventT0FromVertex.cc
   tracking_ParticleHypothesisFromPdg.cc
+  tracking_TrackRefit.cc
   pid_MergeTracks.cc
   particle_ChargedCandidateMaker.cc
   particle_flow_CaloRemnantCombiner.cc

@@ -12,7 +12,7 @@
 #include <limits>
 #include <optional>
 
-#include "algorithms/tracking/CKFTracking.h"
+#include "algorithms/tracking/ParticleHypothesisFromPdg.h"
 
 using eicrecon::particleHypothesisFromPdg;
 
