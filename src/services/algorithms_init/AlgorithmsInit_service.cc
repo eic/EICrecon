@@ -17,6 +17,7 @@
 #include <gsl/pointers>
 #include <map>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -24,7 +25,6 @@
 
 #include "algorithms/interfaces/ActsSvc.h"
 #include "algorithms/interfaces/UniqueIDGenSvc.h"
-#include "services/geometry/acts/ACTSGeo_service.h"
 #include "services/geometry/dd4hep/DD4hep_service.h"
 #include "services/log/Log_service.h"
 #include "services/particle/ParticleSvc.h"
@@ -33,9 +33,8 @@ void AlgorithmsInit_service::register_services(JServiceLocator* srv_locator) {
   auto& serviceSvc = algorithms::ServiceSvc::instance();
 
   // Get services
-  m_log_service     = srv_locator->get<Log_service>();
-  m_dd4hep_service  = srv_locator->get<DD4hep_service>();
-  m_actsgeo_service = srv_locator->get<ACTSGeo_service>();
+  m_log_service    = srv_locator->get<Log_service>();
+  m_dd4hep_service = srv_locator->get<DD4hep_service>();
 
   // Logger for ServiceSvc
   m_log = m_log_service->logger("AlgorithmsInit");
@@ -47,12 +46,46 @@ void AlgorithmsInit_service::register_services(JServiceLocator* srv_locator) {
     g.init(this->m_dd4hep_service->detector().get());
   });
 
-  // Register ACTSGeo_service as algorithms::ActsSvc
+  // Register algorithms::ActsSvc with properties
   [[maybe_unused]] auto& actsSvc = algorithms::ActsSvc::instance();
+
+  // Configure properties from JANA parameters
+  for (const auto& [key, prop] : actsSvc.getProperties()) {
+    if (key == "MaterialMap") {
+      // default depends on the geometry, registered below at ActsSvc initialization
+      continue;
+    }
+    std::visit(
+        [this, &actsSvc, key = key, description = std::string(prop.description())](auto&& val) {
+          // Map algorithms::ActsSvc property names to acts: namespace
+          std::string jana_key = "acts:" + std::string(key);
+          auto configured      = val;
+          this->GetApplication()->SetDefaultParameter(jana_key, configured, description);
+          actsSvc.setProperty(key, configured);
+        },
+        prop.get());
+  }
+
+  // Set up lazy initialization - ActsSvc creates detector internally
   serviceSvc.setInit<algorithms::ActsSvc>([this](auto&& g) {
     this->m_log->debug("Initializing algorithms::ActsSvc");
     try {
-      g.init(this->m_actsgeo_service->actsGeoProvider());
+      const auto* detector = this->m_dd4hep_service->detector().get();
+
+      // Default material map from the DD4hep constant, else the calibrations download path.
+      // An explicitly empty acts:MaterialMap disables material map loading.
+      std::string material_map;
+      try {
+        material_map = detector->constant<std::string>("material-map");
+      } catch (const std::runtime_error&) {
+        material_map = "calibrations/materials-map.cbor";
+      }
+      this->GetApplication()->SetDefaultParameter(
+          "acts:MaterialMap", material_map,
+          std::string(g.getProperties().at("MaterialMap").description()));
+      g.setProperty("MaterialMap", material_map);
+
+      g.init(detector);
     } catch (...) {
       g.init(std::move(std::current_exception()));
     }

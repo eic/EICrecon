@@ -12,7 +12,7 @@
 #include "algorithms/tracking/B0TrackSeeding.h"
 #include "algorithms/tracking/B0TrackSeedingConfig.h"
 #include "extensions/jana/JOmniFactory.h"
-#include "services/geometry/acts/ACTSGeo_service.h"
+#include "services/algorithms_init/AlgorithmsInit_service.h"
 
 namespace eicrecon {
 
@@ -30,7 +30,7 @@ private:
   ParameterRef<float> m_hitErrorScale{this, "hitErrorScale", config().hitErrorScale,
                                       "scale of the hit position errors in the triplet slope cut"};
 
-  Service<ACTSGeo_service> m_ACTSGeoSvc{this};
+  Service<AlgorithmsInit_service> m_algorithmsInit{this};
 
 public:
   void Configure() {

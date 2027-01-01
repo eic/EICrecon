@@ -15,7 +15,7 @@
 
 #include "algorithms/interfaces/ActsSvc.h"
 #include "algorithms/interfaces/WithPodConfig.h"
-#include "algorithms/tracking/ActsGeometryProvider.h"
+#include "algorithms/tracking/ActsDD4hepDetector.h"
 #include "algorithms/tracking/B0TrackSeedingConfig.h"
 
 namespace eicrecon {
@@ -49,8 +49,8 @@ public:
                  edm4eic::TrackParametersCollection& parameters) const;
 
 private:
-  const std::shared_ptr<const ActsGeometryProvider> m_geoSvc{
-      algorithms::ActsSvc::instance().acts_geometry_provider()};
+  const std::shared_ptr<const ActsDD4hepDetector> m_acts_detector{
+      algorithms::ActsSvc::instance().detector()};
 };
 
 } // namespace eicrecon

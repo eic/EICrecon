@@ -8,7 +8,6 @@
 #include <spdlog/logger.h>
 #include <memory>
 
-class ACTSGeo_service;
 class DD4hep_service;
 class Log_service;
 
@@ -29,6 +28,5 @@ private:
   void register_services(JServiceLocator* srv_locator);
   std::shared_ptr<Log_service> m_log_service;
   std::shared_ptr<DD4hep_service> m_dd4hep_service;
-  std::shared_ptr<ACTSGeo_service> m_actsgeo_service;
   std::shared_ptr<spdlog::logger> m_log;
 };

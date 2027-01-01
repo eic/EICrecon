@@ -28,7 +28,7 @@
 #include <utility>
 #include <vector>
 
-#include "ActsGeometryProvider.h"
+#include "ActsDD4hepDetector.h"
 #include "B0TrackSeedingConfig.h"
 #include "TrackSeeding.h"
 
@@ -135,8 +135,8 @@ void B0TrackSeeding::init() {}
 void B0TrackSeeding::process(const Input& input, const Output& output) const {
   const auto [hits]        = input;
   auto [seeds, parameters] = output;
-  findSeeds(*hits, *m_geoSvc->getFieldProvider(), m_geoSvc->getActsMagneticFieldContext(), *seeds,
-            *parameters);
+  findSeeds(*hits, *m_acts_detector->field(), m_acts_detector->getActsMagneticFieldContext(),
+            *seeds, *parameters);
   debug("Created {} track seeds from {} hits", seeds->size(), hits->size());
 }
 
